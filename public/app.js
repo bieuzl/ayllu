@@ -11,6 +11,7 @@ import { icone, anelProgressoSVG, injetarIcones } from './icons.js?v=2.0.0';
 import { criarPainelPrune } from './prune.js';
 import { criarOnboarding } from './onboarding.js';
 import { criarPainelMemoriaProjeto, rotuloMemoriasUsadas } from './project-memory.js';
+import { criarInterfaceAtualizacoes } from './updates.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -501,6 +502,8 @@ async function fetchApi(url, opts = {}) {
   return fetch(url, { ...opts, headers });
 }
 
+const interfaceAtualizacoes = criarInterfaceAtualizacoes(fetchApi);
+
 // =========================================================================
 // CONEXÃO WEBSOCKET MULTI-PROJETO
 // =========================================================================
@@ -510,6 +513,7 @@ async function conecta() {
   const protocolos = token ? ['ayllu-v1', `ayllu-token.${token}`] : ['ayllu-v1'];
   ws = new WebSocket(wsUrl, protocolos);
   ws.onopen = () => {
+    void interfaceAtualizacoes.carregar();
     $('st-dot')?.classList.remove('off');
     if ($('ayllu-brand')) $('ayllu-brand').title = `Servidor local conectado · ${versaoAtual}`;
     painelMemoriaProjeto.reconectar();
@@ -531,6 +535,10 @@ async function conecta() {
   };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
+    if (m.t === 'update-status') {
+      interfaceAtualizacoes.receber(m.status);
+      return;
+    }
     if (onboarding.receber(m)) return;
     if (m.t === 'pruneEstado' || m.t === 'pruneResultado') painelPrune.receber(m);
     if ((m.t === 'execucaoIa' && m.tipo === 'fim') || (m.t === 'terminalSaida' && m.tipo === 'done')) {
@@ -4968,36 +4976,6 @@ $('btn-mob-copiar-ip')?.addEventListener('click', async () => {
       setTimeout(() => { btn.innerHTML = `${icone('copy', 12)} Copiar`; }, 1500);
     }
   } catch {}
-});
-
-$('btn-verificar-updates')?.addEventListener('click', async ({ currentTarget: btn }) => {
-  const status = $('sobre-status-txt');
-  const release = $('sobre-release');
-  const link = $('sobre-release-link');
-  const erroPadrao = 'Não foi possível verificar atualizações. Tente novamente.';
-  btn.disabled = true;
-  release.hidden = true;
-  link.removeAttribute('href');
-  status.textContent = 'Verificando...';
-  try {
-    const response = await fetchApi('/api/updates/check');
-    const data = await response.json();
-    if (!response.ok) {
-      status.textContent = data.erro || erroPadrao;
-      return;
-    }
-    if (data.updateAvailable) {
-      link.href = data.releaseUrl;
-      release.hidden = false;
-      status.textContent = `A versão v${data.latestVersion} está disponível.`;
-    } else {
-      status.textContent = `Você já está na versão mais recente (v${data.currentVersion}).`;
-    }
-  } catch {
-    status.textContent = erroPadrao;
-  } finally {
-    btn.disabled = false;
-  }
 });
 
 // Editor Inline de Projeto dentro da aba Projetos (zero redirecionamento)

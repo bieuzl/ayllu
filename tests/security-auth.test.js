@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
 import packageInfo from '../package.json' with { type: 'json' };
-import { consultarAtualizacoes } from '../build-ts/src/updates.js';
+import { abrirBancoAyllu } from '../build-ts/src/db/database.js';
 import {
   HEADER_TOKEN_AYLLU,
   WS_SUBPROTOCOL_APP,
@@ -28,57 +28,6 @@ const publishedAt = '2026-12-08T12:00:00Z';
 function respostaRelease(tag = 'v2.0.1', url = releaseUrl) {
   return Response.json({ tag_name: tag, html_url: url, published_at: publishedAt });
 }
-
-describe('Serviço de atualizações', () => {
-  it('compara versões, pré-releases e metadados segundo SemVer', async t => {
-    const casos = [
-      ['2.0.0', 'v2.0.1', true],
-      ['2.9.0', 'v2.10.0', true],
-      ['2.0.1', 'v2.0.0', false],
-      ['2.0.1', 'v2.0.1', false],
-      ['2.0.1-rc.2', 'v2.0.1-rc.10', true],
-      ['2.0.1-rc.1', 'v2.0.1', true],
-      ['2.0.1', 'v2.0.1-rc.1', false],
-      ['2.0.1+local', 'v2.0.1+github', false]
-    ];
-    const fetchMock = t.mock.method(globalThis, 'fetch');
-    for (const [currentVersion, tag, updateAvailable] of casos) {
-      fetchMock.mock.mockImplementation(async () => respostaRelease(tag));
-      assert.deepEqual(await consultarAtualizacoes(currentVersion), {
-        status: 200,
-        payload: { currentVersion, latestVersion: tag.slice(1), updateAvailable, releaseUrl, publishedAt }
-      });
-    }
-  });
-
-  it('rejeita tags inválidas e links fora das releases do repositório', async t => {
-    const fetchMock = t.mock.method(globalThis, 'fetch');
-    for (const [tag, url] of [
-      ['v2', releaseUrl],
-      ['v2.0.1', 'https://github.com/outro/ayllu/releases/tag/v2.0.1'],
-      ['v2.0.1', 'https://github.com/bieuzl/ayllu/releases-falsas/tag/v2.0.1'],
-      ['v2.0.1', 'https://github.com/bieuzl/ayllu/releases/../../outro']
-    ]) {
-      fetchMock.mock.mockImplementation(async () => respostaRelease(tag, url));
-      assert.equal((await consultarAtualizacoes('2.0.0')).status, 502);
-    }
-  });
-
-  it('trata a expiração da consulta após o limite de cinco segundos', async t => {
-    const reason = new DOMException('Timeout', 'TimeoutError');
-    t.mock.method(AbortSignal, 'timeout', ms => {
-      assert.equal(ms, 5000);
-      return AbortSignal.abort(reason);
-    });
-    const fetchMock = t.mock.method(globalThis, 'fetch', async (_url, { signal }) => {
-      signal.throwIfAborted();
-    });
-    const resultado = await consultarAtualizacoes('2.0.0');
-    assert.equal(fetchMock.mock.callCount(), 1);
-    assert.equal(resultado.status, 504);
-    assert.match(resultado.payload.erro, /demorou para responder/);
-  });
-});
 
 function encontrarPortaLivre() {
   return new Promise((resolve, reject) => {
@@ -138,6 +87,9 @@ describe('Seguranca HTTP, WebSocket e CSP (auth.ts + server.js)', () => {
 
   before(async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ayllu-test-auth-'));
+    const banco = abrirBancoAyllu({ dataDir: tmpDir });
+    banco.salvarPreferenciasAtualizacao({ autoCheckUpdates: false });
+    banco.fechar();
     porta = await encontrarPortaLivre();
     sessionToken = gerarTokenSessao();
     process.env.AYLLU_DATA_DIR = tmpDir;

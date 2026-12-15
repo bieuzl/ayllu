@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -7,7 +8,7 @@ import { objetoConfig } from '../config/values.js';
 import { criarCofreSegredos, type CofreSegredos } from '../security/secretVault.js';
 import { backupImportBodySchema, formatarErroZod } from '../security/validators.js';
 import { memoriasExecucaoSchema } from '../services/project-memory.js';
-import { prepararGravacaoConfig, TABELAS_CONFIG } from './config-writes.js';
+import { CHAVE_SETTINGS_ATUALIZACOES, prepararGravacaoConfig, TABELAS_CONFIG } from './config-writes.js';
 import { aplicarMigracoes } from './migrations.js';
 import {
   agentRows, chatInput, chatRows, countRow, integrationRows, journalRow, limiteConsulta,
@@ -16,6 +17,13 @@ import {
 
 const json = z.json();
 const listaJson = z.array(json);
+const preferenciasAtualizacao = z.object({
+  autoCheckUpdates: z.boolean().catch(true),
+  dismissedUpdateVersion: z.string().nullable().catch(null),
+  lastUpdateCheckAt: z.iso.datetime().nullable().catch(null)
+});
+type PreferenciasAtualizacao = z.infer<typeof preferenciasAtualizacao>;
+
 const estadoOnboarding = z.enum(['pendente', 'concluido', 'pulado']);
 
 function lerJson<T, F>(raw: string | null, schema: z.ZodType<T>, fallback: F): T | F {
@@ -101,7 +109,9 @@ function criarRepositorio(
   function lerConfigPersistida(incluirRemovidos = false) {
     const base = registroConfigSchema.parse(criarConfigPadrao?.() ?? {});
     const filtro = incluirRemovidos ? '' : ' WHERE deleted_at IS NULL';
-    const rowsSet = settingsRows.parse(db.prepare('SELECT key, value_json FROM settings' + filtro).all());
+    const rowsSet = settingsRows.parse(db.prepare(
+      'SELECT key, value_json FROM settings WHERE key <> ?' + (incluirRemovidos ? '' : ' AND deleted_at IS NULL')
+    ).all(CHAVE_SETTINGS_ATUALIZACOES));
     for (const r of rowsSet) {
       base[r.key] = lerJson(r.value_json, json, base[r.key]);
     }
@@ -337,6 +347,26 @@ function criarRepositorio(
     } catch {}
   }
 
+  const lerPreferenciasAtualizacao = db.prepare('SELECT value_json FROM settings WHERE key = ? AND deleted_at IS NULL');
+  const gravarPreferenciasAtualizacao = db.prepare(`
+    INSERT INTO settings (key, value_json, uuid, created_at, updated_at, deleted_at)
+    VALUES (?, ?, ?, ?, ?, NULL)
+    ON CONFLICT(key) DO UPDATE SET
+      value_json = json_patch(settings.value_json, excluded.value_json),
+      updated_at = excluded.updated_at,
+      deleted_at = NULL
+  `);
+
+  function obterPreferenciasAtualizacao() {
+    const valor = lerPreferenciasAtualizacao.get(CHAVE_SETTINGS_ATUALIZACOES)?.value_json;
+    return preferenciasAtualizacao.parse(typeof valor === 'string' ? lerJson(valor, json, {}) : {});
+  }
+
+  function salvarPreferenciasAtualizacao(alteracoes: Partial<PreferenciasAtualizacao>) {
+    const agora = Date.now();
+    gravarPreferenciasAtualizacao.run(CHAVE_SETTINGS_ATUALIZACOES, JSON.stringify(alteracoes), randomUUID(), agora, agora);
+  }
+
   function obterOnboarding() {
     return estadoOnboarding.optional().parse(db.prepare('SELECT estado FROM onboarding WHERE id = 1').get()?.estado) ?? null;
   }
@@ -366,6 +396,8 @@ function criarRepositorio(
     registrarExecucaoTarefa,
     listarExecucoesTarefas,
     limparHistorico,
+    obterPreferenciasAtualizacao,
+    salvarPreferenciasAtualizacao,
     obterOnboarding,
     salvarOnboarding,
     obterResumoBanco,

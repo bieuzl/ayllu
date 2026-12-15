@@ -5495,3 +5495,30 @@ body:has(#btn-visao-cidade.ativa) #minimapa-card :is(.mini-head, .mini-legenda) 
 .prune-status { margin: 8px 0 0; font-size: 12px; color: var(--cfg-sub); overflow-wrap: anywhere; }
 .prune-status:empty, .prune-indicador[hidden], #prune-instalar[hidden] { display: none; }
 .prune-indicador { margin-left: auto; }
+
+.update-banner {
+  position: fixed;
+  bottom: 60px;
+  right: 14px;
+  z-index: 51;
+  width: min(444px, calc(100vw - 28px));
+  padding: 14px;
+  background: var(--hud-solid);
+  color: var(--tx);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px #0008;
+}
+.update-banner-head,
+.update-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.update-banner-head { justify-content: space-between; }
+.update-actions { flex-wrap: wrap; margin-top: 10px; }
+.update-summary { margin: 4px 0 0; overflow-wrap: anywhere; line-height: 1.5; }
+.update-error { margin: 8px 0 0; color: var(--danger, #fca5a5); }
+#update-card { flex-wrap: wrap; gap: 10px; }
+.update-banner[hidden],
+#update-card[hidden] { display: none; }

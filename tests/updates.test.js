@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+import { test } from 'node:test';
+import WebSocket from 'ws';
+import semver from 'semver';
+import packageInfo from '../package.json' with { type: 'json' };
+import { abrirBancoAyllu } from '../build-ts/src/db/database.js';
+import { consultarAtualizacoes, selecionarDownload, validarUrlAtualizacao } from '../build-ts/src/updates.js';
+import { asset, iniciarGitHubDeTeste, json, release } from './fixtures/update-release.js';
+
+test('seleciona o instalador compatível e usa o fallback correto', () => {
+  const { assets, html_url } = release();
+  const [dmgArm, zipArm, portable, setup] = assets;
+  const dmgIntel = asset('Ayllu-2.1.0-mac-x64.dmg');
+  const universal = asset('Ayllu-2.1.0-universal.dmg');
+  const winArm = asset('Ayllu-Setup-2.1.0-win-arm64.exe');
+  assert.equal(selecionarDownload([dmgIntel, ...assets], html_url, 'darwin', 'arm64'), dmgArm.browser_download_url);
+  assert.equal(selecionarDownload([universal, dmgIntel], html_url, 'darwin', 'x64'), dmgIntel.browser_download_url);
+  assert.equal(selecionarDownload([universal, dmgIntel], html_url, 'darwin', 'arm64'), universal.browser_download_url);
+  assert.equal(selecionarDownload([dmgIntel, zipArm], html_url, 'darwin', 'arm64'), zipArm.browser_download_url);
+  assert.equal(selecionarDownload([winArm, ...assets], html_url, 'win32', 'x64'), setup.browser_download_url);
+  assert.equal(selecionarDownload([winArm, portable], html_url, 'win32', 'x64'), html_url);
+  assert.equal(selecionarDownload(assets, html_url, 'darwin', 'x64'), html_url);
+  assert.equal(selecionarDownload(assets, html_url, 'linux', 'x64'), html_url);
+  assert.equal(selecionarDownload([asset(dmgArm.name, 'https://evil.example/Ayllu.dmg'), zipArm], html_url, 'darwin', 'arm64'), zipArm.browser_download_url);
+});
+
+test('valida protocolo, hostname exato, credenciais e porta dos links externos', () => {
+  for (const host of ['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com']) {
+    assert.equal(validarUrlAtualizacao(`https://${host}/arquivo`), `https://${host}/arquivo`);
+  }
+  for (const url of [
+    'http://github.com/file', 'https://api.github.com/file', 'https://github.com.evil.example/file',
+    'https://evil.example/file', 'https://github.com@evil.example/file', 'https://evil.example@github.com/file',
+    'https://github.com:8080/file', 'file:///tmp/file', 'javascript:alert(1)'
+  ]) assert.equal(validarUrlAtualizacao(url), null, url);
+  assert.equal(selecionarDownload([], 'https://evil.example/file', 'linux', 'x64'), null);
+});
+
+test('processa releases reais via HTTP, compara SemVer e descarta releases inelegíveis', async t => {
+  const github = await iniciarGitHubDeTeste(t);
+  for (const [instalada, tag, nova] of [
+    ['2.0.2', 'v2.1.0', true],
+    ['2.10.0', 'v2.2.0', false],
+    ['2.9.0', '2.10.0', true],
+    ['v2.1.0', '2.1.0', false],
+    ['2.1.0+local', 'v2.1.0+github', false],
+    ['2.1.0-rc.1', 'v2.1.0', true]
+  ]) {
+    github.responderCom((_q, r) => json(r, release(tag)));
+    const { status, payload, release: update } = await consultarAtualizacoes(instalada, { platform: 'darwin', arch: 'arm64' });
+    assert.equal(status, 200);
+    assert.equal(payload.updateAvailable, nova);
+    assert.equal(Boolean(update), nova);
+    if (update) {
+      assert.equal(update.notes, 'Melhorias Desempenho na Cidade. Detalhes');
+      assert.match(update.downloadUrl, /-mac-arm64\.dmg$/);
+    }
+  }
+  assert.ok(github.pedidos.every(headers => headers['user-agent'] === 'Ayllu' && headers.accept === 'application/vnd.github+json'));
+
+  for (const [tag, campos] of [
+    ['v3.0.0', { draft: true }], ['v3.0.0', { prerelease: true }], ['v3.0.0-rc.1', {}]
+  ]) {
+    github.responderCom((_q, r) => json(r, release(tag, campos)));
+    const { status, payload, release: update } = await consultarAtualizacoes('2.0.2');
+    assert.equal(status, 200);
+    assert.equal(payload.updateAvailable, false);
+    assert.equal(update, null);
+  }
+
+  for (const campos of [
+    { tag_name: 'v2' },
+    { html_url: 'https://github.com.evil.example/file' },
+    { html_url: 'https://github.com/outro/ayllu/releases/tag/v2.1.0' },
+    { html_url: 'https://github.com/bieuzl/ayllu/releases/../../outro' }
+  ]) {
+    github.responderCom((_q, r) => json(r, release('v2.1.0', campos)));
+    assert.equal((await consultarAtualizacoes('2.0.2')).payload.code, 'invalidRelease');
+  }
+});
+
+test('distingue HTTP 403/429, timeout do corpo, offline, JSON inválido e falha upstream', async t => {
+  const github = await iniciarGitHubDeTeste(t);
+  for (const status of [403, 429]) {
+    github.responderCom((_q, r) => json(r, {}, status));
+    assert.equal((await consultarAtualizacoes('2.0.2')).payload.code, 'rateLimit');
+  }
+  github.responderCom((_q, r) => json(r, {}, 502));
+  assert.equal((await consultarAtualizacoes('2.0.2')).payload.code, 'githubUnavailable');
+  github.responderCom((_q, r) => r.end('{'));
+  assert.equal((await consultarAtualizacoes('2.0.2')).payload.code, 'invalidRelease');
+  github.responderCom((_q, r) => r.write('{'));
+  assert.equal((await consultarAtualizacoes('2.0.2', { timeoutMs: 100 })).payload.code, 'timeout');
+  github.responderCom(q => q.socket.destroy());
+  assert.equal((await consultarAtualizacoes('2.0.2')).payload.code, 'offline');
+});
+
+test('consulta ao iniciar, sincroniza por WebSocket, protege as rotas e persiste preferências no SQLite', async t => {
+  const github = await iniciarGitHubDeTeste(t);
+  const nova = semver.inc(packageInfo.version, 'major');
+  const seguinte = semver.inc(nova, 'minor');
+  const candidata = release(`v${nova}`);
+  github.responderCom((_q, r) => json(r, candidata));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ayllu-updates-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const reservar = net.createServer().listen(0, '127.0.0.1');
+  await once(reservar, 'listening');
+  const { port } = reservar.address();
+  await new Promise(resolve => reservar.close(resolve));
+  process.env.AYLLU_DATA_DIR = dataDir;
+  process.env.AYLLU_ELECTRON_IMPORT = '1';
+  const app = await import('../server.js');
+  const sessionToken = 'ayllu-update-tests-session-token-32';
+  const info = await app.iniciarServidorAyllu(port, { sessionToken });
+  t.after(app.encerrarServidorAyllu);
+  const ws = new WebSocket(info.url.replace('http:', 'ws:'), ['ayllu-v1', `ayllu-token.${sessionToken}`], {
+    origin: info.url
+  });
+  const estados = [];
+  ws.on('message', raw => {
+    const evento = JSON.parse(raw);
+    if (evento.t === 'update-status') estados.push(evento.status);
+  });
+  await once(ws, 'open');
+
+  const url = rota => info.url + '/api/updates/' + rota;
+  const req = (rota, method = 'GET', dados) => fetch(url(rota), {
+    method, headers: { 'x-ayllu-token': sessionToken, 'content-type': 'application/json' },
+    body: JSON.stringify(dados)
+  });
+  const get = async rota => (await req(rota)).json();
+  assert.equal((await fetch(url('status'))).status, 401);
+  assert.equal((await fetch(url('link'), { method: 'POST' })).status, 401);
+  assert.deepEqual(await get('status'), {
+    currentVersion: packageInfo.version, autoCheckUpdates: true, dismissedUpdateVersion: null,
+    lastUpdateCheckAt: null, checkResult: 'idle', update: null
+  });
+  for (let i = 0; !estados.length && i < 100; i++) await delay(50);
+  assert.equal(github.pedidos.length, 1);
+  assert.equal(estados[0]?.update.version, nova);
+
+  const { url: link } = await (await req('link', 'POST', { target: 'notes', version: nova })).json();
+  assert.equal(link, candidata.html_url);
+  assert.equal((await req('link', 'POST', { target: 'download', version: seguinte })).status, 409);
+  assert.equal((await req('link', 'POST', { target: 'https://evil.example', version: nova })).status, 400);
+  assert.equal((await req('preferences', 'PATCH', { autoCheckUpdates: 'false' })).status, 400);
+
+  await req('preferences', 'PATCH', { autoCheckUpdates: false });
+  await req('dismiss', 'POST', { version: nova });
+  github.responderCom((_q, r) => json(r, {}, 429));
+  const erroManual = await (await req('check', 'POST')).json();
+  assert.equal(erroManual.error, 'rateLimit');
+  assert.equal(erroManual.update.version, nova);
+  github.responderCom((_q, r) => setTimeout(() => json(r, release(`v${seguinte}`)), 100));
+  const [check, outra] = await Promise.all([req('check', 'POST'), req('check', 'POST')]);
+  const estado = await check.json();
+  assert.deepEqual(await outra.json(), estado);
+  assert.equal(github.pedidos.length, 3);
+  assert.equal(estado.update.version, seguinte);
+  assert.equal(estado.dismissedUpdateVersion, nova);
+
+  await app.encerrarServidorAyllu();
+  const banco = abrirBancoAyllu({ dataDir });
+  try {
+    const preferencias = {
+      autoCheckUpdates: false, dismissedUpdateVersion: nova, lastUpdateCheckAt: estado.lastUpdateCheckAt
+    };
+    assert.match(preferencias.lastUpdateCheckAt, /^\d{4}-\d{2}-\d{2}T/);
+    assert.deepEqual(banco.obterPreferenciasAtualizacao(), preferencias);
+    banco.salvarConfigCompleta(banco.carregarConfigCompleta());
+    assert.deepEqual(banco.obterPreferenciasAtualizacao(), preferencias);
+  } finally {
+    banco.fechar();
+  }
+});

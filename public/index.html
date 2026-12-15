@@ -52,6 +52,22 @@
     </div>
   </header>
 
+  <aside id="update-banner" class="update-banner" aria-labelledby="update-banner-title" hidden>
+    <div class="update-banner-head">
+      <strong id="update-banner-title" role="status"></strong>
+      <button class="ghost-btn" id="update-close" type="button">
+        <span data-ico="close" data-sz="15" aria-hidden="true"></span>
+      </button>
+    </div>
+    <p id="update-summary" class="update-summary" hidden></p>
+    <div class="update-actions">
+      <button class="cfg-btn-primary" id="update-banner-download" data-update-text="download" type="button">Baixar atualização</button>
+      <button class="cfg-btn" id="update-notes" data-update-text="notes" type="button">Ver notas</button>
+      <button class="cfg-btn" id="update-dismiss" data-update-text="dismiss" type="button">Ignorar esta versão</button>
+    </div>
+    <p class="update-error" id="update-banner-error" role="status" hidden></p>
+  </aside>
+
   <!-- Popover Multi-IA da Barra Superior da Cidade -->
   <div class="topbar-ias-pop" id="pop-topbar-ias" role="dialog" aria-label="Agentes e contas de IA">
     <div class="sb-pop-head">
@@ -311,6 +327,11 @@
           <button class="cfg-nav-item" data-pane="pane-prune" type="button">
             <span data-ico="zap" data-sz="15"></span>
             <span class="nav-lbl">PRUNE</span>
+          </button>
+
+          <button class="cfg-nav-item" data-pane="pane-atualizacoes" type="button">
+            <span data-ico="download" data-sz="15"></span>
+            <span class="nav-lbl" data-update-text="title">Atualizações</span>
           </button>
 
           <div class="cfg-nav-group-title">PRÓXIMAS VERSÕES</div>
@@ -1284,6 +1305,35 @@
             </div>
 
             <!-- PANE 10: GERAL (3 sub-abas: Interface | Notificações | Atalhos & Backup) -->
+            <div class="cfg-pane" id="pane-atualizacoes" data-titulo="Atualizações">
+              <div class="cfg-sec-wrap">
+                <div class="cfg-sec-head"><h2 class="cfg-sec-title" data-update-text="title">Atualizações</h2></div>
+                <div class="cfg-group">
+                  <div class="cfg-row">
+                    <div class="cfg-row-info">
+                      <div class="cfg-row-title"><span data-update-text="installed">Versão instalada</span> <span class="st-tag mono" id="update-installed">—</span></div>
+                      <div class="cfg-row-desc"><span data-update-text="lastCheck">Última verificação</span> <span id="update-last-check">—</span></div>
+                      <div class="cfg-row-desc" id="update-status" role="status"></div>
+                    </div>
+                    <div class="cfg-row-ctrl">
+                      <button class="cfg-btn" id="update-check" type="button" disabled>Verificar atualizações</button>
+                    </div>
+                  </div>
+                  <div class="cfg-row">
+                    <label class="cfg-row-title" for="update-auto" data-update-text="auto">Verificar atualizações automaticamente ao iniciar</label>
+                    <div class="cfg-row-ctrl">
+                      <label class="pill-switch"><input type="checkbox" id="update-auto" disabled><i></i></label>
+                    </div>
+                  </div>
+                  <div class="cfg-row" id="update-card" hidden>
+                    <div class="cfg-row-title" id="update-card-title"></div>
+                    <button class="cfg-btn-primary" id="update-settings-download" data-update-text="download" type="button">Baixar atualização</button>
+                  </div>
+                </div>
+                <p class="update-error" id="update-settings-error" role="status" hidden></p>
+              </div>
+            </div>
+
             <div class="cfg-pane ativa" id="pane-geral" data-titulo="Geral">
               <div class="cfg-pane-banner-busca">Geral</div>
               <div class="cfg-page-head">
@@ -1586,11 +1636,7 @@
                     <div class="cfg-row">
                       <div class="cfg-row-info">
                         <div class="cfg-row-title">Ayllu <span class="st-tag mono" id="sobre-versao-lbl">v1.7.0</span></div>
-                        <div class="cfg-row-desc" id="sobre-status-txt" role="status">Orquestrador local multi-agente com execução 100% em disco e loopback (127.0.0.1).</div>
-                      </div>
-                      <div class="cfg-row-ctrl">
-                        <button class="cfg-btn" id="btn-verificar-updates" type="button"><span data-ico="refresh" data-sz="13"></span> Verificar atualizações</button>
-                        <span id="sobre-release" hidden><a class="cfg-btn" id="sobre-release-link" target="_blank" rel="noopener noreferrer">Abrir release no GitHub</a></span>
+                        <div class="cfg-row-desc">Orquestrador local multi-agente com execução 100% em disco e loopback (127.0.0.1).</div>
                       </div>
                     </div>
                     <div class="cfg-row">

@@ -56,7 +56,8 @@ const conexoes = criarConexoesWs();
 const runtime = criarRuntimeServidor({
   appVersion: APP_VERSION, versao: VERSAO, root: ROOT, armazenamento, db, send: conexoes.send, logger
 });
-const { tratarApiHttp } = runtime;
+const { tratarApiHttp, atualizacoes } = runtime;
+export const obterLinkAtualizacao = atualizacoes.obterLink;
 
 const MIMES = {
   '.html': 'text/html; charset=utf-8',
@@ -155,6 +156,7 @@ export async function iniciarServidorAyllu(portaOverride = null, opcoes = {}) {
       const urlExibida = `http://${HOST === '0.0.0.0' ? '127.0.0.1' : HOST}:${porta}`;
       console.log(`Ayllu ${VERSAO} em ${urlExibida} (SQLite: ${db.dbPath})`);
       logger.info('Servidor iniciado', { host: HOST, porta });
+      atualizacoes.agendar();
       runtime.atualizarEstadoInicial()
         .then(() => { if (!servidorEncerrado) runtime.snap(); })
         .catch(() => {});
