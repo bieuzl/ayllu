@@ -137,6 +137,7 @@ async function iniciarBackendEmbutido() {
   origemLocalAtiva = `http://127.0.0.1:${portaAtiva}`;
   const vaultKeyHex = obterOuCriarChaveMestraVault(dataDir);
 
+  if (app.isPackaged) process.env.AYLLU_PRUNE_BUNDLE = path.join(process.resourcesPath, 'prune');
   process.env.AYLLU_PACKAGED = '1';
   process.env.AYLLU_DATA_DIR = dataDir;
   process.env.AYLLU_PORT = String(portaAtiva);

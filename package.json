@@ -36,6 +36,7 @@
     "appId": "com.ayllu.desktop",
     "productName": "Ayllu",
     "asar": true,
+    "extraResources": [{ "from": "vendor/prune", "to": "prune", "filter": ["**/*", "**/.codex-plugin/**"] }],
     "directories": {
       "buildResources": "build",
       "output": "dist"

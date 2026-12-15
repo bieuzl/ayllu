@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { criarServicoPrune } from './prune.js';
 import { stripVTControlCharacters } from 'node:util';
 import { sanitizarTexto } from '../logging/logger.js';
 import { validarCwdProjetoSeguro } from '../security/pathGuard.js';
@@ -20,6 +21,7 @@ interface ConfiguracaoAdaptador {
   mcpsAtivos?: readonly object[];
   conversa?: boolean;
   respostaEstruturadaDecodificada?: boolean;
+  proxyPrune?: Awaited<ReturnType<ReturnType<typeof criarServicoPrune>['rotear']>>;
   observar?: (evento: EventoCli) => void;
 }
 
@@ -62,6 +64,12 @@ interface DependenciasAdaptadores {
   motoresBloqueados: ReadonlySet<string>;
   dataDir: string;
   verificarComandoDestrutivo: (comando: string) => string;
+  prune?: Pick<ReturnType<typeof criarServicoPrune>, 'rotear' | 'ambienteAgente'>;
+}
+
+export function baseApiCompativel(adapter: 'openai' | 'anthropic', url?: string) {
+  const padrao = adapter === 'openai' ? 'https://api.openai.com/v1' : 'https://api.anthropic.com/v1';
+  return (url && !url.includes('localhost:11434') ? url : padrao).replace(/\/+$/, '');
 }
 
 interface RespostaComErro {
@@ -171,12 +179,13 @@ const adaptadoresHttp: Record<'gemini' | 'openai' | 'anthropic' | 'ollama', Adap
   },
   async openai(p, sig, ef) {
     const chave = String(ef.apiKey || (ef.chaveEnv ? process.env[ef.chaveEnv] : '') || '').trim();
-    const base = (ef.url && !ef.url.includes('localhost:11434') ? ef.url : 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const base = ef.proxyPrune?.base ?? baseApiCompativel('openai', ef.url);
     const msgs = ef.promptSistema ? [{ role: 'system', content: ef.promptSistema }, { role: 'user', content: p }] : [{ role: 'user', content: p }];
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (chave) headers.authorization = `Bearer ${chave}`;
+    if (ef.proxyPrune) headers['x-ayllu-prune-key'] = ef.proxyPrune.chave;
     const r = await fetch(`${base}/chat/completions`, {
-      method: 'POST', headers,
+      method: 'POST', headers, ...(ef.proxyPrune && { redirect: 'error' }),
       body: JSON.stringify({ model: ef.modelo || 'gpt-4o-mini', messages: msgs, temperature: Number(ef.temperatura ?? 0.3), max_tokens: Number(ef.maxTokens ?? 4096) }),
       signal: sig
     });
@@ -188,7 +197,7 @@ const adaptadoresHttp: Record<'gemini' | 'openai' | 'anthropic' | 'ollama', Adap
   async anthropic(p, sig, ef) {
     const chave = String(ef.apiKey || (ef.chaveEnv ? process.env[ef.chaveEnv] : '') || '').trim();
     if (!chave) throw new Error(`Chave ausente: cole sua API Key ou defina ${ef.chaveEnv || 'ANTHROPIC_API_KEY'} no ambiente`);
-    const base = (ef.url && !ef.url.includes('localhost:11434') ? ef.url : 'https://api.anthropic.com/v1').replace(/\/+$/, '');
+    const base = ef.proxyPrune?.base ?? baseApiCompativel('anthropic', ef.url);
     const body = {
       model: ef.modelo || 'claude-sonnet-4-20250514',
       max_tokens: Number(ef.maxTokens ?? 4096),
@@ -198,7 +207,9 @@ const adaptadoresHttp: Record<'gemini' | 'openai' | 'anthropic' | 'ollama', Adap
     };
     const r = await fetch(`${base}/messages`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': chave, 'anthropic-version': '2023-06-01' },
+      ...(ef.proxyPrune && { redirect: 'error' }),
+      headers: { 'content-type': 'application/json', 'x-api-key': chave, 'anthropic-version': '2023-06-01',
+        ...(ef.proxyPrune && { 'x-ayllu-prune-key': ef.proxyPrune.chave }) },
       body: JSON.stringify(body), signal: sig
     });
     if (r.status === 429) throw new Limite();
@@ -229,7 +240,7 @@ export function criarAdaptadoresIa({
   obterConfigAgentes,
   motoresBloqueados,
   dataDir,
-  verificarComandoDestrutivo
+  verificarComandoDestrutivo, prune
 }: DependenciasAdaptadores) {
   function resolverCli(ef: ConfiguracaoAdaptador) {
     const ac = obterConfigAgentes();
@@ -273,6 +284,15 @@ export function criarAdaptadoresIa({
 
     const permEnv = profile?.permissionEnv?.[permEfetiva] || {};
     const finalEnv = { ...executorCli.montarEnvCli(), ...permEnv, ...(pref.env || {}) };
+    delete finalEnv.AYLLU_PRUNE_HOOKS;
+    delete finalEnv.AYLLU_PRUNE_ACTIVE_FILE;
+    const pruneEnv = !ef.conversa && prune?.ambienteAgente();
+    if (pruneEnv) {
+      finalEnv.AYLLU_PRUNE_HOOKS = pruneEnv.AYLLU_PRUNE_HOOKS;
+      finalEnv.AYLLU_PRUNE_ACTIVE_FILE = pruneEnv.AYLLU_PRUNE_ACTIVE_FILE;
+      finalEnv.PRUNE_STATS = pruneEnv.PRUNE_STATS;
+      finalEnv.PRUNE_STATS_PATH = pruneEnv.PRUNE_STATS_PATH;
+    }
     if (ef.mcpsAtivos?.length) finalEnv.AYLLU_MCPS_JSON = JSON.stringify(ef.mcpsAtivos);
 
     const comando = [
@@ -394,5 +414,14 @@ export function criarAdaptadoresIa({
   };
 
   const adaptadores: Record<string, Adaptador | undefined> = { ...adaptadoresHttp, cli };
+  if (prune) {
+    for (const tipo of ['openai', 'anthropic'] as const) {
+      adaptadores[tipo] = async (prompt, sig, ef) => {
+        const proxyPrune = await prune.rotear(baseApiCompativel(tipo, ef.url));
+        sig?.throwIfAborted();
+        return adaptadoresHttp[tipo](prompt, sig, { ...ef, proxyPrune });
+      };
+    }
+  }
   return Object.assign(adaptadores, { resolverCli });
 }

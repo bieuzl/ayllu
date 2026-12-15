@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+import { criarServicoPrune } from '../services/prune.js';
 import { AGENT_PROFILES, MOTORES_SISTEMA_BLOQUEADOS } from '../config/agent-profiles.js';
 import { DIRETRIZES_SETOR, PORTES_VALIDOS, gerarSalasPorPorte } from '../config/project-presets.js';
 import { criarEstadoConfig } from '../config/settings.js';
@@ -5,7 +7,7 @@ import type { prepararArmazenamento } from '../config/storage.js';
 import type { BancoAyllu } from '../db/database.js';
 import type { criarLogger } from '../logging/logger.js';
 import { criarHandlerApi } from '../routes/index.js';
-import { criarAdaptadoresIa } from '../services/ai-adapters.js';
+import { baseApiCompativel, criarAdaptadoresIa } from '../services/ai-adapters.js';
 import { montarSnapshotCidade } from '../services/city-snapshot.js';
 import { criarExecutorCli } from '../services/cli-runner.js';
 import { criarFerramentasCli } from '../services/cli-tools.js';
@@ -55,7 +57,42 @@ export function criarRuntimeServidor({ appVersion, versao, root, armazenamento, 
   projetos.sincronizarArquivosMcp();
 
   const executorCli = criarExecutorCli({ homeDir, dataDir, avisar: logger.warn, obterExtraPath: () => amb().extraPathCli });
-  const { pararFilhos, contarFilhos, executarCliTexto: sh } = executorCli;
+  const { pararFilhos, contarFilhos, execFileSeguro } = executorCli;
+  const prune = criarServicoPrune({
+    pasta: process.env.AYLLU_PRUNE_BUNDLE || fileURLToPath(new URL('../../../vendor/prune/', import.meta.url)),
+    dataDir, executor: executorCli,
+    habilitado: () => obterConfig().sistema?.pruneAtivo === true,
+    alvos: () => Object.values(CONTAS).flatMap(({ adapter, url }) =>
+      adapter === 'openai' || adapter === 'anthropic' ? [baseApiCompativel(adapter, url)] : []),
+    mudou: () => enviarEstadoPrune()
+  });
+  function enviarEstadoPrune() {
+    send({ t: 'pruneEstado', estado: prune.estado() });
+  }
+  async function sincronizarPruneConfig() {
+    if (obterConfig().sistema?.pruneAtivo !== true) await prune.sincronizar();
+    await prune.verificar();
+    if (obterConfig().sistema?.pruneAtivo === true) await prune.sincronizar();
+    enviarEstadoPrune();
+  }
+  async function definirPrune(ativo: boolean) {
+    const cfg = obterConfig();
+    const anterior = cfg.sistema;
+    cfg.sistema = { ...anterior, pruneAtivo: ativo };
+    try { persistirConfigDisco(); } catch (erro) {
+      cfg.sistema = anterior;
+      throw erro;
+    }
+    enviarEstadoPrune();
+    await sincronizarPruneConfig();
+  }
+  const sh: typeof executorCli.executarCliTexto = (cwd, bin, args) => {
+    const comando = prune.prepararComando(bin, args, true);
+    if (!comando) return executorCli.executarCliTexto(cwd, bin, args);
+    return new Promise(resolve => {
+      execFileSeguro(comando.bin, comando.args, { cwd, env: comando.env }, (erro, out) => resolve(erro ? '' : out));
+    });
+  };
   const git = criarServicoGit(sh);
   const cli = criarFerramentasCli({ executorCli, config, dataDir });
   const integracoes = criarServicoIntegracoes(integs, cli.checarCliAuth);
@@ -69,20 +106,20 @@ export function criarRuntimeServidor({ appVersion, versao, root, armazenamento, 
     obterConfigAgentes: agCfg,
     motoresBloqueados: MOTORES_SISTEMA_BLOQUEADOS,
     dataDir,
-    verificarComandoDestrutivo
+    verificarComandoDestrutivo, prune
   });
   const conexoesIa = criarServicoConexoes({ executorCli, CONTAS, ad });
 
   const orquestrador = criarOrquestradorProjetos({
     PROJETOS, CONTAS, obterConfig, orq, flux, seg, estatisticas, skillsLista, mcpsLista,
     DIRETRIZES_SETOR, ad, contaEstaPronta: conexoesIa.contaEstaPronta, git, sh, analisarComando, aprovacoesCmd, dataDir,
-    blockedRoots: raizesBloqueadasProjeto, persistirConfigDisco, db, memoria, send, snap
+    blockedRoots: raizesBloqueadasProjeto, persistirConfigDisco, db, memoria, injetarPrune: prune.injetar, send, snap
   });
   const cicloTimer = setInterval(() => orquestrador.ciclarProjetos(amb().limpezaAutoMin), 1000);
   cicloTimer.unref?.();
 
   const executarTerminal = criarTerminalIntegrado({
-    executorCli, config, dataDir, registrarAtividade: orquestrador.registrarAtividade
+    executorCli, config, dataDir, prune, registrarAtividade: orquestrador.registrarAtividade
   });
 
   function snap() {
@@ -101,6 +138,7 @@ export function criarRuntimeServidor({ appVersion, versao, root, armazenamento, 
     appVersion, versao, dataDir, config, db,
     importarConfigBackup: dadosBrutos => {
       config.importarConfigBackup(db.importarConfigBackup(dadosBrutos));
+      void sincronizarPruneConfig().catch(() => logger.warn('Falha ao atualizar PRUNE.'));
       sincronizarCidade();
       projetos.sincronizarArquivosMcp();
       snap();
@@ -122,7 +160,7 @@ export function criarRuntimeServidor({ appVersion, versao, root, armazenamento, 
   }
 
   function atualizarEstadoInicial() {
-    return Promise.all([cli.escanearClisSistema(), integracoes.escanearIntegracoesSistema(), atualizarGitInfoCidade()]);
+    return Promise.all([cli.escanearClisSistema(), integracoes.escanearIntegracoesSistema(), atualizarGitInfoCidade(), sincronizarPruneConfig()]);
   }
 
   function lerRecursos() {
@@ -137,18 +175,21 @@ export function criarRuntimeServidor({ appVersion, versao, root, armazenamento, 
     sincronizarCidade();
     persistirConfigDisco();
     await limpeza;
+    await sincronizarPruneConfig();
     return cli.escanearClisSistema();
   }
 
-  function encerrarProcessos() {
+  async function encerrarProcessos() {
     clearInterval(cicloTimer);
     for (const rt of PROJETOS.values()) cancelarExecucoesProjeto(rt);
     cli.encerrarInstalacoesCli();
+    await prune.encerrar();
     return executorCli.encerrarFilhos();
   }
 
   return {
     config, projetos, git, cli, integracoes, notas, memoria, conexoesIa, orquestrador,
+    prune, definirPrune, sincronizarPruneConfig, dataDir,
     listarExecucoesTarefas: db.listarExecucoesTarefas,
     salvarOnboarding: db.salvarOnboarding,
     executarTerminal, tratarApiHttp, pararFilhos, snap, atualizarGitInfoCidade,

@@ -9,6 +9,7 @@ import {
 import { cancelarFilaProjeto } from '../services/project-queue.js';
 import type { ConexaoWs, EventoWs, criarConexoesWs } from './connections.js';
 import { criarHandlerMemoriaProjeto } from './project-memory.js';
+import { criarHandlerPrune } from './prune.js';
 
 interface DependenciasWs {
   runtime: ReturnType<typeof criarRuntimeServidor>;
@@ -44,6 +45,7 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
   const { listarNotasMd, lerNotaMd, salvarNotaMd } = notas;
   const { send } = conexoes;
   const tratarMemoriaProjeto = criarHandlerMemoriaProjeto(runtime, send);
+  const tratarPrune = criarHandlerPrune(runtime);
 
   return function conectar(ws: ConexaoWs, req: IncomingMessage) {
     if (!verificarHandshakeWs({ req, origin: req.headers.origin }, obterSessao())) {
@@ -55,6 +57,7 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
     };
 
     conexoes.adicionar(ws);
+    responder({ t: 'pruneEstado', estado: runtime.prune.estado() });
     snap();
     for (const rt of PROJETOS.values()) {
       if (rt.revisaoAtiva) responder({ t: 'revisar', ...rt.revisaoAtiva });
@@ -67,6 +70,11 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
         d = objetoConfig(mensagem);
       } catch { return; }
       const idProjeto = typeof d.projetoId === 'string' ? d.projetoId : undefined;
+
+      if (d.t === 'prune') {
+        await tratarPrune(d, responder);
+        return;
+      }
 
       if (d.t === 'memoriaProjeto') {
         await tratarMemoriaProjeto(d, responder);
@@ -186,6 +194,7 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
           sincronizarCidade();
           persistirConfigDisco();
           await escanearClisSistema();
+          void runtime.sincronizarPruneConfig().catch(() => {});
           await atualizarGitInfoCidade();
           snap();
           responder({ t: 'configSalva', ok: true });
@@ -198,6 +207,7 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
           config.salvarContasIa(d.contas, d.agentePadrao, CONTAS);
           sincronizarCidade();
           persistirConfigDisco();
+          void runtime.sincronizarPruneConfig().catch(() => {});
           snap();
           responder({ t: 'contasIaAtualizadas', ok: true, total: Object.keys(CONTAS).length, onboarding });
         } catch (err) {

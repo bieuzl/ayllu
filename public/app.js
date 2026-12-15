@@ -8,6 +8,7 @@ import {
 } from './world.js?v=2.0.0';
 import { criarCacheMapa, desenharCamadaMapa } from './map-cache.js';
 import { icone, anelProgressoSVG, injetarIcones } from './icons.js?v=2.0.0';
+import { criarPainelPrune } from './prune.js';
 import { criarOnboarding } from './onboarding.js';
 import { criarPainelMemoriaProjeto, rotuloMemoriasUsadas } from './project-memory.js';
 
@@ -270,6 +271,7 @@ function alternarSuperficie(qual, subPane = null, focarAgId = null) {
     }
     renderizarTudoConfig();
     if (subPane) ativarPaneConfig(subPane);
+    else painelPrune.abrir();
   }
 }
 
@@ -296,6 +298,7 @@ function ativarPaneConfig(paneId) {
   });
   document.querySelector('.cfg-body-scroll')?.classList.toggle('modo-split', paneId === 'pane-agentes');
   if (paneId === 'pane-workspaces') carregarDockerProjeto();
+  if (paneId === 'pane-prune') painelPrune.abrir();
 }
 
 // Sub-abas internas (Motores IA, Skills, Geral)
@@ -405,6 +408,8 @@ function enviar(mensagem) {
   return true;
 }
 
+const painelPrune = criarPainelPrune({ $, enviar });
+
 function atualizarIndicadorSave(txt, cls = '', persistir = false) {
   clearTimeout(saveFadeTimer);
   const el = $('cfg-save-indicator');
@@ -508,10 +513,12 @@ async function conecta() {
     $('st-dot')?.classList.remove('off');
     if ($('ayllu-brand')) $('ayllu-brand').title = `Servidor local conectado · ${versaoAtual}`;
     painelMemoriaProjeto.reconectar();
+    painelPrune.abrir();
   };
   ws.onclose = () => {
     onboarding.desconectar();
     painelMemoriaProjeto.desconectar();
+    painelPrune.desconectar();
     for (const estado of execucoesChat.values()) {
       if (estado.execucao?.estado === 'running') estado.execucao.estado = 'desconectado';
     }
@@ -525,6 +532,10 @@ async function conecta() {
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (onboarding.receber(m)) return;
+    if (m.t === 'pruneEstado' || m.t === 'pruneResultado') painelPrune.receber(m);
+    if ((m.t === 'execucaoIa' && m.tipo === 'fim') || (m.t === 'terminalSaida' && m.tipo === 'done')) {
+      painelPrune.atualizarMetricas();
+    }
     if (m.t === 'snap') {
       const primeiraVez = !recebeuCidade;
       recebeuCidade = true;
@@ -534,6 +545,7 @@ async function conecta() {
       if ($('sobre-versao-lbl')) $('sobre-versao-lbl').textContent = versaoAtual;
       iaConectada = Boolean(m.iaConectada);
       projetos = m.projetos || [];
+      painelPrune.atualizarProjetos(projetos);
       if (projetoDetalheId && !projetos.some(p => p.id === projetoDetalheId)) fecharEditorInlineProjeto();
       const malhaMudou = atualizarMalhaCidade();
       const ocupacaoMudou = ocupacaoAnterior.size !== projetosPorLote.size ||

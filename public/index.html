@@ -169,6 +169,7 @@
         <button type="button" id="chat-modo-chat" aria-pressed="true" aria-controls="chat-conversa">Chat</button>
         <button type="button" id="chat-modo-terminal" aria-pressed="false" aria-controls="chat-terminal">Terminal</button>
       </div>
+      <span class="st-tag prune-indicador" id="prune-indicador" hidden></span>
       <button class="ghost-btn" id="chat-terminal-ativo" type="button" aria-label="Abrir terminal do agente ativo" title="Abrir terminal do agente ativo" hidden>
         <span data-ico="terminal" data-sz="14" aria-hidden="true"></span>
       </button>
@@ -305,6 +306,11 @@
           <button class="cfg-nav-item ativa" data-pane="pane-geral" type="button">
             <span data-ico="sliders" data-sz="15"></span>
             <span class="nav-lbl">Geral</span>
+          </button>
+
+          <button class="cfg-nav-item" data-pane="pane-prune" type="button">
+            <span data-ico="zap" data-sz="15"></span>
+            <span class="nav-lbl">PRUNE</span>
           </button>
 
           <div class="cfg-nav-group-title">PRÓXIMAS VERSÕES</div>
@@ -1214,6 +1220,66 @@
                     <div class="cfg-row-ctrl"><span class="st-tag ok"><i class="st-dot"></i> 127.0.0.1:<span id="sb-porta-lbl">4760</span></span></div>
                   </div>
                 </div>
+              </div>
+            </div>
+
+            <div class="cfg-pane" id="pane-prune" data-titulo="PRUNE">
+              <div class="cfg-page-head">
+                <div><h2 data-prune-text="titulo">Reduzir tokens e consumo (PRUNE)</h2>
+                <p data-prune-text="descricao">Reduz a saída repetitiva dos comandos e preserva o cache das APIs compatíveis.</p></div>
+              </div>
+              <div class="cfg-sec-wrap">
+                <div class="cfg-group">
+                  <div class="cfg-row">
+                    <div class="cfg-row-info">
+                      <label class="cfg-row-title" for="prune-toggle" data-prune-text="toggle">Reduzir tokens e consumo (PRUNE)</label>
+                      <div class="cfg-row-desc" data-prune-text="preferencia">Preferência global para todos os projetos.</div>
+                    </div>
+                    <label class="pill-switch prune-switch"><input type="checkbox" id="prune-toggle" disabled><i></i></label>
+                  </div>
+                  <div class="cfg-row prune-python">
+                    <div class="cfg-row-info">
+                      <div class="cfg-row-title" id="prune-python">Python</div>
+                      <div class="cfg-row-desc" id="prune-python-aviso"></div>
+                    </div>
+                    <div class="prune-acoes">
+                      <a class="cfg-btn" id="prune-instalar" href="https://www.python.org/downloads/" target="_blank" rel="noopener noreferrer" data-prune-text="instalar" hidden>Instalar Python</a>
+                      <button class="cfg-btn" id="prune-verificar" type="button" data-prune-text="verificar">Verificar novamente</button>
+                    </div>
+                  </div>
+                </div>
+                <p class="prune-status" id="prune-status" role="status"></p>
+              </div>
+              <div class="cfg-sec-wrap">
+                <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-prune-text="camadas">Camadas</h3></div>
+                <div class="cfg-group">
+                  <div class="cfg-row"><span class="cfg-row-title">Skill</span><span class="st-tag" id="prune-skill">—</span></div>
+                  <div class="cfg-row"><span class="cfg-row-title">Engine</span><span class="st-tag" id="prune-engine">—</span></div>
+                  <div class="cfg-row"><span class="cfg-row-title" data-prune-text="proxy">Proxy cache-safe</span><span class="st-tag" id="prune-proxy">—</span></div>
+                  <div class="cfg-row"><span class="cfg-row-title">Hooks CLI</span><span class="st-tag" id="prune-hooks">—</span></div>
+                  <div class="cfg-row prune-hooks-config">
+                    <div class="prune-acoes">
+                      <select class="cfg-select" id="prune-projeto" aria-label="Projeto"></select>
+                      <select class="cfg-select" id="prune-agente" aria-label="CLI">
+                        <option value="all" data-prune-text="todas">Todas as CLIs compatíveis</option>
+                        <option value="codex">Codex</option><option value="claude">Claude Code</option>
+                        <option value="gemini">Gemini CLI</option><option value="opencode">OpenCode</option>
+                        <option value="antigravity">Antigravity</option>
+                      </select>
+                    </div>
+                    <div class="prune-acoes">
+                      <button class="cfg-btn" type="button" id="prune-aplicar" data-prune-text="aplicar" disabled>Aplicar hooks</button>
+                      <button class="cfg-btn" type="button" id="prune-remover" data-prune-text="remover" disabled>Remover hooks</button>
+                    </div>
+                  </div>
+                  <div class="cfg-row"><span class="cfg-row-desc" id="prune-hooks-info" data-prune-text="hooksInfo">Os hooks são usados pelas sessões de tarefa do Ayllu. No Codex, revise e autorize o hook na CLI.</span></div>
+                </div>
+              </div>
+              <div class="cfg-sec-wrap">
+                <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-prune-text="metricas">Economia registrada</h3></div>
+                <div class="cfg-group"><div class="cfg-row">
+                  <span id="prune-metricas" class="cfg-row-desc"></span>
+                </div></div>
               </div>
             </div>
 

@@ -67,6 +67,7 @@ interface DependenciasOrquestrador {
   persistirConfigDisco: () => void;
   db: Pick<BancoAyllu, 'registrarMensagemChat' | 'registrarExecucaoTarefa'>;
   memoria: ReturnType<typeof criarServicoMemoriaProjeto>;
+  injetarPrune?: (prompt: string) => string;
   send: (evento: { t: string } & Record<string, unknown>) => void;
   snap: () => void;
 }
@@ -105,7 +106,7 @@ export function resolverModoPedido({ modo, texto, agenteAlvo }: Pick<PedidoProje
 export function criarOrquestradorProjetos({
   PROJETOS, CONTAS, obterConfig, orq, flux, seg, estatisticas, skillsLista, mcpsLista,
   DIRETRIZES_SETOR, ad, contaEstaPronta, git, sh, analisarComando, aprovacoesCmd, dataDir, blockedRoots,
-  persistirConfigDisco, db, memoria, send, snap
+  persistirConfigDisco, db, memoria, injetarPrune, send, snap
 }: DependenciasOrquestrador) {
   let revSeq = 0;
   const pend = new Map<number, (prompt: string | null) => void>();
@@ -411,7 +412,8 @@ export function criarOrquestradorProjetos({
         send({ ...meta, tipo: 'memorias', memorias: memoriasInjetadas });
       }
       const r = await fn(prompt, ctrl.signal, {
-        ...ef, conversa, observar, respostaEstruturadaDecodificada: capturar
+        ...ef, conversa, observar, respostaEstruturadaDecodificada: capturar,
+        promptSistema: injetarPrune?.(ef.promptSistema) ?? ef.promptSistema
       }, rt.WD).finally(() => {
         if (!filtros) return;
         for (const tipo of ['stdout', 'stderr', 'resposta'] as const) {

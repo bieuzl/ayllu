@@ -9,6 +9,9 @@ projetos/
 *.log
 active-pids/
 project-memory/
+prune-stats.jsonl
+.ayllu-prune-*
+__pycache__/
 ayllu.db
 ayllu.db-wal
 ayllu.db-shm

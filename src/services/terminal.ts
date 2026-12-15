@@ -4,6 +4,7 @@ import { validarCwdProjetoSeguro } from '../security/pathGuard.js';
 import type { criarExecutorCli } from './cli-runner.js';
 import type { criarOrquestradorProjetos } from './orchestrator.js';
 import type { ProjetoRuntime } from './project-runtime.js';
+import type { criarServicoPrune } from './prune.js';
 
 type EventoTerminal =
   | { t: 'terminalSaida'; sessaoId: string; tipo: 'err' | 'out'; texto: string }
@@ -24,10 +25,11 @@ interface DependenciasTerminal {
   executorCli: Pick<ReturnType<typeof criarExecutorCli>, 'montarEnvCli' | 'procurarBinarioNoSistema' | 'spawnSeguro' | 'pararProcesso'>;
   config: Pick<ReturnType<typeof criarEstadoConfig>, 'analisarComando' | 'seg' | 'aprovacoesCmd'>;
   dataDir: string;
+  prune?: Pick<ReturnType<typeof criarServicoPrune>, 'prepararComando'>;
   registrarAtividade: ReturnType<typeof criarOrquestradorProjetos>['registrarAtividade'];
 }
 
-export function criarTerminalIntegrado({ executorCli, config, dataDir, registrarAtividade }: DependenciasTerminal) {
+export function criarTerminalIntegrado({ executorCli, config, dataDir, registrarAtividade, prune }: DependenciasTerminal) {
   const { montarEnvCli, procurarBinarioNoSistema, spawnSeguro, pararProcesso } = executorCli;
   const { analisarComando, seg, aprovacoesCmd } = config;
 
@@ -89,7 +91,10 @@ export function criarTerminalIntegrado({ executorCli, config, dataDir, registrar
     const bin = procurarBinarioNoSistema(cmdRaw) || cmdRaw;
     registrarAtividade(rt, `Terminal: ${linha.slice(0, 90)}`, 'voce', 'info');
     try {
-      const proc = spawnSeguro(bin, args, { cwd: cwdExec, env: { ...montarEnvCli(), FORCE_COLOR: '1' } });
+      const reduzido = prune?.prepararComando(bin, args);
+      const proc = spawnSeguro(reduzido?.bin ?? bin, reduzido?.args ?? args, {
+        cwd: cwdExec, env: reduzido?.env ?? { ...montarEnvCli(), FORCE_COLOR: '1' }
+      });
       const tmr = setTimeout(() => { void pararProcesso(proc); }, 30000);
       proc.stdout.on('data', chunk => {
         emitir({ t: 'terminalSaida', sessaoId, tipo: 'out', texto: chunk.toString() });
@@ -103,10 +108,11 @@ export function criarTerminalIntegrado({ executorCli, config, dataDir, registrar
       });
       proc.on('close', code => {
         clearTimeout(tmr);
-        emitir({ t: 'terminalSaida', sessaoId, tipo: 'done', codigo: code ?? 0 });
+        emitir({ t: 'terminalSaida', sessaoId, tipo: 'done', codigo: code ?? 1 });
       });
     } catch (err) {
       emitir({ t: 'terminalSaida', sessaoId, tipo: 'err', texto: `Falha: ${err instanceof Error ? err.message : String(err)}\n` });
+      emitir({ t: 'terminalSaida', sessaoId, tipo: 'done', codigo: 1 });
     }
   };
 }
