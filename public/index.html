@@ -177,6 +177,10 @@
       <span id="chat-live-motor" role="status"></span>
       <span id="chat-live-seg" class="mono" aria-hidden="true"></span>
     </div>
+    <button class="ghost-btn chat-memorias-usadas" id="chat-memorias-usadas" type="button" title="Ver memórias usadas no histórico da tarefa" hidden>
+      <span data-ico="book" data-sz="13" aria-hidden="true"></span>
+      <span id="chat-memorias-usadas-texto"></span>
+    </button>
 
     <section class="chat-conversa" id="chat-conversa" aria-label="Conversa">
       <div class="chat-feed" id="chat-feed" role="log" aria-relevant="additions" aria-label="Mensagens da conversa" tabindex="0"></div>
@@ -858,35 +862,113 @@
                     <button class="cfg-close-btn" id="btn-prj-fechar-ed" type="button" title="Fechar editor"><span data-ico="close" data-sz="14"></span></button>
                   </div>
                 </div>
-                <div class="ag-grid-2">
-                  <div class="cfg-field"><label>Nome do Projeto / Edifício</label><input class="cfg-input" id="prj-det-nome"></div>
-                  <div class="cfg-field">
-                    <label for="prj-det-pasta">Pasta do Workspace</label>
-                    <div class="folder-picker-row">
-                      <input class="cfg-input mono-in" id="prj-det-pasta" aria-describedby="prj-det-erro">
-                      <button class="cfg-btn folder-picker-btn" id="btn-prj-escolher-pasta" type="button" hidden><span data-ico="folder" data-sz="13"></span> Escolher pasta…</button>
+                <div class="cfg-subtabs prj-tabs" id="prj-tabs" role="tablist" aria-label="Projeto">
+                  <button class="cfg-subtab ativa" id="prj-tab-detalhes" type="button" role="tab" aria-selected="true" aria-controls="prj-painel-detalhes" data-prj-tab="detalhes">Detalhes</button>
+                  <button class="cfg-subtab" id="prj-tab-memoria" type="button" role="tab" aria-selected="false" aria-controls="prj-painel-memoria" data-prj-tab="memoria" tabindex="-1">Memória</button>
+                  <button class="cfg-subtab" id="prj-tab-execucoes" type="button" role="tab" aria-selected="false" aria-controls="prj-painel-execucoes" data-prj-tab="execucoes" tabindex="-1">Histórico de tarefas</button>
+                </div>
+                <div class="prj-tab-panel" id="prj-painel-detalhes" role="tabpanel" aria-labelledby="prj-tab-detalhes">
+                  <div class="ag-grid-2">
+                    <div class="cfg-field"><label>Nome do Projeto / Edifício</label><input class="cfg-input" id="prj-det-nome"></div>
+                    <div class="cfg-field">
+                      <label for="prj-det-pasta">Pasta do Workspace</label>
+                      <div class="folder-picker-row">
+                        <input class="cfg-input mono-in" id="prj-det-pasta" aria-describedby="prj-det-erro">
+                        <button class="cfg-btn folder-picker-btn" id="btn-prj-escolher-pasta" type="button" hidden><span data-ico="folder" data-sz="13"></span> Escolher pasta…</button>
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div class="cfg-field">
-                  <label>Cor de destaque na Cidade e Minimapa</label>
-                  <div class="swatch-row" id="prj-det-swatches"></div>
-                </div>
-                <div class="ag-grid-2">
-                  <div class="cfg-field"><label>Script de setup (opcional)</label><input class="cfg-input mono-in" id="prj-det-setup" placeholder="Ex.: npm ci"></div>
-                  <div class="cfg-field"><label>Comando pós-entrega deste projeto</label><input class="cfg-input mono-in" id="prj-det-pos" placeholder="herda global"></div>
-                </div>
-                <div class="ag-rate-row">
-                  <div>
-                    <div style="font-size:12.5px;font-weight:600;color:var(--cfg-tx)">Checkpoint Git automático neste edifício</div>
-                    <div class="ag-helper" style="margin-top:2px">Cria commit automático na pasta deste projeto ao concluir entregas.</div>
+                  <div class="cfg-field">
+                    <label>Cor de destaque na Cidade e Minimapa</label>
+                    <div class="swatch-row" id="prj-det-swatches"></div>
                   </div>
-                  <label class="pill-switch"><input type="checkbox" id="prj-det-git"><i></i></label>
+                  <div class="ag-grid-2">
+                    <div class="cfg-field"><label>Script de setup (opcional)</label><input class="cfg-input mono-in" id="prj-det-setup" placeholder="Ex.: npm ci"></div>
+                    <div class="cfg-field"><label>Comando pós-entrega deste projeto</label><input class="cfg-input mono-in" id="prj-det-pos" placeholder="herda global"></div>
+                  </div>
+                  <div class="ag-rate-row">
+                    <div>
+                      <div style="font-size:12.5px;font-weight:600;color:var(--cfg-tx)">Checkpoint Git automático neste edifício</div>
+                      <div class="ag-helper" style="margin-top:2px">Cria commit automático na pasta deste projeto ao concluir entregas.</div>
+                    </div>
+                    <label class="pill-switch"><input type="checkbox" id="prj-det-git"><i></i></label>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:6px;flex-wrap:wrap">
+                    <button class="cfg-btn ghost-danger" id="btn-prj-remover" type="button"><span data-ico="trash" data-sz="13"></span> Demolir edifício</button>
+                    <span id="prj-det-erro" class="project-form-error" role="status"></span>
+                    <button class="cfg-btn-primary" id="btn-prj-salvar" type="button"><span data-ico="check" data-sz="13"></span> Salvar projeto</button>
+                  </div>
                 </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:6px;flex-wrap:wrap">
-                  <button class="cfg-btn ghost-danger" id="btn-prj-remover" type="button"><span data-ico="trash" data-sz="13"></span> Demolir edifício</button>
-                  <span id="prj-det-erro" class="project-form-error" role="status"></span>
-                  <button class="cfg-btn-primary" id="btn-prj-salvar" type="button"><span data-ico="check" data-sz="13"></span> Salvar projeto</button>
+                <div class="prj-tab-panel" id="prj-painel-memoria" role="tabpanel" aria-labelledby="prj-tab-memoria" hidden>
+                  <div class="prj-memoria-bar">
+                    <div class="prj-memoria-busca">
+                      <span data-ico="search" data-sz="14" aria-hidden="true"></span>
+                      <input class="cfg-input" id="prj-memoria-busca" type="search" aria-label="Buscar memórias" placeholder="Buscar memórias" maxlength="300">
+                    </div>
+                    <button class="cfg-btn-primary" id="prj-memoria-criar" type="button" disabled><span data-ico="plus" data-sz="13" aria-hidden="true"></span> Criar memória</button>
+                  </div>
+                  <div class="prj-memoria-pasta">
+                    <code class="mono" id="prj-memoria-pasta"></code>
+                    <button class="cfg-btn" id="prj-memoria-abrir" type="button" disabled><span data-ico="folder" data-sz="13" aria-hidden="true"></span> Abrir pasta Markdown</button>
+                  </div>
+                  <details class="cfg-group prj-memoria-config" id="prj-memoria-config">
+                    <summary>Automação da memória</summary>
+                    <div class="cfg-row">
+                      <div class="cfg-row-info">
+                        <label class="cfg-row-title" for="prj-memoria-captura">Captura automática</label>
+                        <div class="cfg-row-desc">Registra aprendizados ao concluir tarefas.</div>
+                      </div>
+                      <label class="pill-switch"><input type="checkbox" id="prj-memoria-captura" disabled><i></i></label>
+                    </div>
+                    <div class="cfg-row">
+                      <div class="cfg-row-info">
+                        <label class="cfg-row-title" for="prj-memoria-injecao">Injeção automática</label>
+                        <div class="cfg-row-desc">Aplica regras fixadas e trechos relevantes às tarefas.</div>
+                      </div>
+                      <label class="pill-switch"><input type="checkbox" id="prj-memoria-injecao" disabled><i></i></label>
+                    </div>
+                    <form class="cfg-row" id="prj-memoria-limite-form">
+                      <label class="cfg-row-title" for="prj-memoria-limite">Limite de caracteres por execução</label>
+                      <div class="prj-memoria-acoes">
+                        <input class="cfg-input num mono-in" id="prj-memoria-limite" type="number" min="0" max="16000" step="1" required disabled>
+                        <button class="cfg-btn" id="prj-memoria-aplicar-limite" type="submit" disabled>Aplicar</button>
+                      </div>
+                    </form>
+                  </details>
+                  <p class="prj-memoria-status" id="prj-memoria-status" role="status"></p>
+                  <form class="cfg-group prj-memoria-form" id="prj-memoria-form" hidden>
+                    <div class="prj-memoria-acoes">
+                      <div class="cfg-field prj-memoria-titulo-field">
+                        <label for="prj-memoria-titulo">Título</label>
+                        <input class="cfg-input" id="prj-memoria-titulo" maxlength="160" required>
+                      </div>
+                      <div class="cfg-field">
+                        <label for="prj-memoria-categoria">Categoria</label>
+                        <select class="cfg-select" id="prj-memoria-categoria">
+                          <option value="architecture">Arquitetura</option>
+                          <option value="rules">Regras</option>
+                          <option value="bugs">Bugs resolvidos</option>
+                          <option value="context">Contexto</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="cfg-field">
+                      <label for="prj-memoria-conteudo">Conteúdo (Markdown)</label>
+                      <textarea class="cfg-textarea mono-in" id="prj-memoria-conteudo" rows="5" maxlength="12000" required></textarea>
+                    </div>
+                    <div class="prj-memoria-form-rodape">
+                      <label class="chk-mono-wrap"><input type="checkbox" class="chk-mono" id="prj-memoria-fixada"><span>Fixar memória</span></label>
+                      <div class="prj-memoria-acoes">
+                        <button class="cfg-btn" id="prj-memoria-cancelar" type="button">Cancelar</button>
+                        <button class="cfg-btn-primary" id="prj-memoria-salvar" type="submit">Salvar memória</button>
+                      </div>
+                    </div>
+                  </form>
+                  <div class="prj-memoria-lista" id="prj-memoria-lista" aria-label="Memórias por categoria"></div>
+                </div>
+                <div class="prj-tab-panel" id="prj-painel-execucoes" role="tabpanel" aria-labelledby="prj-tab-execucoes" hidden>
+                  <p class="prj-memoria-status" id="prj-execucoes-status" role="status"></p>
+                  <div class="prj-memoria-lista" id="prj-execucoes-lista" aria-label="Execuções de tarefa"></div>
                 </div>
               </div>
 

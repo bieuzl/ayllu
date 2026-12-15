@@ -9,6 +9,7 @@ import {
 import { criarCacheMapa, desenharCamadaMapa } from './map-cache.js';
 import { icone, anelProgressoSVG, injetarIcones } from './icons.js?v=2.0.0';
 import { criarOnboarding } from './onboarding.js';
+import { criarPainelMemoriaProjeto, rotuloMemoriasUsadas } from './project-memory.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -506,9 +507,11 @@ async function conecta() {
   ws.onopen = () => {
     $('st-dot')?.classList.remove('off');
     if ($('ayllu-brand')) $('ayllu-brand').title = `Servidor local conectado · ${versaoAtual}`;
+    painelMemoriaProjeto.reconectar();
   };
   ws.onclose = () => {
     onboarding.desconectar();
+    painelMemoriaProjeto.desconectar();
     for (const estado of execucoesChat.values()) {
       if (estado.execucao?.estado === 'running') estado.execucao.estado = 'desconectado';
     }
@@ -531,6 +534,7 @@ async function conecta() {
       if ($('sobre-versao-lbl')) $('sobre-versao-lbl').textContent = versaoAtual;
       iaConectada = Boolean(m.iaConectada);
       projetos = m.projetos || [];
+      if (projetoDetalheId && !projetos.some(p => p.id === projetoDetalheId)) fecharEditorInlineProjeto();
       const malhaMudou = atualizarMalhaCidade();
       const ocupacaoMudou = ocupacaoAnterior.size !== projetosPorLote.size ||
         projetos.some(p => ocupacaoAnterior.get(p.lote)?.id !== p.id);
@@ -620,6 +624,8 @@ async function conecta() {
       }
     } else if (m.t === 'execucaoIa') {
       receberExecucaoChat(m);
+    } else if (['memoriaProjetoResultado', 'memoriaProjetoAlterada', 'memoriaProjetoExecucaoAtualizada'].includes(m.t)) {
+      painelMemoriaProjeto.receber(m);
     } else if (m.t === 'passagem') {
       const a = ag[m.de], b = ag[m.para];
       if (a && b) {
@@ -912,13 +918,18 @@ function renderizarFeedChatDiretor() {
 }
 
 function atualizarIndicadorChat() {
-  const execucao = execucoesChat.get(projetoAtivoId)?.execucao;
+  const estado = execucoesChat.get(projetoAtivoId);
+  const execucao = estado?.execucao;
   const rodando = execucao?.estado === 'running';
   $('chat-live').hidden = !rodando;
   $('chat-terminal-ativo').hidden = !rodando || modoChat === 'terminal';
   const legenda = rodando ? `${execucao.etapa === 'Refinando escopo' ? 'Refinando via' : 'Executando via'} ${execucao.motor}` : '';
   if ($('chat-live-motor').textContent !== legenda) $('chat-live-motor').textContent = legenda;
   if (rodando) $('chat-live-seg').textContent = `· ${Math.max(0, Math.floor((Date.now() - execucao.inicio) / 1000))}s`;
+  const quantidade = estado?.memoriasTarefa?.ids.size || 0;
+  $('chat-memorias-usadas').hidden = quantidade === 0;
+  const rotulo = quantidade ? rotuloMemoriasUsadas(quantidade) : '';
+  if ($('chat-memorias-usadas-texto').textContent !== rotulo) $('chat-memorias-usadas-texto').textContent = rotulo;
 }
 
 function statusExecucaoChat(execucao) {
@@ -964,13 +975,21 @@ function agendarSaidaChat() {
 }
 
 function receberExecucaoChat(evento) {
-  const { projetoId, execucaoId, tipo } = evento;
+  const { projetoId, execucaoId, runId, tipo } = evento;
   let estado = execucoesChat.get(projetoId);
   if (!estado) {
     estado = { execucao: null, saida: [], tamanho: 0 };
     execucoesChat.set(projetoId, estado);
   }
-  if (estado.execucao?.execucaoId !== execucaoId) estado.execucao = { ...evento, estado: 'running', resposta: '' };
+  if (estado.execucao?.execucaoId !== execucaoId) {
+    estado.execucao = { ...evento, estado: 'running', resposta: '' };
+    if (estado.memoriasTarefa?.runId !== runId) {
+      estado.memoriasTarefa = runId ? { runId, ids: new Set() } : null;
+    }
+  }
+  if (tipo === 'memorias' && estado.memoriasTarefa) {
+    for (const memoria of evento.memorias) estado.memoriasTarefa.ids.add(memoria.id);
+  }
   const execucao = estado.execucao;
   const reconectou = execucao.estado === 'desconectado';
   if (reconectou) execucao.estado = 'running';
@@ -997,7 +1016,7 @@ function receberExecucaoChat(evento) {
     while (estado.saida.length > 600 || estado.tamanho > 256_000) estado.tamanho -= estado.saida.shift().texto.length;
   }
   if (projetoAtivoId === projetoId) {
-    if (tipo === 'inicio' || tipo === 'fim' || reconectou) atualizarIndicadorChat();
+    if (tipo === 'inicio' || tipo === 'fim' || tipo === 'memorias' || reconectou) atualizarIndicadorChat();
     agendarSaidaChat();
   }
 }
@@ -1031,6 +1050,12 @@ $('chat-terminal-ativo').onclick = () => {
   abrirModoChat('terminal');
   $('chat-terminal-saida').scrollTop = $('chat-terminal-saida').scrollHeight;
   $('chat-modo-terminal').focus();
+};
+$('chat-memorias-usadas').onclick = () => {
+  const tarefa = execucoesChat.get(projetoAtivoId)?.memoriasTarefa;
+  if (!tarefa) return;
+  alternarSuperficie('config', 'pane-workspaces');
+  abrirEditorInlineProjeto(projetoAtivoId, tarefa.runId);
 };
 $('chat-terminal-limpar').onclick = () => {
   const estado = execucoesChat.get(projetoAtivoId);
@@ -4964,7 +4989,9 @@ $('btn-verificar-updates')?.addEventListener('click', async ({ currentTarget: bt
 });
 
 // Editor Inline de Projeto dentro da aba Projetos (zero redirecionamento)
-function abrirEditorInlineProjeto(projId) {
+const painelMemoriaProjeto = criarPainelMemoriaProjeto({ $, enviar, pedirConfirmacao, esc });
+
+function abrirEditorInlineProjeto(projId, runId = '') {
   const p = projetos.find(x => x.id === projId);
   const box = $('prj-inline-editor');
   if (!p || !box) return;
@@ -4993,12 +5020,17 @@ function abrirEditorInlineProjeto(projId) {
     sw.append(b);
   }
   $('btn-prj-remover').style.display = projetos.length > 1 ? 'inline-flex' : 'none';
+  painelMemoriaProjeto.abrir(p.id, runId);
   box.scrollIntoView({ behavior: movimentoReduzido.matches ? 'instant' : 'smooth', block: 'nearest' });
 }
 
-$('btn-prj-fechar-ed')?.addEventListener('click', () => {
-  if ($('prj-inline-editor')) $('prj-inline-editor').style.display = 'none';
-});
+function fecharEditorInlineProjeto() {
+  projetoDetalheId = '';
+  $('prj-inline-editor').style.display = 'none';
+  painelMemoriaProjeto.abrir('');
+}
+
+$('btn-prj-fechar-ed')?.addEventListener('click', fecharEditorInlineProjeto);
 $('btn-prj-docker')?.addEventListener('click', () => {
   if (projetoDetalheId) abrirDockerParaProjeto(projetoDetalheId, false);
 });
@@ -5031,7 +5063,7 @@ $('btn-prj-remover')?.addEventListener('click', async () => {
   const ok = await pedirConfirmacao('Demolir edifício', `Deseja desvincular "${p.nome}" da cidade? Os arquivos em ${p.pasta} permanecerão no disco.`);
   if (ok) {
     enviar({ t: 'removerProjeto', projetoId: p.id });
-    if ($('prj-inline-editor')) $('prj-inline-editor').style.display = 'none';
+    fecharEditorInlineProjeto();
   }
 });
 

@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { criarAdaptadoresIa, Limite } from '../build-ts/src/services/ai-adapters.js';
 import { criarExecutorCli } from '../build-ts/src/services/cli-runner.js';
 import { AGENT_PROFILES } from '../build-ts/src/config/agent-profiles.js';
+import { criarFiltroSaidaMemoria, separarAprendizadosDaEntrega } from '../build-ts/src/services/project-memory-capture.js';
 
 function criarFixture(t, perfis = {}, preferencias = {}) {
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'ayllu-ai-services-'));
@@ -193,6 +194,30 @@ test('Codex recebe o prompt em stdin e Codex e Antigravity publicam somente resp
   ]);
   assert.equal(entradas[1].args.at(-1), 'Qual IA é você?');
   assert.equal(entradas[1].entrada, '');
+
+  const nota = { titulo: 'Fila local', categoria: 'architecture', conteudo: 'A fila preserva a ordem.' };
+  const entrega = `Verificação concluída.\n<<<AYLLU_MEMORY>>>\n${JSON.stringify([nota])}\n<<<END_AYLLU_MEMORY>>>`;
+  simulacoes.codex[1].item.text = entrega;
+  simulacoes.agy[0].step_update.text_delta = entrega.slice(0, 30);
+  simulacoes.agy[1].step_update.text_delta = entrega.slice(30);
+  simulacoes.agy[2].result.response = entrega;
+  for (const cliId of ['codex', 'agy']) {
+    const filtro = criarFiltroSaidaMemoria();
+    let terminal = '';
+    const resultado = await ad.cli('Verifique a fila local', undefined, {
+      cliId, comando: process.execPath, respostaEstruturadaDecodificada: true,
+      observar: evento => {
+        if (evento.tipo === 'stdout') terminal += filtro.receber(evento.texto);
+      }
+    }, cwd);
+    terminal += filtro.finalizar();
+    assert.match(terminal, /Verificação concluída\./);
+    assert.doesNotMatch(terminal, /agent_message|agent_response|AYLLU_MEMORY|A fila preserva a ordem/);
+    if (cliId === 'codex') assert.match(terminal, /raciocínio/);
+    assert.deepEqual(separarAprendizadosDaEntrega(resultado.texto), {
+      texto: 'Verificação concluída.', aprendizados: [nota], invalida: false
+    });
+  }
 
   for (const permissoes of ['herdar', 'ask', 'approve_for_me', 'full_access', 'agent_own']) {
     codexPrefs.permissoes = permissoes;
