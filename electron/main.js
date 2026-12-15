@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, session, shell } from 'electron';
 import { criarLogger } from '../build-ts/src/logging/logger.js';
 import { registrarFalhasFatais } from '../build-ts/src/logging/fatal-errors.js';
+import { linkAtualizacaoSchema } from '../build-ts/src/routes/updates.js';
 import { gerarTokenSessao, montarHeaderCsp } from '../build-ts/src/security/auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -93,6 +94,16 @@ function registrarIpcSeguranca() {
   ipcMain.handle('ayllu:get-session-token', (event) => {
     validarEventoIpcLocal(event);
     return sessionToken;
+  });
+
+  ipcMain.removeHandler('ayllu:abrir-atualizacao');
+  ipcMain.handle('ayllu:abrir-atualizacao', async (event, pedido) => {
+    validarEventoIpcLocal(event);
+    const dados = linkAtualizacaoSchema.parse(pedido);
+    const url = serverModule.obterLinkAtualizacao(dados.target, dados.version);
+    if (!url) return false;
+    await shell.openExternal(url);
+    return true;
   });
 
   ipcMain.removeHandler('ayllu:selecionar-pasta');

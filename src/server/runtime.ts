@@ -19,10 +19,13 @@ import { cancelarExecucoesProjeto, criarRuntimeProjetos } from '../services/proj
 import { coletarRecursosSistema } from '../services/system-resources.js';
 import { criarTerminalIntegrado } from '../services/terminal.js';
 
+import { criarNotificadorAtualizacoes } from '../services/update-notifier.js';
+
 type BancoRuntime = Parameters<typeof criarHandlerApi>[0]['db']
   & Parameters<typeof criarRuntimeProjetos>[0]['db']
   & Parameters<typeof criarOrquestradorProjetos>[0]['db']
-  & Pick<BancoAyllu, 'limparHistorico' | 'importarConfigBackup' | 'obterOnboarding' | 'salvarOnboarding'>;
+  & Pick<BancoAyllu, 'limparHistorico' | 'importarConfigBackup' | 'obterOnboarding' | 'salvarOnboarding'
+    | 'obterPreferenciasAtualizacao' | 'salvarPreferenciasAtualizacao'>;
 
 interface DependenciasServidor {
   appVersion: string;
@@ -95,8 +98,12 @@ export function criarRuntimeServidor({ appVersion, versao, root, armazenamento, 
     }));
   }
 
+  const atualizacoes = criarNotificadorAtualizacoes({
+    currentVersion: appVersion, db, publicar: status => send({ t: 'update-status', status })
+  });
+
   const tratarApiHttp = criarHandlerApi({
-    appVersion, versao, dataDir, config, db,
+    appVersion, versao, dataDir, config, db, atualizacoes,
     importarConfigBackup: dadosBrutos => {
       config.importarConfigBackup(db.importarConfigBackup(dadosBrutos));
       sincronizarCidade();
@@ -140,6 +147,7 @@ export function criarRuntimeServidor({ appVersion, versao, root, armazenamento, 
 
   function encerrarProcessos() {
     clearInterval(cicloTimer);
+    atualizacoes.encerrar();
     for (const rt of PROJETOS.values()) cancelarExecucoesProjeto(rt);
     cli.encerrarInstalacoesCli();
     return executorCli.encerrarFilhos();
@@ -147,6 +155,7 @@ export function criarRuntimeServidor({ appVersion, versao, root, armazenamento, 
 
   return {
     config, projetos, git, cli, integracoes, notas, conexoesIa, orquestrador,
+    atualizacoes,
     salvarOnboarding: db.salvarOnboarding,
     executarTerminal, tratarApiHttp, pararFilhos, snap, atualizarGitInfoCidade,
     atualizarEstadoInicial, lerRecursos, resetarEstadoLimpo, encerrarProcessos,

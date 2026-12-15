@@ -21,6 +21,8 @@ export const TABELAS_CONFIG = [
 ] as const;
 type TabelaConfig = typeof TABELAS_CONFIG[number];
 
+export const CHAVE_SETTINGS_ATUALIZACOES = 'updateNotifier';
+
 const CHAVES_SETTINGS = [
   'porta', 'checkpointGit', 'prefixoCommit', 'permitirEscritaApi', 'modoRevisaoPadrao', 'notificacoesAtivas',
   'contas', 'ambiente', 'confirmacoes', 'fluxos', 'aparencia', 'notificacoes',
@@ -47,7 +49,9 @@ export function prepararGravacaoConfig(db: DatabaseSync, cofre: CofreSegredos, d
   }
 
   function prepararTabela<Campo extends string>(tabela: TabelaConfig, campos: readonly Campo[], chave = 'id') {
-    const listar = db.prepare(`SELECT ${chave} AS chave, * FROM ${tabela} WHERE deleted_at IS NULL`);
+    // As preferências de atualização pertencem ao serviço local, que as grava separadamente.
+    const filtro = tabela === 'settings' ? ` AND key <> '${CHAVE_SETTINGS_ATUALIZACOES}'` : '';
+    const listar = db.prepare(`SELECT ${chave} AS chave, * FROM ${tabela} WHERE deleted_at IS NULL${filtro}`);
     const buscar = db.prepare(`SELECT ${chave} AS chave, * FROM ${tabela} WHERE ${chave} = ?`);
     const marcarRemovido = db.prepare(`UPDATE ${tabela} SET deleted_at = ?, updated_at = ? WHERE ${chave} = ?`);
     const colunas = [chave, ...campos, 'uuid', 'created_at', 'updated_at', 'deleted_at'];
