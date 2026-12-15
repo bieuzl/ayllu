@@ -14,6 +14,7 @@ import { criarServicoDocker, gerarTemplateCompose } from '../services/docker.js'
 import { criarServicoGit } from '../services/git.js';
 import { criarServicoIntegracoes } from '../services/integrations.js';
 import { criarOrquestradorProjetos } from '../services/orchestrator.js';
+import { criarServicoMemoriaProjeto } from '../services/project-memory.js';
 import { criarServicoNotas } from '../services/project-notes.js';
 import { cancelarExecucoesProjeto, criarRuntimeProjetos } from '../services/project-runtime.js';
 import { coletarRecursosSistema } from '../services/system-resources.js';
@@ -22,7 +23,7 @@ import { criarTerminalIntegrado } from '../services/terminal.js';
 type BancoRuntime = Parameters<typeof criarHandlerApi>[0]['db']
   & Parameters<typeof criarRuntimeProjetos>[0]['db']
   & Parameters<typeof criarOrquestradorProjetos>[0]['db']
-  & Pick<BancoAyllu, 'limparHistorico' | 'importarConfigBackup' | 'obterOnboarding' | 'salvarOnboarding'>;
+  & Pick<BancoAyllu, 'db' | 'limparHistorico' | 'importarConfigBackup' | 'obterOnboarding' | 'salvarOnboarding'>;
 
 interface DependenciasServidor {
   appVersion: string;
@@ -59,6 +60,7 @@ export function criarRuntimeServidor({ appVersion, versao, root, armazenamento, 
   const cli = criarFerramentasCli({ executorCli, config, dataDir });
   const integracoes = criarServicoIntegracoes(integs, cli.checarCliAuth);
   const notas = criarServicoNotas({ dataDir, raizesBloqueadasProjeto, raizesBloqueadasNotasFallback });
+  const memoria = criarServicoMemoriaProjeto({ db: db.db, dataDir });
   const docker = criarServicoDocker({ executorCli, root, homeDir, estaDentroDe });
 
   const ad = criarAdaptadoresIa({
@@ -74,7 +76,7 @@ export function criarRuntimeServidor({ appVersion, versao, root, armazenamento, 
   const orquestrador = criarOrquestradorProjetos({
     PROJETOS, CONTAS, obterConfig, orq, flux, seg, estatisticas, skillsLista, mcpsLista,
     DIRETRIZES_SETOR, ad, contaEstaPronta: conexoesIa.contaEstaPronta, git, sh, analisarComando, aprovacoesCmd, dataDir,
-    blockedRoots: raizesBloqueadasProjeto, persistirConfigDisco, db, send, snap
+    blockedRoots: raizesBloqueadasProjeto, persistirConfigDisco, db, memoria, send, snap
   });
   const cicloTimer = setInterval(() => orquestrador.ciclarProjetos(amb().limpezaAutoMin), 1000);
   cicloTimer.unref?.();
@@ -146,7 +148,8 @@ export function criarRuntimeServidor({ appVersion, versao, root, armazenamento, 
   }
 
   return {
-    config, projetos, git, cli, integracoes, notas, conexoesIa, orquestrador,
+    config, projetos, git, cli, integracoes, notas, memoria, conexoesIa, orquestrador,
+    listarExecucoesTarefas: db.listarExecucoesTarefas,
     salvarOnboarding: db.salvarOnboarding,
     executarTerminal, tratarApiHttp, pararFilhos, snap, atualizarGitInfoCidade,
     atualizarEstadoInicial, lerRecursos, resetarEstadoLimpo, encerrarProcessos,

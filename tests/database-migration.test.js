@@ -96,8 +96,8 @@ test('o servidor migra uma cópia SQLite v1 preservando IDs, histórico e dados 
   const banco = abrirBancoAyllu({ dataDir, vault });
   try {
     const { db } = banco;
-    assert.equal(banco.obterResumoBanco().schemaVersion, 4);
-    assert.deepEqual(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(r => r.version), [1, 2, 3, 4]);
+    assert.equal(banco.obterResumoBanco().schemaVersion, 5);
+    assert.deepEqual(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(r => r.version), [1, 2, 3, 4, 5]);
     assert.equal(db.prepare('PRAGMA quick_check').get().quick_check, 'ok');
     const uuids = new Set();
     for (const { tabela, rows, timestamps } of antes) {
@@ -117,7 +117,9 @@ test('o servidor migra uma cópia SQLite v1 preservando IDs, histórico e dados 
     assert.equal(config.contas[0].apiKey, 'chave-teste-v1');
     assert.equal(config.integracoes.github.token, 'token-teste-v1');
     assert.equal(banco.listarMensagensChat('projeto-v1')[0].msg, 'Primeira mensagem');
-    assert.deepEqual(banco.listarExecucoesTarefas().find(run => run.id === 'tarefa-v1').arquivos, ['entrega.md']);
+    const tarefaLegada = banco.listarExecucoesTarefas().find(run => run.id === 'tarefa-v1');
+    assert.deepEqual(tarefaLegada.arquivos, ['entrega.md']);
+    assert.deepEqual(tarefaLegada.memorias, []);
     assert.equal(banco.obterResumoBanco().tabelas.sync_queue, 0);
     const projetoUuid = db.prepare(consultaUuid).get().uuid;
     assert.equal(projetoUuid, uuidAntesDeReabrir);

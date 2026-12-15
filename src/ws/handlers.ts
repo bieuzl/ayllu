@@ -8,6 +8,7 @@ import {
 } from '../services/project-files.js';
 import { cancelarFilaProjeto } from '../services/project-queue.js';
 import type { ConexaoWs, EventoWs, criarConexoesWs } from './connections.js';
+import { criarHandlerMemoriaProjeto } from './project-memory.js';
 
 interface DependenciasWs {
   runtime: ReturnType<typeof criarRuntimeServidor>;
@@ -42,13 +43,16 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
   const { atualizarGitInfoProjeto, iniciarGitProjeto, reverterCheckpoint } = git;
   const { listarNotasMd, lerNotaMd, salvarNotaMd } = notas;
   const { send } = conexoes;
+  const tratarMemoriaProjeto = criarHandlerMemoriaProjeto(runtime, send);
 
   return function conectar(ws: ConexaoWs, req: IncomingMessage) {
     if (!verificarHandshakeWs({ req, origin: req.headers.origin }, obterSessao())) {
       ws.close(1008, 'Unauthorized');
       return;
     }
-    const responder = (evento: EventoWs) => ws.send(JSON.stringify(evento));
+    const responder = (evento: EventoWs) => {
+      if (ws.readyState === 1) ws.send(JSON.stringify(evento));
+    };
 
     conexoes.adicionar(ws);
     snap();
@@ -63,6 +67,11 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
         d = objetoConfig(mensagem);
       } catch { return; }
       const idProjeto = typeof d.projetoId === 'string' ? d.projetoId : undefined;
+
+      if (d.t === 'memoriaProjeto') {
+        await tratarMemoriaProjeto(d, responder);
+        return;
+      }
 
       if (d.t === 'comando' && String(d.texto || '').trim()) {
         const onboarding = d.onboarding === true;

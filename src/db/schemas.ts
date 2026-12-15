@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { memoriasExecucaoSchema } from '../services/project-memory.js';
 
 const texto = z.string();
 const numero = z.number();
@@ -43,7 +44,8 @@ export const chatRows = z.array(z.object({
 export const taskRows = z.array(z.object({
   id: texto, project_id: texto, prompt: texto, status: texto, agente_id: textoOuNulo,
   agente_nome: textoOuNulo, duracao_ms: numeroOuNulo, tokens: numeroOuNulo,
-  arquivos_json: textoOuNulo, entrega_arquivo: textoOuNulo, created_at: numero, finished_at: numeroOuNulo
+  arquivos_json: textoOuNulo, entrega_arquivo: textoOuNulo, created_at: numero, finished_at: numeroOuNulo,
+  memories_json: texto
 }));
 
 export const chatInput = z.object({
@@ -55,7 +57,7 @@ export const taskInput = z.object({
   id: texto.min(1), projectId: texto.optional(), prompt: texto.optional(), status: texto.optional(),
   agenteId: texto.optional(), agenteNome: texto.optional(), duracaoMs: numero.optional(),
   tokens: numero.optional(), arquivos: z.array(texto).optional(), entregaArquivo: texto.optional(),
-  createdAt: numero.optional(), finishedAt: numero.nullish()
+  createdAt: numero.optional(), finishedAt: numero.nullish(), memorias: memoriasExecucaoSchema.optional()
 });
 
 export const limiteConsulta = z.number().int().nonnegative();

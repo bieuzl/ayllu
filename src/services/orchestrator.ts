@@ -14,6 +14,8 @@ import {
   INSTRUCAO_ARQ, lerContextoProjeto, listarArquivosDir, listarArtefatosProjeto,
   listarInstrucoesProjeto, mdProjeto, salvarArquivosProjeto
 } from './project-files.js';
+import { criarFiltroSaidaMemoria, instrucaoCapturaMemoria, separarAprendizadosDaEntrega } from './project-memory-capture.js';
+import type { criarServicoMemoriaProjeto, MemoriaInjetada } from './project-memory.js';
 import { criarFilaProjeto, type PedidoProjeto } from './project-queue.js';
 import type { AgenteRuntime, ContaRuntime, EstatisticasProjetos, McpConfig, ProjetoRuntime, Skill } from './project-runtime.js';
 
@@ -64,8 +66,21 @@ interface DependenciasOrquestrador {
   blockedRoots: string[];
   persistirConfigDisco: () => void;
   db: Pick<BancoAyllu, 'registrarMensagemChat' | 'registrarExecucaoTarefa'>;
+  memoria: ReturnType<typeof criarServicoMemoriaProjeto>;
   send: (evento: { t: string } & Record<string, unknown>) => void;
   snap: () => void;
+}
+
+interface AuditoriaMemoria {
+  execucaoId: string;
+  etapa: string;
+  entradas: MemoriaInjetada[];
+}
+
+interface MemoriaTarefa {
+  runId: string;
+  consulta: string;
+  registrar: (memorias: AuditoriaMemoria) => void;
 }
 
 function mensagemErro(erro: unknown) {
@@ -90,7 +105,7 @@ export function resolverModoPedido({ modo, texto, agenteAlvo }: Pick<PedidoProje
 export function criarOrquestradorProjetos({
   PROJETOS, CONTAS, obterConfig, orq, flux, seg, estatisticas, skillsLista, mcpsLista,
   DIRETRIZES_SETOR, ad, contaEstaPronta, git, sh, analisarComando, aprovacoesCmd, dataDir, blockedRoots,
-  persistirConfigDisco, db, send, snap
+  persistirConfigDisco, db, memoria, send, snap
 }: DependenciasOrquestrador) {
   let revSeq = 0;
   const pend = new Map<number, (prompt: string | null) => void>();
@@ -317,7 +332,13 @@ export function criarOrquestradorProjetos({
   };
 
   async function rodaNoProjeto(rt: ProjetoRuntime, a: AgenteRuntime, p: string, descCurta: string, parentSig: AbortSignal, {
-    exibirResposta = false, conversa = false, ef = cfgEfetiva(a)
+    exibirResposta = false, conversa = false, ef = cfgEfetiva(a), tarefa, solicitarAprendizados = false
+  }: {
+    exibirResposta?: boolean;
+    conversa?: boolean;
+    ef?: ReturnType<typeof cfgEfetiva>;
+    tarefa?: MemoriaTarefa;
+    solicitarAprendizados?: boolean;
   } = {}) {
     const ctrl = new AbortController();
     const propaga = () => ctrl.abort(parentSig.reason ?? new Cancelado());
@@ -334,7 +355,7 @@ export function criarOrquestradorProjetos({
     const motor = motorDaConta(ef);
     const chat = { motor, execucaoId };
     const meta = { t: 'execucaoIa', projetoId: rt.id, execucaoId, agente: conversa ? 'Diretor Geral' : a.nome,
-      motor, inicio, etapa: descCurta, exibirResposta };
+      motor, inicio, etapa: descCurta, exibirResposta, ...(tarefa && { runId: tarefa.runId }) };
     const contaObj = CONTAS[ef.contaId];
     send({ ...meta, tipo: 'inicio' });
     try {
@@ -352,11 +373,55 @@ export function criarOrquestradorProjetos({
       snap();
       const fn = ad[ef.adapter];
       if (!fn) throw new Error('Nenhuma IA real configurada para esta conta. Conecte um motor em Motores IA.');
+
+      let prompt = p;
+      let memoriasInjetadas: MemoriaInjetada[] = [];
+      let capturar = false;
+      if (tarefa) {
+        try {
+          const contexto = memoria.selecionarContexto(rt.id, tarefa.consulta);
+          if (contexto.texto && contexto.memorias.length) {
+            prompt = `${contexto.texto}\n\n${prompt}`;
+            memoriasInjetadas = contexto.memorias;
+          }
+        } catch {
+          registrarAtividade(rt, 'Não foi possível consultar a memória do projeto nesta execução.', 'sistema', 'warn');
+        }
+        if (solicitarAprendizados) {
+          try {
+            capturar = memoria.obterConfig(rt.id).capturaAutomatica;
+            if (capturar) prompt += `\n\n${instrucaoCapturaMemoria}`;
+          } catch {
+            registrarAtividade(rt, 'Não foi possível consultar a configuração de captura de memória.', 'sistema', 'warn');
+          }
+        }
+      }
+
+      const filtros = capturar && ef.adapter === 'cli'
+        ? { stdout: criarFiltroSaidaMemoria(), stderr: criarFiltroSaidaMemoria(), resposta: criarFiltroSaidaMemoria() }
+        : null;
       const observar = (evento: EventoCli) => {
-        if (evento.tipo !== 'resposta' || exibirResposta) send({ ...meta, ...evento });
+        if (evento.tipo === 'resposta' && !exibirResposta) return;
+        const texto = filtros && evento.tipo !== 'comando' ? filtros[evento.tipo].receber(evento.texto) : evento.texto;
+        if (texto) send({ ...meta, ...evento, texto });
       };
-      const r = await fn(p, ctrl.signal, { ...ef, conversa, observar }, rt.WD);
       ctrl.signal.throwIfAborted();
+      if (tarefa && memoriasInjetadas.length) {
+        tarefa.registrar({ execucaoId, etapa: descCurta, entradas: memoriasInjetadas });
+        send({ ...meta, tipo: 'memorias', memorias: memoriasInjetadas });
+      }
+      const r = await fn(prompt, ctrl.signal, {
+        ...ef, conversa, observar, respostaEstruturadaDecodificada: capturar
+      }, rt.WD).finally(() => {
+        if (!filtros) return;
+        for (const tipo of ['stdout', 'stderr', 'resposta'] as const) {
+          const texto = filtros[tipo].finalizar();
+          if (texto) send({ ...meta, tipo, texto });
+        }
+      });
+      ctrl.signal.throwIfAborted();
+      const entrega = capturar ? separarAprendizadosDaEntrega(r.texto) : { texto: r.texto, aprendizados: [], invalida: false };
+      if (entrega.invalida) registrarAtividade(rt, 'A resposta trouxe um bloco de memória inválido. A entrega foi preservada.', 'sistema', 'warn');
       a.usados += r.tokens;
       if (contaObj) contaObj.tokensUsados += r.tokens;
       const durMs = Date.now() - inicio;
@@ -365,13 +430,13 @@ export function criarOrquestradorProjetos({
       estatisticas.tarefasConcluidas += 1;
       estatisticas.tempoTotalMs += durMs;
       estatisticas.tokensTotais += r.tokens;
-      a.ultimaEntrega = r.texto.slice(0, 1600);
+      a.ultimaEntrega = entrega.texto.slice(0, 1600);
       a.statusTipo = 'ok';
       a.statusTexto = `Concluiu em ${seg}s`;
-      if (exibirResposta) registrarAtividade(rt, sanitizarTexto(r.texto), a.id, 'chat-resposta', chat);
+      if (exibirResposta) registrarAtividade(rt, sanitizarTexto(entrega.texto), a.id, 'chat-resposta', chat);
       send({ ...meta, tipo: 'fim', estado: 'ok', ...(ef.adapter === 'cli' ? { codigo: 0 } : {}) });
       registrarAtividade(rt, `Concluiu em ${seg}s`, a.id, 'ok');
-      return r.texto;
+      return entrega;
     } catch (e) {
       const motivo: unknown = ctrl.signal.aborted && ef.adapter !== 'cli' ? (ctrl.signal.reason ?? new Cancelado()) : e;
       const cancelado = motivo instanceof Cancelado;
@@ -411,7 +476,7 @@ export function criarOrquestradorProjetos({
     return 'core';
   }
 
-  async function codarNoProjeto(rt: ProjetoRuntime, p: string, de: string, textoOriginal: string, opcoes: Pick<PedidoProjeto, 'salaAlvo' | 'agenteAlvo'>, sig: AbortSignal) {
+  async function codarNoProjeto(rt: ProjetoRuntime, p: string, de: string, textoOriginal: string, opcoes: Pick<PedidoProjeto, 'salaAlvo' | 'agenteAlvo'>, sig: AbortSignal, tarefa: MemoriaTarefa) {
     const salaPref = sugerirSalaProjeto(rt, textoOriginal, opcoes.salaAlvo);
     const limEx = Number(orq().limiarExausto ?? 20);
     const tentados = new Set<string>();
@@ -446,7 +511,10 @@ export function criarOrquestradorProjetos({
       if (obterConfig().permitirEscritaApi !== false && ['gemini', 'openai', 'ollama'].includes(ef.adapter)) txt += INSTRUCAO_ARQ;
       rt.ultimoDev = a;
       try {
-        return { a, ef, texto: await rodaNoProjeto(rt, a, txt, 'Executando no projeto', sig, { exibirResposta: true, ef }) };
+        const entrega = await rodaNoProjeto(rt, a, txt, 'Executando no projeto', sig, {
+          exibirResposta: true, ef, tarefa, solicitarAprendizados: true
+        });
+        return { a, ef, ...entrega };
       } catch (e) {
         if (!(e instanceof Limite)) throw e;
         tentados.add(a.id);
@@ -478,12 +546,33 @@ export function criarOrquestradorProjetos({
       await rodaNoProjeto(rt, agente, texto, 'Respondendo', sig, { exibirResposta: true, conversa: true, ef });
       return;
     }
-    const runId = `run_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const runId = `run_${randomUUID()}`;
     const iniciadoEm = Date.now();
+    const memorias: AuditoriaMemoria[] = [];
+    const execucao = { id: runId, projectId: rt.id, prompt: texto, createdAt: iniciadoEm };
+    type DetalhesExecucao = Pick<Parameters<BancoAyllu['registrarExecucaoTarefa']>[0],
+      'agenteId' | 'agenteNome' | 'duracaoMs' | 'arquivos' | 'entregaArquivo' | 'finishedAt'>;
+    function gravarExecucao(status: string, detalhes: DetalhesExecucao = {}) {
+      const gravada = db.registrarExecucaoTarefa({ ...execucao, ...detalhes, status, memorias: [...memorias] });
+      if (gravada === false) {
+        registrarAtividade(rt, 'Não foi possível salvar o histórico desta tarefa.', 'sistema', 'warn');
+        return false;
+      }
+      send({ t: 'memoriaProjetoExecucaoAtualizada', projetoId: rt.id, runId });
+      return true;
+    }
+    const tarefa: MemoriaTarefa = {
+      runId,
+      consulta: texto,
+      registrar(auditoria) {
+        memorias.push(auditoria);
+        gravarExecucao('running');
+      }
+    };
     const objAnt = rt.estado.objetivo, ultAnt = rt.estado.ultimo;
     if (!rt.estado.objetivo) rt.estado.objetivo = texto;
     rt.estado.ultimo = texto;
-    db.registrarExecucaoTarefa({ id: runId, projectId: rt.id, prompt: texto, status: 'running', createdAt: iniciadoEm });
+    gravarExecucao('running');
 
     if (lider) {
       lider.statusTipo = 'work';
@@ -498,7 +587,8 @@ export function criarOrquestradorProjetos({
         for (const pe of prompters) {
           send({ t: 'passagem', projetoId: rt.id, de: autorPrompt, para: pe.id });
           try {
-            prompt = await rodaNoProjeto(rt, pe, `${mdProjeto(rt)}\n\nPedido: ${texto}`, 'Refinando escopo', sig);
+            const refinamento = await rodaNoProjeto(rt, pe, `${mdProjeto(rt)}\n\nPedido: ${texto}`, 'Refinando escopo', sig, { tarefa });
+            prompt = refinamento.texto;
             autorPrompt = pe.id;
             break;
           } catch (e) {
@@ -529,14 +619,15 @@ export function criarOrquestradorProjetos({
         if (resposta === null) {
           rt.estado.objetivo = objAnt; rt.estado.ultimo = ultAnt;
           if (lider) { lider.statusTipo = 'idle'; lider.statusTexto = 'Aguardando instruções'; snap(); }
-          db.registrarExecucaoTarefa({ id: runId, projectId: rt.id, prompt: texto, status: 'discarded', duracaoMs: Date.now() - iniciadoEm, createdAt: iniciadoEm, finishedAt: Date.now() });
+          gravarExecucao('discarded', { duracaoMs: Date.now() - iniciadoEm, finishedAt: Date.now() });
           if (!sig.aborted) registrarAtividade(rt, 'Prompt descartado pelo usuário', 'voce', 'warn');
           return;
         }
         prompt = resposta;
       }
 
-      const r = await codarNoProjeto(rt, prompt, autorPrompt, texto, { salaAlvo, agenteAlvo }, sig);
+      tarefa.consulta = prompt === texto ? texto : `${prompt}\n${texto}`;
+      const r = await codarNoProjeto(rt, prompt, autorPrompt, texto, { salaAlvo, agenteAlvo }, sig, tarefa);
       sig.throwIfAborted();
       const salvos = ['gemini', 'openai', 'ollama'].includes(r.ef.adapter) ? salvarArquivosProjeto(rt, r.texto, obterConfig().permitirEscritaApi, blockedRoots) : [];
       let portadorFinal = r.a.id;
@@ -593,32 +684,14 @@ export function criarOrquestradorProjetos({
         if (revisor) {
           send({ t: 'passagem', projetoId: rt.id, de: r.a.id, para: revisor.id });
           try {
-            await rodaNoProjeto(rt, revisor, `Revise brevemente a entrega abaixo para "${texto}":\n\n${r.texto.slice(0, 2200)}`, `Inspecionando entrega de ${r.a.nome}`, sig);
+            await rodaNoProjeto(rt, revisor, `Revise brevemente a entrega abaixo para "${texto}":\n\n${r.texto.slice(0, 2200)}`,
+              `Inspecionando entrega de ${r.a.nome}`, sig, { tarefa });
             portadorFinal = revisor.id;
           } catch (e) { if (e instanceof Cancelado) throw e; }
         }
       }
 
-      if (lider) {
-        send({ t: 'passagem', projetoId: rt.id, de: portadorFinal, para: lider.id });
-        lider.statusTipo = 'ok';
-        lider.statusTexto = `Recebeu entrega de ${r.a.nome}`;
-      }
-      const duracaoMs = Date.now() - iniciadoEm;
-      registrarAtividade(rt, `Entregue ao Diretor · Concluído em ${Math.max(1, Math.round(duracaoMs / 1000))}s`, r.a.id, 'ok');
-      db.registrarExecucaoTarefa({
-        id: runId,
-        projectId: rt.id,
-        prompt: texto,
-        status: 'completed',
-        agenteId: r.a.id,
-        agenteNome: r.a.nome,
-        duracaoMs,
-        arquivos: salvos,
-        entregaArquivo: nomeArtSalvo,
-        createdAt: iniciadoEm,
-        finishedAt: Date.now()
-      });
+      sig.throwIfAborted();
       persistirConfigDisco();
       rt.estado.feitos.push(texto.slice(0, 80));
       fs.writeFileSync(rt.ARQ_ESTADO, mdProjeto(rt));
@@ -626,17 +699,37 @@ export function criarOrquestradorProjetos({
       if ((rt.checkpointGit || cfg.checkpointGit) && gitInicializado(rt)) {
         await git.criarCheckpoint(rt, (cfg.prefixoCommit || 'ayllu: ') + texto.slice(0, 60));
       }
+      sig.throwIfAborted();
+      if (lider) {
+        send({ t: 'passagem', projetoId: rt.id, de: portadorFinal, para: lider.id });
+        lider.statusTipo = 'ok';
+        lider.statusTexto = `Recebeu entrega de ${r.a.nome}`;
+      }
+      const duracaoMs = Date.now() - iniciadoEm;
+      registrarAtividade(rt, `Entregue ao Diretor · Concluído em ${Math.max(1, Math.round(duracaoMs / 1000))}s`, r.a.id, 'ok');
+      const concluida = gravarExecucao('completed', {
+        agenteId: r.a.id,
+        agenteNome: r.a.nome,
+        duracaoMs,
+        arquivos: salvos,
+        entregaArquivo: nomeArtSalvo,
+        finishedAt: Date.now()
+      });
+      if (concluida && r.aprendizados.length && PROJETOS.get(rt.id) === rt) {
+        try {
+          if (memoria.consolidarAprendizados(rt.id, r.aprendizados).length) {
+            send({ t: 'memoriaProjetoAlterada', projetoId: rt.id });
+          }
+        } catch {
+          registrarAtividade(rt, 'Não foi possível gravar os aprendizados desta tarefa na memória.', 'sistema', 'warn');
+        }
+      }
       snap();
     } catch (e) {
       rt.estado.objetivo = objAnt; rt.estado.ultimo = ultAnt;
       if (lider) { lider.statusTipo = 'idle'; lider.statusTexto = 'Aguardando instruções'; snap(); }
-      db.registrarExecucaoTarefa({
-        id: runId,
-        projectId: rt.id,
-        prompt: texto,
-        status: e instanceof Cancelado ? 'cancelled' : 'failed',
+      gravarExecucao(e instanceof Cancelado ? 'cancelled' : 'failed', {
         duracaoMs: Date.now() - iniciadoEm,
-        createdAt: iniciadoEm,
         finishedAt: Date.now()
       });
       throw e;

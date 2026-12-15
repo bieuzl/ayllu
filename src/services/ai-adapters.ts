@@ -19,6 +19,7 @@ interface ConfiguracaoAdaptador {
   args?: readonly string[];
   mcpsAtivos?: readonly object[];
   conversa?: boolean;
+  respostaEstruturadaDecodificada?: boolean;
   observar?: (evento: EventoCli) => void;
 }
 
@@ -309,6 +310,7 @@ export function criarAdaptadoresIa({
         cwd: cwdCheck.cwd, env: finalEnv, entrada: profile?.id === 'codex' ? promptFull : ''
       });
       const estruturado = profile?.id === 'codex' || profile?.id === 'agy';
+      const decodificarStdout = estruturado && ef.respostaEstruturadaDecodificada;
       const limiteResposta = 512 * 1024;
       let resposta = '', respostaFinal = '', stderr = '', stdout = '', pendente = '', erroProtocolo = '';
       let erroSpawn: Error | undefined;
@@ -317,37 +319,45 @@ export function criarAdaptadoresIa({
         resposta += parte;
         if (parte) ef.observar?.({ tipo: 'resposta', texto: sanitizarTexto(stripVTControlCharacters(parte)) });
       };
-      const lerEvento = (linha: string) => {
+      const publicarStdout = (texto: string) => {
+        stdout = (stdout + texto).slice(-4000);
+        ef.observar?.({ tipo: 'stdout', texto: sanitizarTexto(stripVTControlCharacters(texto)) });
+      };
+      const lerEvento = (linha: string, quebra = '') => {
+        let evento;
         try {
-          const evento = JSON.parse(linha);
-          if (evento.type === 'item.completed' && evento.item?.type === 'agent_message' && typeof evento.item.text === 'string') {
-            respostaFinal = evento.item.text.slice(0, limiteResposta);
-            acrescentarResposta((resposta ? '\n\n' : '') + evento.item.text);
-          } else if (evento.event === 'step_update' && evento.step_update?.step_type === 'agent_response' && typeof evento.step_update.text_delta === 'string') {
-            acrescentarResposta(evento.step_update.text_delta);
-          } else if (evento.event === 'result') {
-            if (evento.result?.status === 'ERROR') erroProtocolo = String(evento.result.error || 'Falha reportada pelo Antigravity.');
-            else if (typeof evento.result?.response === 'string') {
-              respostaFinal = evento.result.response.slice(0, limiteResposta);
-              if (!resposta) acrescentarResposta(respostaFinal);
-            }
-          } else if (evento.type === 'turn.failed' || evento.type === 'error') {
-            erroProtocolo = String(evento.error?.message || evento.message || 'Falha reportada pelo Codex.');
-          } else if (evento.type === 'turn.completed') {
-            erroProtocolo = ''; // O Codex pode reportar erros transitórios durante reconexões.
+          evento = JSON.parse(linha);
+        } catch { /* Algumas CLIs escrevem diagnósticos de texto no mesmo canal. */ }
+        const contemResposta = evento?.item?.type === 'agent_message'
+          || (evento?.event === 'step_update' && evento.step_update?.step_type === 'agent_response')
+          || (evento?.event === 'result' && typeof evento.result?.response === 'string');
+        if (decodificarStdout && !contemResposta) publicarStdout(linha + quebra);
+        if (evento?.type === 'item.completed' && evento.item?.type === 'agent_message' && typeof evento.item.text === 'string') {
+          respostaFinal = evento.item.text.slice(0, limiteResposta);
+          acrescentarResposta((resposta ? '\n\n' : '') + evento.item.text);
+        } else if (evento?.event === 'step_update' && evento.step_update?.step_type === 'agent_response' && typeof evento.step_update.text_delta === 'string') {
+          acrescentarResposta(evento.step_update.text_delta);
+        } else if (evento?.event === 'result') {
+          if (evento.result?.status === 'ERROR') erroProtocolo = String(evento.result.error || 'Falha reportada pelo Antigravity.');
+          else if (typeof evento.result?.response === 'string') {
+            respostaFinal = evento.result.response.slice(0, limiteResposta);
+            if (!resposta) acrescentarResposta(respostaFinal);
           }
-        } catch { /* Diagnósticos fora do protocolo continuam visíveis no terminal. */ }
+        } else if (evento?.type === 'turn.failed' || evento?.type === 'error') {
+          erroProtocolo = String(evento.error?.message || evento.message || 'Falha reportada pelo Codex.');
+        } else if (evento?.type === 'turn.completed') {
+          erroProtocolo = ''; // O Codex pode reportar erros transitórios durante reconexões.
+        }
       };
       let encerramento: Promise<void> | undefined;
       const matar = () => { encerramento = executorCli.pararProcesso(c); };
       sig?.addEventListener('abort', matar, { once: true });
       c.stdout.setEncoding('utf8').on('data', (chunk: string) => {
-        ef.observar?.({ tipo: 'stdout', texto: sanitizarTexto(stripVTControlCharacters(chunk)) });
-        stdout = (stdout + chunk).slice(-4000);
+        if (!decodificarStdout) publicarStdout(chunk);
         if (!estruturado) { acrescentarResposta(chunk); return; }
         const linhas = (pendente + chunk).split('\n');
         pendente = (linhas.pop() || '').slice(-limiteResposta);
-        for (const linha of linhas) if (linha.trim()) lerEvento(linha);
+        for (const linha of linhas) if (linha.trim()) lerEvento(linha, '\n');
       });
       c.stderr.setEncoding('utf8').on('data', (chunk: string) => {
         stderr = (stderr + chunk).slice(-8000);
@@ -377,6 +387,7 @@ export function criarAdaptadoresIa({
         }
         const texto = stripVTControlCharacters(respostaFinal || resposta);
         if (!texto.trim()) return no(new Error(descreverFalhaCli('A CLI terminou sem enviar uma resposta.', stderr, stdout)));
+        if (decodificarStdout) ef.observar?.({ tipo: 'stdout', texto: '\n' + sanitizarTexto(texto) + '\n' });
         ok({ texto, tokens: Math.ceil((promptFull.length + resposta.length) / 4) });
       });
     });

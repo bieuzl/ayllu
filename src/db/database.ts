@@ -6,6 +6,7 @@ import { configPersistidaSchema, registroConfigSchema } from '../config/persiste
 import { objetoConfig } from '../config/values.js';
 import { criarCofreSegredos, type CofreSegredos } from '../security/secretVault.js';
 import { backupImportBodySchema, formatarErroZod } from '../security/validators.js';
+import { memoriasExecucaoSchema } from '../services/project-memory.js';
 import { prepararGravacaoConfig, TABELAS_CONFIG } from './config-writes.js';
 import { aplicarMigracoes } from './migrations.js';
 import {
@@ -46,7 +47,8 @@ interface OpcoesBanco {
   vault?: CofreSegredos | null;
 }
 
-const TABELAS = [...TABELAS_CONFIG, 'chat_messages', 'tasks_runs', 'sync_queue', 'onboarding'] as const;
+const TABELAS_SEM_EXCLUSAO_LOGICA = ['sync_queue', 'onboarding', 'project_memory_settings', 'project_memory_entries'] as const;
+const TABELAS = [...TABELAS_CONFIG, 'chat_messages', 'tasks_runs', ...TABELAS_SEM_EXCLUSAO_LOGICA] as const;
 
 export function abrirBancoAyllu({ dataDir, vault, ...opcoes }: OpcoesBanco) {
   fs.mkdirSync(dataDir, { recursive: true });
@@ -204,7 +206,8 @@ function criarRepositorio(
   }
 
   function contar(tabela: typeof TABELAS[number], incluirRemovidos = false) {
-    const filtro = incluirRemovidos || tabela === 'sync_queue' || tabela === 'onboarding' ? '' : ' WHERE deleted_at IS NULL';
+    const filtro = incluirRemovidos || TABELAS_SEM_EXCLUSAO_LOGICA.some(nome => nome === tabela)
+      ? '' : ' WHERE deleted_at IS NULL';
     return countRow.parse(db.prepare(`SELECT COUNT(*) AS n FROM ${tabela}${filtro}`).get()).n;
   }
 
@@ -263,8 +266,8 @@ function criarRepositorio(
   }
 
   const stmtInsRun = db.prepare(`
-    INSERT INTO tasks_runs (id, project_id, prompt, status, agente_id, agente_nome, duracao_ms, tokens, arquivos_json, entrega_arquivo, created_at, finished_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO tasks_runs (id, project_id, prompt, status, agente_id, agente_nome, duracao_ms, tokens, arquivos_json, entrega_arquivo, created_at, finished_at, memories_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE($memorias, '[]'))
     ON CONFLICT(id) DO UPDATE SET
       status = excluded.status,
       agente_id = excluded.agente_id,
@@ -274,15 +277,17 @@ function criarRepositorio(
       arquivos_json = excluded.arquivos_json,
       entrega_arquivo = excluded.entrega_arquivo,
       finished_at = excluded.finished_at,
+      memories_json = COALESCE($memorias, tasks_runs.memories_json),
       updated_at = MAX(tasks_runs.updated_at, COALESCE(excluded.finished_at, excluded.created_at))
   `);
 
   function registrarExecucaoTarefa(item: z.input<typeof taskInput>) {
     const entrada = taskInput.safeParse(item);
-    if (!entrada.success) return;
+    if (!entrada.success) return false;
     const run = entrada.data;
     try {
       stmtInsRun.run(
+        { $memorias: run.memorias === undefined ? null : JSON.stringify(run.memorias) },
         run.id,
         run.projectId || '',
         run.prompt || '',
@@ -296,7 +301,8 @@ function criarRepositorio(
         run.createdAt || Date.now(),
         run.finishedAt || null
       );
-    } catch {}
+      return true;
+    } catch { return false; }
   }
 
   function listarExecucoesTarefas(projectId = '', limite = 40) {
@@ -305,9 +311,10 @@ function criarRepositorio(
       const rows = projectId
         ? db.prepare('SELECT * FROM tasks_runs WHERE project_id = ? ORDER BY created_at DESC LIMIT ?').all(projectId, maximo)
         : db.prepare('SELECT * FROM tasks_runs ORDER BY created_at DESC LIMIT ?').all(maximo);
-      return taskRows.parse(rows).map(r => ({
+      return taskRows.parse(rows).map(({ memories_json, ...r }) => ({
         ...r,
-        arquivos: lerJson(r.arquivos_json, listaJson, [])
+        arquivos: lerJson(r.arquivos_json, listaJson, []),
+        memorias: lerJson(memories_json, memoriasExecucaoSchema, [])
       }));
     } catch { return []; }
   }

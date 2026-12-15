@@ -8,6 +8,7 @@ projeto/
 projetos/
 *.log
 active-pids/
+project-memory/
 ayllu.db
 ayllu.db-wal
 ayllu.db-shm

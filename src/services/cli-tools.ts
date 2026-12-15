@@ -77,10 +77,21 @@ export function criarFerramentasCli({ executorCli, config, dataDir }: Dependenci
     });
   }
 
+  function abrirPastaNoSistema(wdAlvo: string) {
+    const bin = process.platform === 'win32' ? 'explorer.exe' : process.platform === 'linux' ? 'xdg-open' : 'open';
+    return new Promise<void>((resolve, reject) => {
+      execFileSeguro(bin, [wdAlvo], { cwd: wdAlvo, env: montarEnvCli(), timeout: 10000 }, erro => {
+        // O Explorer também retorna 1 ao encaminhar a abertura para a instância já ativa.
+        if (!erro || (process.platform === 'win32' && erro.code === 1)) resolve();
+        else reject(erro);
+      });
+    });
+  }
+
   async function abrirPastaNoApp(wdAlvo: string, app: string) {
+    if (app === 'finder') return abrirPastaNoSistema(wdAlvo);
     const mapaEdit: Record<string, [string, string]> = { vscode: ['code', 'Visual Studio Code'], cursor: ['cursor', 'Cursor'], zed: ['zed', 'Zed'] };
     if (process.platform === 'win32') {
-      if (app === 'finder') return sh(wdAlvo, 'explorer.exe', [wdAlvo]);
       if (app === 'terminal') {
         const wt = procurarBinarioNoSistema('wt');
         if (wt) return sh(wdAlvo, wt, ['-d', wdAlvo]);
@@ -93,7 +104,6 @@ export function criarFerramentasCli({ executorCli, config, dataDir }: Dependenci
       throw new Error(`${info[1]} não encontrado no PATH do Windows`);
     }
     if (process.platform === 'linux') {
-      if (app === 'finder') return sh(wdAlvo, 'xdg-open', [wdAlvo]);
       if (app === 'terminal') {
         const termBin = procurarBinarioNoSistema('x-terminal-emulator') || procurarBinarioNoSistema('gnome-terminal') || procurarBinarioNoSistema('konsole');
         if (!termBin) throw new Error('Emulador de terminal não encontrado no PATH');
@@ -105,7 +115,6 @@ export function criarFerramentasCli({ executorCli, config, dataDir }: Dependenci
       if (bin) return sh(wdAlvo, bin, [wdAlvo]);
       throw new Error(`${info[1]} não encontrado no PATH`);
     }
-    if (app === 'finder') return sh(wdAlvo, 'open', [wdAlvo]);
     if (app === 'terminal') return sh(wdAlvo, 'open', ['-a', 'Terminal', wdAlvo]);
     const info = mapaEdit[app];
     if (!info) throw new Error('Editor inválido');

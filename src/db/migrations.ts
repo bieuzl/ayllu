@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 function criarSchemaV1(db: DatabaseSync) {
   db.exec(`
@@ -211,6 +211,50 @@ function migrarParaV3(db: DatabaseSync) {
   criarGatilhoMetadados(db, 'projects');
 }
 
+function migrarParaV5(db: DatabaseSync) {
+  db.exec(`
+    ALTER TABLE tasks_runs ADD COLUMN memories_json TEXT NOT NULL DEFAULT '[]';
+
+    CREATE TABLE project_memory_settings (
+      project_id TEXT PRIMARY KEY,
+      auto_capture INTEGER NOT NULL CHECK (auto_capture IN (0, 1)),
+      auto_inject INTEGER NOT NULL CHECK (auto_inject IN (0, 1)),
+      max_chars INTEGER NOT NULL CHECK (max_chars BETWEEN 0 AND 16000)
+    );
+
+    CREATE TABLE project_memory_files (
+      project_id TEXT NOT NULL,
+      category TEXT NOT NULL CHECK (category IN ('architecture', 'rules', 'bugs', 'context')),
+      digest TEXT NOT NULL,
+      PRIMARY KEY (project_id, category)
+    );
+
+    CREATE TABLE project_memory_entries (
+      project_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      category TEXT NOT NULL CHECK (category IN ('architecture', 'rules', 'bugs', 'context')),
+      title TEXT NOT NULL,
+      content TEXT NOT NULL,
+      pinned INTEGER NOT NULL CHECK (pinned IN (0, 1)),
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
+    CREATE INDEX idx_project_memory_category ON project_memory_entries(project_id, category, pinned, updated_at);
+
+    CREATE VIRTUAL TABLE project_memory_fts USING fts5(
+      title, content, content='project_memory_entries', content_rowid='rowid',
+      tokenize='unicode61 remove_diacritics 2'
+    );
+    CREATE TRIGGER indexar_memoria AFTER INSERT ON project_memory_entries BEGIN
+      INSERT INTO project_memory_fts(rowid, title, content) VALUES (new.rowid, new.title, new.content);
+    END;
+    CREATE TRIGGER desindexar_memoria AFTER DELETE ON project_memory_entries BEGIN
+      INSERT INTO project_memory_fts(project_memory_fts, rowid, title, content)
+      VALUES ('delete', old.rowid, old.title, old.content);
+    END;
+  `);
+}
+
 const versaoSchema = z.object({ versao: z.number().int().nonnegative() });
 
 export function aplicarMigracoes(db: DatabaseSync) {
@@ -247,6 +291,10 @@ export function aplicarMigracoes(db: DatabaseSync) {
         );
       `);
       registrar.run(4, Date.now());
+    }
+    if (versao < 5) {
+      migrarParaV5(db);
+      registrar.run(5, Date.now());
     }
     db.exec('COMMIT');
     return SCHEMA_VERSION;
