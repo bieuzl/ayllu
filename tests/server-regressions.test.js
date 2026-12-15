@@ -1,6 +1,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { on, once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -132,6 +133,42 @@ describe('Schemas Zod e regressões do servidor', () => {
     assert.equal(exp.json.config.ambiente.autoSalvarConfig, true, 'autoSalvarConfig deve permanecer true');
   });
 
+  it('WebSocket persiste Modo Regex e rejeita expressões de roteamento inválidas', async t => {
+    const ws = new WebSocket(
+      `ws://127.0.0.1:${porta}`,
+      [WS_SUBPROTOCOL_APP, `${WS_SUBPROTOCOL_TOKEN_PREFIX}${sessionToken}`],
+      { headers: { Origin: `http://127.0.0.1:${porta}` } }
+    );
+    t.after(() => ws.terminate());
+    await once(ws, 'open', { signal: AbortSignal.timeout(5000) });
+    const backup = () => getJson({ port: porta, reqPath: '/api/backup/export', token: sessionToken });
+    const configInicial = (await backup()).json.config;
+    let proximaRequisicao = 0;
+    const salvar = async orquestracao => {
+      const requisicaoId = String(++proximaRequisicao);
+      const mensagens = on(ws, 'message', { signal: AbortSignal.timeout(5000) });
+      ws.send(JSON.stringify({ t: 'salvarConfigCompleta', requisicaoId, cfg: { ...configInicial, orquestracao } }));
+      for await (const [raw] of mensagens) {
+        const msg = JSON.parse(String(raw));
+        if (msg.t !== 'configSalva') continue;
+        assert.equal(msg.requisicaoId, requisicaoId);
+        return msg;
+      }
+    };
+    const regra = (modoRegex, palavras) => ({ modoRegex, regrasRoteamento: [{ sala: 'frontend', palavras }] });
+    try {
+      assert.equal((await salvar(regra(true, '^tela'))).ok, true);
+      assert.equal((await backup()).json.config.orquestracao.modoRegex, true);
+      assert.match((await salvar(regra(true, '['))).erro, /Expressão regular inválida/);
+      assert.equal((await salvar(regra(false, '['))).ok, true);
+      const { orquestracao } = (await backup()).json.config;
+      assert.equal(orquestracao.modoRegex, false);
+      assert.equal(orquestracao.regrasRoteamento[0].palavras, '[');
+    } finally {
+      await salvar(configInicial.orquestracao);
+    }
+  });
+
   it('WebSocket preserva a busca por artefatos e as barreiras de notas e terminal', async t => {
     const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ayllu-test-projeto-'));
     t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
@@ -158,6 +195,49 @@ describe('Schemas Zod e regressões do servidor', () => {
     fs.writeFileSync(path.join(pasta, '.ayllu', 'artefatos', 'entrega.md'), 'Entrega pesquisável');
     const busca = await pedir({ t: 'buscarSessoes', termo: 'pesquisável' }, msg => msg.t === 'resultadoBuscaSessoes');
     assert.ok(busca.itens.some(item => item.projetoId === projetoId && item.titulo === 'entrega.md'));
+
+    const acao = (t, extra = {}) => pedir({ t, projetoId, ...extra }, msg => msg.t === 'resultadoAcao' && msg.acao === t);
+    const ler = (t, extra) => pedir({ t, projetoId, ...extra }, msg => msg.t === 'arquivo');
+    assert.equal((await acao('criarAgentesMd', { projetoId: 'inexistente' })).ok, false);
+    assert.equal(fs.existsSync(path.join(pasta, 'AGENTS.md')), false);
+    assert.equal((await acao('criarAgentesMd')).ok, true);
+    assert.match((await ler('lerArquivo', { caminho: 'AGENTS.md' })).conteudo, /Diretrizes de Agentes/);
+    assert.equal((await ler('lerArtefato', { nome: 'entrega.md' })).conteudo, 'Entrega pesquisável');
+    const ausente = await acao('lerArquivo', { caminho: 'ausente.md', requisicaoId: 'arquivo-ausente' });
+    assert.equal(ausente.ok, false);
+    assert.equal(ausente.requisicaoId, 'arquivo-ausente');
+    assert.equal((await acao('lerArtefato', { nome: 'ausente.md' })).ok, false);
+
+    const estado = path.join(pasta, '.ayllu', 'estado.md');
+    fs.writeFileSync(estado, 'Objetivo: legado');
+    assert.equal((await acao('limparEstadoProjeto')).ok, true);
+    assert.equal(fs.existsSync(estado), false);
+
+    const git = (t, extra = {}) => pedir({ t, projetoId, ...extra }, msg => msg.t === 'resultadoGit');
+    assert.equal((await git('gitInit', { projetoId: 'inexistente' })).ok, false);
+    assert.equal(fs.existsSync(path.join(pasta, '.git')), false);
+    const gitDir = path.join(pasta, '.git');
+    fs.writeFileSync(gitDir, 'gitdir: ausente');
+    assert.equal((await git('gitInit')).ok, false);
+    fs.unlinkSync(gitDir);
+    assert.equal((await git('gitInit')).ok, true);
+    assert.equal(fs.existsSync(path.join(gitDir, 'HEAD')), true);
+    assert.equal((await git('atualizarGit')).ok, true);
+    assert.equal((await git('reverterCheckpoint')).ok, false);
+
+    const executarGit = (...args) => execFileSync('git', args, { cwd: pasta, encoding: 'utf8' });
+    for (const conteudo of ['base', 'alterado']) {
+      fs.writeFileSync(path.join(pasta, 'prova.txt'), conteudo);
+      executarGit('add', 'prova.txt');
+      executarGit('-c', 'user.name=Ayllu QA', '-c', 'user.email=qa@ayllu.local', '-c', 'commit.gpgsign=false', 'commit', '-qm', conteudo);
+    }
+    const lock = path.join(gitDir, 'index.lock');
+    fs.writeFileSync(lock, '');
+    assert.equal((await git('reverterCheckpoint')).ok, false);
+    assert.equal(fs.readFileSync(path.join(pasta, 'prova.txt'), 'utf8'), 'alterado');
+    fs.unlinkSync(lock);
+    assert.equal((await git('reverterCheckpoint')).ok, true);
+    assert.equal(fs.readFileSync(path.join(pasta, 'prova.txt'), 'utf8'), 'base');
 
     const nota = await pedir({
       t: 'salvarNotaMd', projetoId, caminho: '../fora-do-projeto.md', conteudo: 'Bloqueado', tabId: 'aba-teste'

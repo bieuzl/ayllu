@@ -1,4 +1,5 @@
 import { DEFAULTS_PERFIS_CLI, MOTORES_SISTEMA_BLOQUEADOS } from './agent-profiles.js';
+import { detectarModoRegexLegado } from './routing.js';
 import { normalizarSkills } from './skills.js';
 import { objetoConfig } from './values.js';
 import { analisarComandoDestrutivo, GerenciadorAprovacaoComandos } from '../security/commandGuard.js';
@@ -231,6 +232,9 @@ function normalizarConfiguracaoLocal(cfg: ConfigAyllu) {
   cfg.confirmacoes = normalizarConfirmacoes(cfg.confirmacoes);
   cfg.fluxos = normalizarFluxos(cfg.fluxos);
   cfg.perfisCli = normalizarPerfisCli(cfg.perfisCli);
+  if (cfg.orquestracao && typeof cfg.orquestracao.modoRegex !== 'boolean') {
+    cfg.orquestracao.modoRegex = detectarModoRegexLegado(cfg.orquestracao.regrasRoteamento);
+  }
 }
 
 interface ConfigAyllu extends ConfigCidade, Record<string, unknown> {
@@ -269,10 +273,11 @@ function defaultsOrquestracao() {
     timeoutExecucaoSeg: 180,
     limiarCansado: 50,
     limiarExausto: 20,
+    modoRegex: false,
     regrasRoteamento: [
-      { sala: 'frontend', palavras: 'tela|ui|ux|css|layout|botao|botão|visual|pagina|página|front|design|card|modal' },
+      { sala: 'frontend', palavras: 'tela|ui|ux|css|layout|botão|visual|página|front|design|card|modal' },
       { sala: 'dados', palavras: 'api|banco|sql|dados|schema|json|endpoint|rota|auth|tabela' },
-      { sala: 'devops', palavras: 'ci|cd|infra|seguranca|segurança|servidor|nginx|cloud|monitor|log' },
+      { sala: 'devops', palavras: 'ci|cd|infra|segurança|servidor|nginx|cloud|monitor|log' },
       { sala: 'entrega', palavras: 'deploy|release|git|pr|doc|readme|entrega|build|pacote' }
     ]
   };
@@ -334,7 +339,7 @@ export function criarEstadoConfig(carregarConfigCompleta: () => unknown, vault: 
     delete cfg.simulacao.demoTokensBase;
   }
 
-  const orq = () => ({ tetoTokensPadrao: 0, cooldownMinPadrao: 5, descansoAutoRateLimit: true, revisaoPadrao: false, ...(cfg.orquestracao || {}) });
+  const orq = () => ({ tetoTokensPadrao: 0, cooldownMinPadrao: 5, descansoAutoRateLimit: true, revisaoPadrao: false, modoRegex: false, ...(cfg.orquestracao || {}) });
   const sim = () => cfg.simulacao || {};
   const amb = () => cfg.ambiente || DEFAULTS_AMBIENTE;
   const conf = () => cfg.confirmacoes || DEFAULTS_CONFIRMACOES;
@@ -400,10 +405,20 @@ export function criarEstadoConfig(carregarConfigCompleta: () => unknown, vault: 
       ? validarPastaExistente(pasta)
       : '';
 
+    const opcoesOrquestracao = objetoConfig(nc.orquestracao);
+    const orquestracao = { ...orq(), ...opcoesOrquestracao };
+    orquestracao.modoRegex = typeof opcoesOrquestracao.modoRegex === 'boolean'
+      ? opcoesOrquestracao.modoRegex : orq().modoRegex;
+    if (orquestracao.modoRegex && Array.isArray(opcoesOrquestracao.regrasRoteamento)) {
+      for (const regra of opcoesOrquestracao.regrasRoteamento) {
+        try { new RegExp(String(objetoConfig(regra).palavras ?? ''), 'i'); }
+        catch { throw new Error(`Expressão regular inválida na regra do setor ${objetoConfig(regra).sala || 'sem nome'}.`); }
+      }
+    }
     cfg.checkpointGit = Boolean(nc.checkpointGit);
     cfg.prefixoCommit = String(nc.prefixoCommit || 'ayllu: ').slice(0, 40);
     cfg.permitirEscritaApi = nc.permitirEscritaApi !== false;
-    cfg.orquestracao = { ...orq(), ...(nc.orquestracao || {}) };
+    cfg.orquestracao = orquestracao;
     if (nc.simulacao && typeof nc.simulacao === 'object') {
       const { demoMinMs, demoMaxMs, demoTokensBase, ...visSim } = objetoConfig(nc.simulacao);
       cfg.simulacao = { ...sim(), ...visSim };

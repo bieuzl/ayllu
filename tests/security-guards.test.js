@@ -6,7 +6,8 @@ import path from 'node:path';
 import {
   resolverCaminhoSeguro,
   estaDentroDeSeguro,
-  validarCwdProjetoSeguro
+  validarCwdProjetoSeguro,
+  obterRaizesSensiveisSistema
 } from '../build-ts/src/security/pathGuard.js';
 import {
   analisarComandoDestrutivo,
@@ -68,6 +69,27 @@ describe('Guards de Caminho Anti-Symlink e Comandos Destrutivos (pathGuard + com
     const ok = validarCwdProjetoSeguro(projDir, dataDir);
     assert.equal(ok.ok, true);
     assert.equal(ok.cwd, fs.realpathSync(projDir));
+  });
+
+  it('protege pastas de configuração da home e preserva notas da área gerenciada', () => {
+    const homeAnterior = process.env.HOME;
+    const homeTemporaria = path.join(baseDir, 'home');
+    const credenciais = path.join(homeTemporaria, '.ferramenta');
+    const pastaGerenciada = path.join(homeTemporaria, '.config', 'ayllu');
+    const notas = path.join(pastaGerenciada, 'notas');
+    fs.mkdirSync(credenciais, { recursive: true });
+    fs.mkdirSync(notas, { recursive: true });
+    process.env.HOME = homeTemporaria;
+    try {
+      assert.equal(resolverCaminhoSeguro('config.json', credenciais).ok, false);
+      assert.equal(validarCwdProjetoSeguro(credenciais, dataDir).ok, false);
+      assert.equal(validarCwdProjetoSeguro(pastaGerenciada, dataDir).ok, false);
+      const blockedRoots = obterRaizesSensiveisSistema([], pastaGerenciada);
+      assert.equal(resolverCaminhoSeguro('nota.md', notas, { blockedRoots }).ok, true);
+    } finally {
+      if (homeAnterior === undefined) delete process.env.HOME;
+      else process.env.HOME = homeAnterior;
+    }
   });
 
   it('detecta comandos destrutivos variados sem falsos positivos em comandos seguros', () => {

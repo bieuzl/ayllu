@@ -70,6 +70,16 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
         d = objetoConfig(mensagem);
       } catch { return; }
       const idProjeto = typeof d.projetoId === 'string' ? d.projetoId : undefined;
+      const responderAcao = (acao: string, resultado: () => string) => {
+        try { responder({ t: 'resultadoAcao', acao, ok: true, detalhe: resultado() }); }
+        catch (err) { responder({ t: 'resultadoAcao', acao, ok: false, detalhe: mensagemErro(err) }); }
+      };
+      function obterProjetoComPasta() {
+        const rt = idProjeto ? PROJETOS.get(idProjeto) : undefined;
+        if (!rt) throw new Error('Selecione um projeto primeiro.');
+        validarPastaExistente(rt.WD);
+        return rt;
+      }
 
       if (d.t === 'prune') {
         await tratarPrune(d, responder);
@@ -183,12 +193,19 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
         } catch (err) {
           responder({ t: 'projetoCriado', ok: false, erro: mensagemErro(err), onboarding });
         }
-      } else if (d.t === 'removerProjeto' && d.projetoId) {
-        removerProjeto(d.projetoId);
-        sincronizarCidade();
-        persistirConfigDisco();
-        snap();
+      } else if (d.t === 'removerProjeto') {
+        responderAcao(d.t, () => {
+          if (!idProjeto || !PROJETOS.has(idProjeto)) throw new Error('Projeto não encontrado.');
+          const configuracao = config.obterConfig();
+          const anteriores = configuracao.projetos;
+          removerProjeto(idProjeto);
+          try { persistirConfigDisco(); } catch (err) { configuracao.projetos = anteriores; throw err; }
+          sincronizarCidade();
+          snap();
+          return 'Projeto removido.';
+        });
       } else if (d.t === 'salvarConfigCompleta' && d.cfg && typeof d.cfg === 'object') {
+        const requisicaoId = typeof d.requisicaoId === 'string' ? d.requisicaoId : undefined;
         try {
           config.aplicarConfigCompleta(objetoConfig(d.cfg), CONTAS, validarPastaExistente);
           sincronizarCidade();
@@ -197,9 +214,9 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
           void runtime.sincronizarPruneConfig().catch(() => {});
           await atualizarGitInfoCidade();
           snap();
-          responder({ t: 'configSalva', ok: true });
+          responder({ t: 'configSalva', requisicaoId, ok: true });
         } catch (err) {
-          responder({ t: 'configSalva', ok: false, erro: mensagemErro(err) });
+          responder({ t: 'configSalva', requisicaoId, ok: false, erro: mensagemErro(err) });
         }
       } else if (d.t === 'salvarContasIa') {
         const onboarding = d.onboarding === true;
@@ -218,8 +235,13 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
       } else if (d.t === 'testarMcp' && d.mcp) {
         responder({ t: 'resultadoTesteMcp', ...await testarMcp(d.mcp as Parameters<typeof testarMcp>[0]) });
       } else if (d.t === 'verificarIntegracoes') {
-        await escanearIntegracoesSistema();
-        snap();
+        try {
+          await escanearIntegracoesSistema();
+          snap();
+          responder({ t: 'resultadoAcao', acao: d.t, ok: true, detalhe: 'Integrações verificadas.' });
+        } catch (err) {
+          responder({ t: 'resultadoAcao', acao: d.t, ok: false, detalhe: mensagemErro(err) });
+        }
       } else if (d.t === 'salvarIntegracao' && ehProvedorIntegracao(d.provedor)) {
         try {
           config.salvarIntegracao(d.provedor, d);
@@ -231,11 +253,15 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
           responder({ t: 'integracaoSalva', provedor: d.provedor, ok: false, erro: mensagemErro(err) });
         }
       } else if (d.t === 'desconectarIntegracao' && ehProvedorIntegracao(d.provedor)) {
-        config.desconectarIntegracao(d.provedor);
-        persistirConfigDisco();
-        await escanearIntegracoesSistema();
-        snap();
-        responder({ t: 'integracaoSalva', provedor: d.provedor, ok: true });
+        try {
+          config.desconectarIntegracao(d.provedor);
+          persistirConfigDisco();
+          await escanearIntegracoesSistema();
+          snap();
+          responder({ t: 'integracaoSalva', provedor: d.provedor, ok: true });
+        } catch (err) {
+          responder({ t: 'integracaoSalva', provedor: d.provedor, ok: false, erro: mensagemErro(err) });
+        }
       } else if (d.t === 'testarIntegracao' && ehProvedorIntegracao(d.provedor)) {
         const resultado = await testarIntegracao(d.provedor, d);
         responder({ t: 'resultadoTesteIntegracao', provedor: d.provedor, ...resultado });
@@ -248,58 +274,70 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
         snap();
         responder({ t: 'clisEscaneadas', total: l.length });
       } else if (d.t === 'abrirExterno') {
-        const rt = localizarProjeto(idProjeto);
-        if (!rt) return;
+        const app = String(d.app || amb().editorPadrao);
         try {
-          await abrirPastaNoApp(rt.WD, String(d.app || amb().editorPadrao));
-          responder({ t: 'abertoExterno', ok: true, app: d.app });
+          const rt = obterProjetoComPasta();
+          await abrirPastaNoApp(rt.WD, app);
+          responder({ t: 'abertoExterno', ok: true, app });
         } catch (err) {
-          responder({ t: 'abertoExterno', ok: false, app: d.app, erro: mensagemErro(err) });
+          responder({ t: 'abertoExterno', ok: false, app, erro: mensagemErro(err) });
         }
       } else if (d.t === 'criarAgentesMd') {
-        const rt = localizarProjeto(idProjeto);
-        if (!rt) return;
-        if (criarAgentesMd(rt)) {
+        responderAcao(d.t, () => {
+          const rt = obterProjetoComPasta();
+          if (!criarAgentesMd(rt)) return 'O projeto já tem um arquivo AGENTS.md.';
           registrarAtividade(rt, 'Arquivo AGENTS.md criado na raiz do projeto', 'sistema', 'ok');
           snap();
+          return 'AGENTS.md criado.';
+        });
+      } else if (d.t === 'gitInit' || d.t === 'atualizarGit' || d.t === 'reverterCheckpoint') {
+        try {
+          const rt = obterProjetoComPasta();
+          let detalhe: string;
+          if (d.t === 'gitInit') {
+            await iniciarGitProjeto(rt);
+            detalhe = 'Repositório Git inicializado.';
+            registrarAtividade(rt, detalhe, 'sistema', 'ok');
+          } else if (d.t === 'reverterCheckpoint') {
+            const alvo = await reverterCheckpoint(rt);
+            if (!alvo) throw new Error('É necessário ter ao menos 2 commits no repositório para reverter o último checkpoint.');
+            detalhe = `Checkpoint ${alvo.hash} revertido.`;
+            registrarAtividade(rt, detalhe, 'sistema', 'warn');
+          } else {
+            await atualizarGitInfoProjeto(rt, true);
+            detalhe = 'Status do Git atualizado.';
+          }
+          snap();
+          responder({ t: 'resultadoGit', ok: true, detalhe });
+        } catch (err) {
+          responder({ t: 'resultadoGit', ok: false, detalhe: mensagemErro(err) });
         }
-      } else if (d.t === 'gitInit') {
-        const rt = localizarProjeto(idProjeto);
-        if (!rt) return;
-        await iniciarGitProjeto(rt);
-        registrarAtividade(rt, `Repositório Git inicializado em ${rt.pasta}`, 'sistema', 'ok');
-        snap();
-      } else if (d.t === 'atualizarGit') {
-        const rt = localizarProjeto(idProjeto);
-        if (!rt) return;
-        await atualizarGitInfoProjeto(rt);
-        snap();
-      } else if (d.t === 'reverterCheckpoint') {
-        const rt = localizarProjeto(idProjeto);
-        if (!rt) return;
-        const alvo = await reverterCheckpoint(rt);
-        if (!alvo) {
-          responder({ t: 'resultadoGit', ok: false, detalhe: 'É necessário ter ao menos 2 commits no repositório para reverter o último checkpoint.' });
-          return;
-        }
-        registrarAtividade(rt, `Checkpoint ${alvo.hash} ("${alvo.msg}") revertido com segurança`, 'sistema', 'warn');
-        snap();
-        responder({ t: 'resultadoGit', ok: true, detalhe: `Checkpoint ${alvo.hash} revertido com sucesso.` });
       } else if (d.t === 'resetarContadores') {
-        resetarContadores();
-        snap();
+        responderAcao(d.t, () => {
+          resetarContadores();
+          snap();
+          return 'Energia e contadores reiniciados.';
+        });
       } else if (d.t === 'limparEstadoProjeto') {
-        const rt = localizarProjeto(idProjeto);
-        if (!rt) return;
-        limparEstadoProjeto(rt);
-        registrarAtividade(rt, 'Memória estado.md reiniciada', 'sistema', 'info');
-        snap();
-      } else if (d.t === 'lerArquivo' && typeof d.caminho === 'string') {
-        const arquivo = lerArquivoProjeto(localizarProjeto(idProjeto), d.caminho, raizesBloqueadasProjeto);
-        if (arquivo) responder({ t: 'arquivo', ...arquivo });
-      } else if (d.t === 'lerArtefato' && typeof d.nome === 'string') {
-        const arquivo = lerArtefatoProjeto(localizarProjeto(idProjeto), d.nome, raizesBloqueadasProjeto);
-        if (arquivo) responder({ t: 'arquivo', ...arquivo });
+        responderAcao(d.t, () => {
+          const rt = obterProjetoComPasta();
+          limparEstadoProjeto(rt, raizesBloqueadasProjeto);
+          registrarAtividade(rt, 'Estado legado do projeto reiniciado', 'sistema', 'info');
+          snap();
+          return 'Estado legado do projeto reiniciado.';
+        });
+      } else if (d.t === 'lerArquivo' || d.t === 'lerArtefato') {
+        const requisicaoId = typeof d.requisicaoId === 'string' ? d.requisicaoId : undefined;
+        try {
+          const rt = obterProjetoComPasta();
+          const arquivo = d.t === 'lerArquivo'
+            ? lerArquivoProjeto(rt, String(d.caminho || ''), raizesBloqueadasProjeto)
+            : lerArtefatoProjeto(rt, String(d.nome || ''), raizesBloqueadasProjeto);
+          if (!arquivo) throw new Error('O arquivo não existe ou não pode ser aberto neste projeto.');
+          responder({ t: 'arquivo', ...arquivo, requisicaoId });
+        } catch (err) {
+          responder({ t: 'resultadoAcao', acao: d.t, ok: false, detalhe: mensagemErro(err), requisicaoId });
+        }
       } else if (d.t === 'confirmarAprovacaoComando' && typeof d.approvalId === 'string') {
         const confirmado = aprovacoesCmd.confirmar(d.approvalId);
         if (!confirmado) {

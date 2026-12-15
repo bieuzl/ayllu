@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { AGENT_PROFILES } from '../config/agent-profiles.js';
+import { correspondeRegraRoteamento, type RegraRoteamento } from '../config/routing.js';
 import type { BancoAyllu } from '../db/database.js';
 import { sanitizarTexto } from '../logging/logger.js';
 import { Cancelado, Limite, type EventoCli, type criarAdaptadoresIa } from './ai-adapters.js';
@@ -28,7 +29,8 @@ interface OpcoesOrquestracao {
   timeoutExecucaoSeg?: number;
   incluirArquivosContexto?: boolean;
   limiteContextoKb?: number;
-  regrasRoteamento?: { palavras: string; sala: string }[];
+  modoRegex?: boolean;
+  regrasRoteamento?: RegraRoteamento[];
   fallbackEntreSalas?: boolean;
   incluirEstadoBriefing?: boolean;
   incluirGitBriefing?: boolean;
@@ -470,10 +472,9 @@ export function criarOrquestradorProjetos({
 
   function sugerirSalaProjeto(rt: ProjetoRuntime, texto: string, salaAlvo: string) {
     if (salaAlvo && salaAlvo !== 'auto' && rt.SALAS[salaAlvo]) return salaAlvo;
-    const t = texto.toLowerCase();
-    for (const r of (orq().regrasRoteamento || [])) {
-      if (!r.palavras || !rt.SALAS[r.sala]) continue;
-      try { if (new RegExp(r.palavras, 'i').test(t)) return r.sala; } catch {}
+    const { regrasRoteamento, modoRegex = false } = orq();
+    for (const regra of regrasRoteamento || []) {
+      if (rt.SALAS[regra.sala] && correspondeRegraRoteamento(texto, regra.palavras, modoRegex)) return regra.sala;
     }
     return 'core';
   }

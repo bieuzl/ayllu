@@ -93,7 +93,8 @@ export function criarRuntimeServidor({ appVersion, versao, armazenamento, db, se
       execFileSeguro(comando.bin, comando.args, { cwd, env: comando.env }, (erro, out) => resolve(erro ? '' : out));
     });
   };
-  const git = criarServicoGit(sh);
+  const git = criarServicoGit((cwd, args) => sh(cwd, 'git', args),
+    (cwd, args) => executorCli.executarCliTextoEstrito(cwd, 'git', args));
   const cli = criarFerramentasCli({ executorCli, config, dataDir });
   const integracoes = criarServicoIntegracoes(integs, cli.checarCliAuth);
   const notas = criarServicoNotas({ dataDir, raizesBloqueadasProjeto, raizesBloqueadasNotasFallback });

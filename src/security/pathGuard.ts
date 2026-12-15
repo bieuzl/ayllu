@@ -39,7 +39,7 @@ function tentarRealpathOuResolve(p: string): string {
   }
 }
 
-export function obterRaizesSensiveisSistema(extraDirs: string[] = []): string[] {
+export function obterRaizesSensiveisSistema(extraDirs: string[] = [], pastaGerenciada?: string): string[] {
   const home = process.env.HOME || process.env.USERPROFILE || os.homedir() || '';
   const candidatos: string[] = [...extraDirs.filter(Boolean)];
 
@@ -48,9 +48,20 @@ export function obterRaizesSensiveisSistema(extraDirs: string[] = []): string[] 
       path.join(home, '.ssh'),
       path.join(home, '.aws'),
       path.join(home, '.gnupg'),
-      path.join(home, '.kube'),
-      path.join(home, '.docker')
+      path.join(home, '.kube')
     );
+    // Configurações e credenciais de ferramentas ficam nas pastas ocultas da home.
+    try {
+      const homeReal = tentarRealpathOuResolve(home);
+      const gerenciada = pastaGerenciada && tentarRealpathOuResolve(pastaGerenciada);
+      for (const entrada of fs.readdirSync(home, { withFileTypes: true })) {
+        if (!entrada.name.startsWith('.') || !(entrada.isDirectory() || entrada.isSymbolicLink())) continue;
+        const subpasta = path.join(home, entrada.name);
+        const subpastaReal = tentarRealpathOuResolve(subpasta);
+        if (estaDentroDeCaminhoReal(homeReal, subpastaReal)) continue;
+        if (!gerenciada || !estaDentroDeCaminhoReal(gerenciada, subpastaReal)) candidatos.push(subpasta);
+      }
+    } catch { /* Mantém as proteções conhecidas quando a home não pode ser listada. */ }
   }
 
   if (process.platform === 'win32') {

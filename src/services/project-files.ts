@@ -49,9 +49,11 @@ export function carregarEstadoProjeto(rt: ProjetoRuntime) {
   rt.estado.feitos = secao.split('\n').filter(l => l.startsWith('- ') && l !== '- (nada ainda)').map(l => l.slice(2));
 }
 
-export function limparEstadoProjeto(rt: ProjetoRuntime) {
+export function limparEstadoProjeto(rt: ProjetoRuntime, blockedRoots: string[]) {
+  const guard = resolverCaminhoSeguro(rt.ARQ_ESTADO, rt.WD, { blockedRoots });
+  if (!guard.ok) throw new Error(guard.erro);
+  fs.rmSync(rt.ARQ_ESTADO, { force: true });
   rt.estado = { objetivo: '', feitos: [], ultimo: '' };
-  if (fs.existsSync(rt.ARQ_ESTADO)) fs.unlinkSync(rt.ARQ_ESTADO);
 }
 
 export function listarArquivosDir(baseDir: string, dir = baseDir, lista: string[] = []) {
@@ -174,24 +176,27 @@ export function buscarSessoesCidade(projetos: Iterable<ProjetoRuntime>, termo: u
 
 export function criarAgentesMd(rt: ProjetoRuntime) {
   const arq = path.join(rt.WD, 'AGENTS.md');
-  if (!fs.existsSync(arq)) {
-    fs.writeFileSync(arq, `# ${rt.nome} — Diretrizes de Agentes\n\n- Mantenha código modular, legível e sem dependências desnecessárias.\n- Valide entradas e preserve compatibilidade com os arquivos existentes.\n`);
+  try {
+    fs.writeFileSync(arq, `# ${rt.nome} — Diretrizes de Agentes\n\n- Mantenha código modular, legível e sem dependências desnecessárias.\n- Valide entradas e preserve compatibilidade com os arquivos existentes.\n`, { flag: 'wx' });
     return true;
+  } catch (erro) {
+    if ((erro as NodeJS.ErrnoException).code === 'EEXIST' && fs.lstatSync(arq).isFile()) return false;
+    throw erro;
   }
-  return false;
 }
 
 export function lerArquivoProjeto(rt: ProjetoRuntime | undefined, caminho: string, blockedRoots: string[]) {
   if (!rt || !rt.pastaValida) return;
   const guard = resolverCaminhoSeguro(caminho, rt.WD, { blockedRoots });
-  if (!guard.ok || !guard.realPath || !guard.relPath || !fs.existsSync(guard.realPath) || fs.statSync(guard.realPath).isDirectory()) return;
+  if (!guard.ok || !guard.realPath || !guard.relPath || !fs.existsSync(guard.realPath) || !fs.statSync(guard.realPath).isFile()) return;
   return { caminho: `${rt.nome}/${guard.relPath.split(path.sep).join('/')}`, conteudo: fs.readFileSync(guard.realPath, 'utf8').slice(0, 25000) };
 }
 
 export function lerArtefatoProjeto(rt: ProjetoRuntime | undefined, nome: string, blockedRoots: string[]) {
-  if (!rt || !rt.ARQ_ARTEFATOS) return;
-  const limpo = path.basename(nome);
-  const guard = resolverCaminhoSeguro(limpo, rt.ARQ_ARTEFATOS, { blockedRoots });
+  if (!rt || !rt.ARQ_ARTEFATOS || !nome || path.basename(nome) !== nome) return;
+  const raiz = resolverCaminhoSeguro(rt.ARQ_ARTEFATOS, rt.WD, { blockedRoots });
+  if (!raiz.ok || !raiz.realPath) return;
+  const guard = resolverCaminhoSeguro(nome, raiz.realPath, { blockedRoots });
   if (!guard.ok || !guard.realPath || !fs.existsSync(guard.realPath) || !fs.statSync(guard.realPath).isFile()) return;
-  return { caminho: `${rt.nome}/.ayllu/artefatos/${limpo}`, conteudo: fs.readFileSync(guard.realPath, 'utf8').slice(0, 25000) };
+  return { caminho: `${rt.nome}/.ayllu/artefatos/${nome}`, conteudo: fs.readFileSync(guard.realPath, 'utf8').slice(0, 25000) };
 }

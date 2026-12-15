@@ -225,10 +225,17 @@ export function criarExecutorCli({ homeDir, obterExtraPath, dataDir, avisar }: {
     return rastreador.pararTodos();
   }
 
-  function executarCliTexto(cwd: string, bin: string, args: readonly string[]): Promise<string> {
-    return new Promise(resolve => {
-      execFileSeguro(bin, args, { cwd, env: montarEnvCli() }, (err, stdout) => resolve(err ? '' : stdout));
+  function executarCliTextoEstrito(cwd: string, bin: string, args: readonly string[]): Promise<string> {
+    return new Promise((resolve, reject) => {
+      execFileSeguro(bin, args, { cwd, env: montarEnvCli() }, (erro, stdout, stderr) => {
+        if (erro) reject(new Error(stderr.trim() || erro.message));
+        else resolve(stdout);
+      });
     });
+  }
+
+  function executarCliTexto(cwd: string, bin: string, args: readonly string[]): Promise<string> {
+    return executarCliTextoEstrito(cwd, bin, args).catch(() => '');
   }
 
   return {
@@ -243,6 +250,7 @@ export function criarExecutorCli({ homeDir, obterExtraPath, dataDir, avisar }: {
     recuperarOrfaos: rastreador.recuperarOrfaos,
     encerrarFilhos,
     executarCliTexto,
+    executarCliTextoEstrito,
     contarFilhos: rastreador.contar
   };
 }

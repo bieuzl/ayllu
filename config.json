@@ -19,10 +19,11 @@
     "timeoutExecucaoSeg": 180,
     "limiarCansado": 50,
     "limiarExausto": 20,
+    "modoRegex": false,
     "regrasRoteamento": [
       {
         "sala": "frontend",
-        "palavras": "tela|ui|ux|css|layout|botao|botão|visual|pagina|página|front|design|card|modal"
+        "palavras": "tela|ui|ux|css|layout|botão|visual|página|front|design|card|modal"
       },
       {
         "sala": "dados",
@@ -30,7 +31,7 @@
       },
       {
         "sala": "devops",
-        "palavras": "ci|cd|infra|seguranca|segurança|servidor|nginx|cloud|monitor|log"
+        "palavras": "ci|cd|infra|segurança|servidor|nginx|cloud|monitor|log"
       },
       {
         "sala": "entrega",

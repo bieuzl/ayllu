@@ -30,7 +30,7 @@ export function prepararArmazenamento(root: string) {
   const cfgPath = path.join(dataDir, 'config.json');
   const publicDir = path.join(root, 'public');
   const raizesBloqueadasProjeto = obterRaizesSensiveisSistema([dataDir]);
-  const raizesBloqueadasNotasFallback = obterRaizesSensiveisSistema();
+  const raizesBloqueadasNotasFallback = obterRaizesSensiveisSistema([], dataDir);
   const vault = criarCofreSegredos({ dataDir, masterKeyHex: process.env.AYLLU_VAULT_KEY });
   delete process.env.AYLLU_VAULT_KEY;
   function estaDentroDe(alvo: string, base: string) {

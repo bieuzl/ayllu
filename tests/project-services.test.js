@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { correspondeRegraRoteamento, detectarModoRegexLegado } from '../build-ts/src/config/routing.js';
 import { Cancelado } from '../build-ts/src/services/ai-adapters.js';
 import { backupImportBodySchema } from '../build-ts/src/security/validators.js';
 import { criarServicoGit } from '../build-ts/src/services/git.js';
@@ -256,16 +257,17 @@ test('Git consulta o projeto e só reverte quando o histórico tem dois commits'
   t.after(() => fs.rmSync(WD, { recursive: true, force: true }));
   const rt = { WD };
   const chamadas = [];
-  let historico = 'abc|Checkpoint|há 1 minuto';
-  const git = criarServicoGit(async (cwd, bin, args) => {
+  let historico = ['abc', 'Checkpoint | build', 'há 1 minuto'].join('\0');
+  const executarGit = async (cwd, args) => {
     assert.equal(cwd, WD);
-    assert.equal(bin, 'git');
     chamadas.push(args);
+    if (args[0] === 'symbolic-ref') return 'main';
     if (args[0] === 'status') return ' M arquivo.txt\r\n?? novo.txt\n';
     if (args[0] === 'log') return historico;
-    if (args[0] === 'reset') historico = 'def|Base|há 1 hora';
+    if (args[0] === 'reset') historico = ['def', 'Base', 'há 1 hora'].join('\0');
     return '';
-  });
+  };
+  const git = criarServicoGit(executarGit, executarGit);
 
   assert.equal(await git.reverterCheckpoint(rt), null);
   assert.deepEqual(chamadas, []);
@@ -273,15 +275,27 @@ test('Git consulta o projeto e só reverte quando o histórico tem dois commits'
   assert.equal(await git.reverterCheckpoint(rt), null);
   assert.deepEqual(rt.gitInfo, {
     inicializado: true, branch: 'main', alterados: ['M arquivo.txt', '?? novo.txt'],
-    commits: [{ hash: 'abc', msg: 'Checkpoint', tempo: 'há 1 minuto' }]
+    commits: [{ hash: 'abc', msg: 'Checkpoint | build', tempo: 'há 1 minuto' }]
   });
   assert.ok(!chamadas.some(([cmd]) => cmd === 'reset'));
 
-  historico += '\ndef|Base|há 1 hora';
-  assert.deepEqual(await git.reverterCheckpoint(rt), { hash: 'abc', msg: 'Checkpoint', tempo: 'há 1 minuto' });
+  historico += '\n' + ['def', 'Base', 'há 1 hora'].join('\0');
+  assert.deepEqual(await git.reverterCheckpoint(rt), { hash: 'abc', msg: 'Checkpoint | build', tempo: 'há 1 minuto' });
   assert.deepEqual(chamadas.slice(-4), [
-    ['reset', '--hard', 'HEAD~1'], ['rev-parse', '--abbrev-ref', 'HEAD'],
-    ['status', '--short'], ['log', '-n', '8', '--pretty=format:%h|%s|%cr']
+    ['reset', '--hard', 'HEAD~1'], ['symbolic-ref', '--quiet', '--short', 'HEAD'],
+    ['status', '--short'], ['log', '-n', '8', '--pretty=format:%h%x00%s%x00%cr']
   ]);
   assert.deepEqual(rt.gitInfo.commits, [{ hash: 'def', msg: 'Base', tempo: 'há 1 hora' }]);
+});
+
+
+test('roteamento literal ignora acentos e preserva pontuação como texto, com modo Regex explícito', () => {
+  assert.equal(correspondeRegraRoteamento('corrigir o BOTÃO', 'botao|página', false), true);
+  assert.equal(correspondeRegraRoteamento('corrigir v2x1', 'v2.1', false), false);
+  assert.equal(correspondeRegraRoteamento('corrigir v2x1', 'v2.1', true), true);
+  assert.equal(correspondeRegraRoteamento('texto qualquer', ' | ', false), false);
+  assert.equal(correspondeRegraRoteamento('corrigir o botão', '[', true), false);
+  assert.equal(detectarModoRegexLegado([{ sala: 'frontend', palavras: 'botao|botão' }]), false);
+  assert.equal(detectarModoRegexLegado([{ sala: 'frontend', palavras: '^botão' }]), true);
+  assert.equal(detectarModoRegexLegado([{ sala: 'frontend', palavras: 'literal', regex: true }]), true);
 });

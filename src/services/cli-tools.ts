@@ -29,7 +29,7 @@ export function criarFerramentasCli({ executorCli, config, dataDir }: Dependenci
   const { perfis, agCfg } = config;
   const {
     montarEnvCli, procurarBinarioNoSistema, procurarBinarioComAliases, extrairVersaoBinario,
-    spawnSeguro, execFileSeguro, pararProcesso, executarCliTexto: sh
+    spawnSeguro, execFileSeguro, pararProcesso, executarCliTextoEstrito
   } = executorCli;
   const instalacoesAtivas = new Map<string, { proc: ReturnType<typeof spawnSeguro>; cancelado: boolean }>();
 
@@ -94,33 +94,33 @@ export function criarFerramentasCli({ executorCli, config, dataDir }: Dependenci
     if (process.platform === 'win32') {
       if (app === 'terminal') {
         const wt = procurarBinarioNoSistema('wt');
-        if (wt) return sh(wdAlvo, wt, ['-d', wdAlvo]);
-        return sh(wdAlvo, process.env.ComSpec || 'cmd.exe', ['/c', 'start', '""', '/D', wdAlvo, 'cmd.exe']);
+        if (wt) return executarCliTextoEstrito(wdAlvo, wt, ['-d', wdAlvo]);
+        return executarCliTextoEstrito(wdAlvo, process.env.ComSpec || 'cmd.exe', ['/c', 'start', '""', '/D', wdAlvo, 'cmd.exe']);
       }
       const info = mapaEdit[app];
       if (!info) throw new Error('Editor inválido');
       const bin = procurarBinarioNoSistema(info[0]);
-      if (bin) return sh(wdAlvo, bin, [wdAlvo]);
+      if (bin) return executarCliTextoEstrito(wdAlvo, bin, [wdAlvo]);
       throw new Error(`${info[1]} não encontrado no PATH do Windows`);
     }
     if (process.platform === 'linux') {
       if (app === 'terminal') {
         const termBin = procurarBinarioNoSistema('x-terminal-emulator') || procurarBinarioNoSistema('gnome-terminal') || procurarBinarioNoSistema('konsole');
         if (!termBin) throw new Error('Emulador de terminal não encontrado no PATH');
-        return sh(wdAlvo, termBin, ['--working-directory', wdAlvo]);
+        return executarCliTextoEstrito(wdAlvo, termBin, ['--working-directory', wdAlvo]);
       }
       const info = mapaEdit[app];
       if (!info) throw new Error('Editor inválido');
       const bin = procurarBinarioNoSistema(info[0]);
-      if (bin) return sh(wdAlvo, bin, [wdAlvo]);
+      if (bin) return executarCliTextoEstrito(wdAlvo, bin, [wdAlvo]);
       throw new Error(`${info[1]} não encontrado no PATH`);
     }
-    if (app === 'terminal') return sh(wdAlvo, 'open', ['-a', 'Terminal', wdAlvo]);
+    if (app === 'terminal') return executarCliTextoEstrito(wdAlvo, 'open', ['-a', 'Terminal', wdAlvo]);
     const info = mapaEdit[app];
     if (!info) throw new Error('Editor inválido');
     const bin = procurarBinarioNoSistema(info[0]);
-    if (bin) return sh(wdAlvo, bin, [wdAlvo]);
-    return sh(wdAlvo, 'open', ['-a', info[1], wdAlvo]);
+    if (bin) return executarCliTextoEstrito(wdAlvo, bin, [wdAlvo]);
+    return executarCliTextoEstrito(wdAlvo, 'open', ['-a', info[1], wdAlvo]);
   }
 
   function instalarAgenteCli(id: string, publicar: (status: StatusInstalacao) => void, notificarAtualizacao: () => void) {
