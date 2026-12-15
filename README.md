@@ -276,7 +276,7 @@ For an individual CLI, **Agentes** can store an executable override, extra argum
 
 ### MCP and Skills
 
-Use **Configurações → Integrações → Servidores MCP** to configure Model Context Protocol servers. The catalog has Context7, GitHub, Playwright, Filesystem, Supabase, and Postgres templates. The catalog entries use stdio. Custom entries accept a stdio command and arguments, or an HTTP URL. Set a global or project scope, enter any required token or path, and enable the entry.
+Use **Configurações → Provedores & CLIs → Servidores MCP** to configure Model Context Protocol servers. The catalog has Context7, GitHub, Playwright, Filesystem, Supabase, and Postgres templates. The catalog entries use stdio. Custom entries accept a stdio command and arguments, or an HTTP URL. Set a global or project scope, enter any required token or path, and enable the entry.
 
 | Catalog template | What to supply |
 | --- | --- |
@@ -294,7 +294,7 @@ Ayllu exports active entries in scope to `.ayllu/mcps.json` in each project and 
 
 Use **Atalhos de Prompt** inside **Skills** to save reusable requests for the city composer. These shortcuts fill the request text and can preselect a room. Review the request and send it from **Diretor Geral**.
 
-**Provedores & Git**, in the same Integrations area, handles service connections separately from AI engines and MCP. It supports GitHub and GitLab through their CLI or a token, Bitbucket through an access token or email and API token, Azure DevOps through an organization and PAT, and Linear through an API key.
+**Provedores & Git**, under Provedores & CLIs, handles service connections separately from AI engines and MCP. It supports GitHub and GitLab through their CLI or a token, Bitbucket through an access token or email and API token, Azure DevOps through an organization and PAT, and Linear through an API key.
 
 ### Local storage and privacy
 
@@ -370,9 +370,9 @@ In **Agentes**, the **Conectar IA** dialog has **CLI instalada** and **Chave de 
 
 ![The MCP Servers tab showing zero active servers and available catalog entries](docs/images/ayllu-mcp.png)
 
-**Integrações → Servidores MCP** lists active connections separately from catalog entries. The capture shows zero active servers, ready-to-configure stdio templates, and the **MCP personalizado** button. GitHub asks for a token, while Filesystem asks for an authorized directory. Scope determines which project receives the exported configuration.
+**Provedores & CLIs → Servidores MCP** lists active connections separately from catalog entries. The capture shows zero active servers, ready-to-configure stdio templates, and the **MCP personalizado** button. GitHub asks for a token, while Filesystem asks for an authorized directory. Scope determines which project receives the exported configuration.
 
-You can reproduce these views using **Diretor Geral**, **Agentes**, and **Integrações** in any local project. The captures show the desktop interface in Portuguese and use **Atlas Studio** as the example project.
+You can reproduce these views using **Diretor Geral**, **Agentes**, and **Provedores & CLIs** in any local project. The captures show the desktop interface in Portuguese and use **Atlas Studio** as the example project.
 
 ## Architecture and tech stack
 
@@ -587,7 +587,7 @@ Find the packages in `dist/`. The local commands use `--publish never`. The rele
 
 - Real-time multiplayer so collaborators can follow the same project and its agent runs.
 - macOS Developer ID signing and notarization, plus Windows code signing.
-- More orchestration controls, with clearer handoff and queue history. The interface also marks scheduled routines, messaging, voice control, and mobile access as upcoming.
+- More orchestration controls, with clearer handoff and queue history.
 
 ## Contributing, security, and license
 

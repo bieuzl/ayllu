@@ -276,7 +276,7 @@ Para cada CLI, **Agentes** permite configurar o executável, argumentos adiciona
 
 ### MCP e Skills
 
-Use **Configurações → Integrações → Servidores MCP** para configurar servidores do Model Context Protocol. O catálogo inclui modelos de configuração para Context7, GitHub, Playwright, Filesystem, Supabase e Postgres. As opções do catálogo usam stdio. Entradas personalizadas aceitam comando e argumentos para stdio ou uma URL HTTP. Selecione o escopo global ou de projeto, preencha o token ou caminho necessário e ative a entrada.
+Use **Configurações → Provedores & CLIs → Servidores MCP** para configurar servidores do Model Context Protocol. O catálogo inclui modelos de configuração para Context7, GitHub, Playwright, Filesystem, Supabase e Postgres. As opções do catálogo usam stdio. Entradas personalizadas aceitam comando e argumentos para stdio ou uma URL HTTP. Selecione o escopo global ou de projeto, preencha o token ou caminho necessário e ative a entrada.
 
 | Modelo do catálogo | O que preencher |
 | --- | --- |
@@ -294,7 +294,7 @@ O Ayllu exporta as entradas ativas em escopo para `.ayllu/mcps.json` em cada pro
 
 Use **Atalhos de Prompt**, em **Skills**, para guardar pedidos reutilizáveis para o campo de envio da cidade. Esses atalhos preenchem o texto do pedido e podem selecionar uma sala. Revise o pedido e envie pelo **Diretor Geral**.
 
-Na mesma área de Integrações, **Provedores & Git** gerencia conexões com serviços separadamente dos motores de IA e de MCP. Aceita GitHub e GitLab por CLI ou token, Bitbucket por token de acesso ou e-mail e token de API, Azure DevOps por organização e PAT, e Linear por chave de API.
+Em Provedores & CLIs, **Provedores & Git** gerencia conexões com serviços separadamente dos motores de IA e de MCP. Aceita GitHub e GitLab por CLI ou token, Bitbucket por token de acesso ou e-mail e token de API, Azure DevOps por organização e PAT, e Linear por chave de API.
 
 ### Armazenamento local e privacidade
 
@@ -370,9 +370,9 @@ Em **Agentes**, o diálogo **Conectar IA** tem as abas **CLI instalada** e **Cha
 
 ![Aba Servidores MCP com zero servidores ativos e opções do catálogo](docs/images/ayllu-mcp.png)
 
-**Integrações → Servidores MCP** lista as conexões ativas separadamente das opções do catálogo. A captura mostra zero servidores ativos, modelos stdio prontos para configurar e o botão **MCP personalizado**. O GitHub pede um token e o Filesystem pede uma pasta autorizada. O escopo determina quais projetos recebem a configuração exportada.
+**Provedores & CLIs → Servidores MCP** lista as conexões ativas separadamente das opções do catálogo. A captura mostra zero servidores ativos, modelos stdio prontos para configurar e o botão **MCP personalizado**. O GitHub pede um token e o Filesystem pede uma pasta autorizada. O escopo determina quais projetos recebem a configuração exportada.
 
-Você pode abrir essas mesmas áreas em qualquer projeto local pelo **Diretor Geral**, por **Agentes** e por **Integrações**. As capturas mostram a interface desktop em português e usam **Atlas Studio** como projeto de exemplo.
+Você pode abrir essas mesmas áreas em qualquer projeto local pelo **Diretor Geral**, por **Agentes** e por **Provedores & CLIs**. As capturas mostram a interface desktop em português e usam **Atlas Studio** como projeto de exemplo.
 
 ## Arquitetura e tecnologias
 
@@ -587,7 +587,7 @@ Os pacotes ficam em `dist/`. Os comandos locais usam `--publish never`. O workfl
 
 - Modo multiplayer em tempo real para acompanhar com outras pessoas o mesmo projeto e as execuções dos agentes.
 - Assinatura Developer ID e notarização no macOS, além de assinatura de código no Windows.
-- Mais controles de orquestração, com histórico mais claro das passagens de bastão e da fila. A interface também sinaliza rotinas agendadas, mensageiros, comando por voz e acesso móvel como futuros.
+- Mais controles de orquestração, com histórico mais claro das passagens de bastão e da fila.
 
 ## Contribuição, segurança e licença
 
