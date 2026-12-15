@@ -30,7 +30,7 @@
       },
       {
         "sala": "devops",
-        "palavras": "docker|ci|cd|infra|seguranca|segurança|servidor|nginx|cloud|monitor|log"
+        "palavras": "ci|cd|infra|seguranca|segurança|servidor|nginx|cloud|monitor|log"
       },
       {
         "sala": "entrega",

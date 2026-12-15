@@ -272,7 +272,7 @@ function defaultsOrquestracao() {
     regrasRoteamento: [
       { sala: 'frontend', palavras: 'tela|ui|ux|css|layout|botao|botão|visual|pagina|página|front|design|card|modal' },
       { sala: 'dados', palavras: 'api|banco|sql|dados|schema|json|endpoint|rota|auth|tabela' },
-      { sala: 'devops', palavras: 'docker|ci|cd|infra|seguranca|segurança|servidor|nginx|cloud|monitor|log' },
+      { sala: 'devops', palavras: 'ci|cd|infra|seguranca|segurança|servidor|nginx|cloud|monitor|log' },
       { sala: 'entrega', palavras: 'deploy|release|git|pr|doc|readme|entrega|build|pacote' }
     ]
   };

@@ -4,7 +4,6 @@ import type { NotificadorAtualizacoes } from '../services/update-notifier.js';
 import { criarRotasAtualizacoes } from './updates.js';
 import { criarRotasBackup, type DependenciasBackup } from './backup.js';
 import { criarRotasDiagnostico } from './diagnostics.js';
-import { criarRotasDocker, type DependenciasDocker } from './docker.js';
 import { responderJson, type RotasApi } from './http.js';
 
 export { responderJson } from './http.js';
@@ -15,10 +14,9 @@ interface DependenciasApi extends DependenciasBackup {
   dataDir: string;
   config: Parameters<typeof criarRotasDiagnostico>[0]['config'];
   db: DependenciasBackup['db'] & Pick<BancoAyllu, 'listarExecucoesTarefas'>;
-  docker: DependenciasDocker;
 }
 
-export function criarHandlerApi({ appVersion, versao, dataDir, config, db, importarConfigBackup, docker, atualizacoes }: DependenciasApi) {
+export function criarHandlerApi({ appVersion, versao, dataDir, config, db, importarConfigBackup, atualizacoes }: DependenciasApi) {
   const rotas: RotasApi = {
     'GET /api/health': (_q, r) => {
       return responderJson(r, 200, { ok: true });
@@ -34,8 +32,7 @@ export function criarHandlerApi({ appVersion, versao, dataDir, config, db, impor
 
     ...criarRotasAtualizacoes(atualizacoes),
     ...criarRotasBackup({ versao, db, importarConfigBackup }),
-    ...criarRotasDiagnostico({ appVersion, dataDir, obterResumoBanco: db.obterResumoBanco, config }),
-    ...criarRotasDocker(docker)
+    ...criarRotasDiagnostico({ appVersion, dataDir, obterResumoBanco: db.obterResumoBanco, config })
   };
 
   return async function tratarApiHttp(q: IncomingMessage, r: ServerResponse, urlObj: URL): Promise<void> {

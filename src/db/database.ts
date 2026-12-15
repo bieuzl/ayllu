@@ -43,7 +43,6 @@ function detectarStackProjeto(dir: string) {
   if (tem('pyproject.toml') || tem('requirements.txt')) tags.push('python');
   if (tem('Cargo.toml')) tags.push('rust');
   if (tem('go.mod')) tags.push('go');
-  if (tem('docker-compose.yml') || tem('docker-compose.yaml') || tem('compose.yml') || tem('compose.yaml')) tags.push('docker');
   return tags;
 }
 

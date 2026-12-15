@@ -12,7 +12,6 @@ import { montarSnapshotCidade } from '../services/city-snapshot.js';
 import { criarExecutorCli } from '../services/cli-runner.js';
 import { criarFerramentasCli } from '../services/cli-tools.js';
 import { criarServicoConexoes } from '../services/connections.js';
-import { criarServicoDocker, gerarTemplateCompose } from '../services/docker.js';
 import { criarServicoGit } from '../services/git.js';
 import { criarServicoIntegracoes } from '../services/integrations.js';
 import { criarOrquestradorProjetos } from '../services/orchestrator.js';
@@ -32,15 +31,14 @@ type BancoRuntime = Parameters<typeof criarHandlerApi>[0]['db']
 interface DependenciasServidor {
   appVersion: string;
   versao: string;
-  root: string;
   armazenamento: ReturnType<typeof prepararArmazenamento>;
   db: BancoRuntime;
   send: Parameters<typeof criarOrquestradorProjetos>[0]['send'];
   logger: Pick<ReturnType<typeof criarLogger>, 'warn'>;
 }
 
-export function criarRuntimeServidor({ appVersion, versao, root, armazenamento, db, send, logger }: DependenciasServidor) {
-  const { dataDir, homeDir, vault, raizesBloqueadasProjeto, raizesBloqueadasNotasFallback, estaDentroDe } = armazenamento;
+export function criarRuntimeServidor({ appVersion, versao, armazenamento, db, send, logger }: DependenciasServidor) {
+  const { dataDir, homeDir, vault, raizesBloqueadasProjeto, raizesBloqueadasNotasFallback } = armazenamento;
   const config = criarEstadoConfig(db.carregarConfigCompleta, vault);
   const {
     obterConfig, orq, amb, flux, seg, agCfg, integs, skillsLista, mcpsLista, estatisticas,
@@ -54,7 +52,7 @@ export function criarRuntimeServidor({ appVersion, versao, root, armazenamento, 
     homeDir,
     dataDir
   });
-  const { PROJETOS, CONTAS, sincronizarCidade, persistirConfigDisco, localizarProjeto } = projetos;
+  const { PROJETOS, CONTAS, sincronizarCidade, persistirConfigDisco } = projetos;
   sincronizarCidade();
   projetos.sincronizarArquivosMcp();
 
@@ -100,7 +98,6 @@ export function criarRuntimeServidor({ appVersion, versao, root, armazenamento, 
   const integracoes = criarServicoIntegracoes(integs, cli.checarCliAuth);
   const notas = criarServicoNotas({ dataDir, raizesBloqueadasProjeto, raizesBloqueadasNotasFallback });
   const memoria = criarServicoMemoriaProjeto({ db: db.db, dataDir });
-  const docker = criarServicoDocker({ executorCli, root, homeDir, estaDentroDe });
 
   const ad = criarAdaptadoresIa({
     executorCli,
@@ -148,16 +145,6 @@ export function criarRuntimeServidor({ appVersion, versao, root, armazenamento, 
       sincronizarCidade();
       projetos.sincronizarArquivosMcp();
       snap();
-    },
-    docker: {
-      dataDir,
-      raizesBloqueadas: raizesBloqueadasProjeto,
-      projetos: PROJETOS,
-      localizarProjeto,
-      ...docker,
-      gerarTemplateCompose,
-      persistirConfigDisco,
-      snap
     }
   });
 

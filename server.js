@@ -54,7 +54,7 @@ encerrarNoProcesso = db.fechar;
 
 const conexoes = criarConexoesWs();
 const runtime = criarRuntimeServidor({
-  appVersion: APP_VERSION, versao: VERSAO, root: ROOT, armazenamento, db, send: conexoes.send, logger
+  appVersion: APP_VERSION, versao: VERSAO, armazenamento, db, send: conexoes.send, logger
 });
 const { tratarApiHttp, atualizacoes } = runtime;
 export const obterLinkAtualizacao = atualizacoes.obterLink;

@@ -19,7 +19,7 @@ function criarFixture(t) {
   const banco = abrirBanco();
   const conexoes = criarConexoesWs();
   const runtime = criarRuntimeServidor({
-    appVersion: '2.0.1', versao: 'v2.0.1', root: raiz, db: banco, send: conexoes.send,
+    appVersion: '2.0.1', versao: 'v2.0.1', db: banco, send: conexoes.send,
     armazenamento: { dataDir, homeDir: raiz, vault: banco.vault, raizesBloqueadasProjeto: [dataDir] },
     logger: { warn() {} }
   });
