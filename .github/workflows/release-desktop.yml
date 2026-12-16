@@ -12,11 +12,48 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  verify-release:
+    name: Verify release version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Match the tag to the package and lockfile
+        id: version
+        env:
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: |
+          tag="$REQUESTED_TAG"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag="$GITHUB_REF_NAME"; fi
+          export RELEASE_TAG="$tag"
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const read = name => JSON.parse(readFileSync(name, 'utf8'));
+          const { version } = read('package.json');
+          const lock = read('package-lock.json');
+          const tag = process.env.RELEASE_TAG;
+          if (lock.version !== version || lock.packages?.['']?.version !== version) {
+            throw new Error('package.json and package-lock.json must have matching versions');
+          }
+          if (tag && (!/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag) || tag !== `v${version}`)) {
+            throw new Error('The release tag must match the stable package version');
+          }
+          NODE
+          if [[ -n "$tag" ]] && git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$(git rev-parse HEAD)"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
   build-mac:
     name: Build macOS (arm64)
+    needs: verify-release
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -50,6 +87,7 @@ jobs:
 
   build-win:
     name: Build Windows (x64)
+    needs: verify-release
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -83,8 +121,10 @@ jobs:
 
   publish-release:
     name: Checksums & GitHub Release
-    needs: [build-mac, build-win]
+    needs: [verify-release, build-mac, build-win]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Download all installer artifacts
         uses: actions/download-artifact@v8
@@ -104,24 +144,15 @@ jobs:
           name: ayllu-checksums
           path: release-assets/SHA256SUMS.txt
 
-      - name: Determine release tag
-        id: tag
-        run: |
-          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
-            echo "name=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
-          elif [[ -n "${{ inputs.release_tag }}" ]]; then
-            echo "name=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "name=" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Publish GitHub Release
-        if: steps.tag.outputs.name != ''
+        if: needs.verify-release.outputs.tag != ''
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.tag.outputs.name }}
-          name: Ayllu ${{ steps.tag.outputs.name }}
+          tag_name: ${{ needs.verify-release.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Ayllu ${{ needs.verify-release.outputs.tag }}
           make_latest: true
+          fail_on_unmatched_files: true
           generate_release_notes: true
           body: |
             ## Instalação de versões sem assinatura

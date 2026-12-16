@@ -529,6 +529,10 @@ npm run build:win
 
 Os pacotes ficam em `dist/`. Os comandos locais usam `--publish never`. O workflow de release define `CSC_IDENTITY_AUTO_DISCOVERY=false` nos dois builds. Em seguida, um job separado gera `SHA256SUMS.txt` a partir dos quatro pacotes. [Workflow de release desktop](.github/workflows/release-desktop.yml)
 
+Use `npm run app:reinstall` no Mac Apple Silicon para aplicar o código local. O comando fecha o Ayllu, roda a checagem TypeScript, gera DMG e ZIP em `dist/`, substitui `/Applications/Ayllu.app` e reabre o app. Ele confirma a versão do pacote e a resposta do servidor da nova instância. O perfil em `~/Library/Application Support/Ayllu` continua em uso. Se a nova instalação falhar ao iniciar, o comando restaura o pacote anterior quando disponível.
+
+Use `npm run release:bump -- patch` para preparar a próxima release estável. Também é possível passar `minor`, `major`, uma versão explícita ou `current` para publicar a versão atual. O comando atualiza `package.json` e `package-lock.json` quando há mudança de versão e imprime os comandos para fazer o commit da versão, criar a tag e enviar somente a tag a `origin`. Faça commit do código que deve entrar na release antes de criar a tag. O GitHub Actions publica DMG, ZIP, EXEs e checksums a partir do commit marcado. O Ayllu detecta a release estável mais recente ao abrir com a verificação automática habilitada ou ao verificar manualmente em **Configurações → Atualizações**.
+
 <details>
 <summary>Variáveis de ambiente e configuração do runtime</summary>
 
