@@ -9,11 +9,11 @@
 <p align="center"><strong>English</strong> | <a href="README.pt-BR.md">Português (BR)</a></p>
 
 <p align="center">
-  <a href="https://github.com/bieuzl/ayllu/releases/tag/v2.2.0"><img src="https://img.shields.io/badge/Release-v2.2.0-blue" alt="Release v2.2.0"></a>
+  <a href="https://github.com/bieuzl/ayllu/releases/tag/v2.2.1"><img src="https://img.shields.io/badge/Release-v2.2.1-blue" alt="Release v2.2.1"></a>
   <a href="https://github.com/bieuzl/ayllu/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/bieuzl/ayllu/ci.yml?branch=main&amp;label=CI" alt="CI status on main"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/bieuzl/ayllu?label=License" alt="MIT license"></a>
-  <a href="#macos"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v2.2.0/Ayllu-2.2.0-mac-arm64.dmg?label=macOS%20arm64" alt="macOS arm64 DMG downloads"></a>
-  <a href="#windows"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v2.2.0/Ayllu-Setup-2.2.0-win-x64.exe?label=Windows%20x64" alt="Windows x64 installer downloads"></a>
+  <a href="#macos"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v2.2.1/Ayllu-2.2.1-mac-arm64.dmg?label=macOS%20arm64" alt="macOS arm64 DMG downloads"></a>
+  <a href="#windows"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v2.2.1/Ayllu-Setup-2.2.1-win-x64.exe?label=Windows%20x64" alt="Windows x64 installer downloads"></a>
   <a href="https://github.com/bieuzl/ayllu/releases"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/total?label=Downloads" alt="Total GitHub release downloads"></a>
 </p>
 
@@ -47,7 +47,7 @@
   - [Run locally](#run-locally) · [Typecheck and tests](#typecheck-and-tests) · [Package scripts](#package-scripts) · [Package installers locally](#package-installers-locally)
 - [Troubleshooting and FAQ](#troubleshooting-and-faq)
 - [Roadmap](#roadmap)
-  - [Shipped through v2.2.0](#shipped-through-v220) · [Future proposals](#future-proposals)
+  - [Shipped through v2.2.1](#shipped-through-v221) · [Future proposals](#future-proposals)
 - [Contributing, security, and license](#contributing-security-and-license)
 
 ## Overview and why Ayllu
@@ -69,13 +69,13 @@ In the hero screenshot, **Atlas Studio** is the selected building. The sidebar i
 
 ## Installation
 
-| Platform | v2.2.0 download | Use it to |
+| Platform | v2.2.1 download | Use it to |
 | --- | --- | --- |
-| macOS Apple Silicon (arm64) | [DMG](https://github.com/bieuzl/ayllu/releases/download/v2.2.0/Ayllu-2.2.0-mac-arm64.dmg) | Drag Ayllu into Applications from a disk image. |
-| macOS Apple Silicon (arm64) | [ZIP](https://github.com/bieuzl/ayllu/releases/download/v2.2.0/Ayllu-2.2.0-mac-arm64.zip) | Extract the application bundle from an archive. |
-| Windows (x64) | [NSIS installer](https://github.com/bieuzl/ayllu/releases/download/v2.2.0/Ayllu-Setup-2.2.0-win-x64.exe) | Choose an installation directory and create a desktop shortcut. |
-| Windows (x64) | [Portable EXE](https://github.com/bieuzl/ayllu/releases/download/v2.2.0/Ayllu-2.2.0-win-x64-portable.exe) | Launch directly without running the installer. |
-| Both platforms | [SHA256SUMS.txt](https://github.com/bieuzl/ayllu/releases/download/v2.2.0/SHA256SUMS.txt) | Compare the SHA-256 hash of your download with the published value. |
+| macOS Apple Silicon (arm64) | [DMG](https://github.com/bieuzl/ayllu/releases/download/v2.2.1/Ayllu-2.2.1-mac-arm64.dmg) | Drag Ayllu into Applications from a disk image. |
+| macOS Apple Silicon (arm64) | [ZIP](https://github.com/bieuzl/ayllu/releases/download/v2.2.1/Ayllu-2.2.1-mac-arm64.zip) | Extract the application bundle from an archive. |
+| Windows (x64) | [NSIS installer](https://github.com/bieuzl/ayllu/releases/download/v2.2.1/Ayllu-Setup-2.2.1-win-x64.exe) | Choose an installation directory and create a desktop shortcut. |
+| Windows (x64) | [Portable EXE](https://github.com/bieuzl/ayllu/releases/download/v2.2.1/Ayllu-2.2.1-win-x64-portable.exe) | Launch directly without running the installer. |
+| Both platforms | [SHA256SUMS.txt](https://github.com/bieuzl/ayllu/releases/download/v2.2.1/SHA256SUMS.txt) | Compare the SHA-256 hash of your download with the published value. |
 
 Use the desktop package for your operating system. It includes Electron and the embedded server. Download only one package for your platform and the checksum file from the same release.
 
@@ -113,17 +113,17 @@ Open a terminal in the download folder. Use the command for the file you saved a
 **macOS**
 
 ```bash
-shasum -a 256 Ayllu-2.2.0-mac-arm64.dmg
+shasum -a 256 Ayllu-2.2.1-mac-arm64.dmg
 # Or, if you downloaded the ZIP
-shasum -a 256 Ayllu-2.2.0-mac-arm64.zip
+shasum -a 256 Ayllu-2.2.1-mac-arm64.zip
 ```
 
 **Windows**
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Ayllu-Setup-2.2.0-win-x64.exe
+Get-FileHash -Algorithm SHA256 .\Ayllu-Setup-2.2.1-win-x64.exe
 # Or, if you downloaded the portable build
-Get-FileHash -Algorithm SHA256 .\Ayllu-2.2.0-win-x64-portable.exe
+Get-FileHash -Algorithm SHA256 .\Ayllu-2.2.1-win-x64-portable.exe
 ```
 
 Proceed when the hashes match. If they differ, download the file again from the release page.
@@ -557,7 +557,7 @@ Run `npm run release:bump -- patch` to prepare the next stable release. You can 
 | Symptom or question | What to check |
 | --- | --- |
 | macOS says the developer cannot be verified | Try launching once, then use **System Settings → Privacy & Security → Open Anyway** after verifying SHA-256. |
-| macOS says Ayllu is damaged | Confirm the download hash and that you copied the app to **Applications**. For this verified build, run `xattr -dr com.apple.quarantine /Applications/Ayllu.app` to clear the quarantine attribute for that bundle, then reopen. See the [project installation guide](https://bieuzl.github.io/ayllu/#downloads). |
+| macOS says Ayllu is damaged | Download 2.2.1 or later and verify its SHA-256 hash. Version 2.2.0 had an incomplete signature. If the warning persists, do not open the package and report the issue. |
 | Windows shows SmartScreen | Verify the EXE, then use **More info → Run anyway** if available. If device policy blocks the option, contact the device administrator. |
 | Ollama is missing or cannot connect | Check that the service is running and that `http://localhost:11434/api/tags` lists the intended model. Use the service base URL in Ayllu and the exact model tag. The Ollama server connection works independently of CLI discovery. |
 | A CLI appears installed but the run fails | Confirm that the CLI works from your system terminal and check its provider login or key. A version check tests detection only. If Ayllu reports `ENOENT`, rescan, configure the extra PATH or absolute executable path, and reopen Ayllu if you changed its environment. |
@@ -581,7 +581,9 @@ Run `npm run release:bump -- patch` to prepare the next stable release. You can 
 
 ## Roadmap
 
-### Shipped through v2.2.0
+### Shipped through v2.2.1
+
+Version 2.2.1 fixes ad hoc signing on macOS and checks the app in both the DMG and ZIP before publication.
 
 Redesigned interface, AI model icons, settings search, and fixes for chat, project notes and provider switching.
 

@@ -73,6 +73,18 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: false
         run: npm run build:mac
 
+      - name: Verify the app signature and both distributed packages
+        run: |
+          set -euo pipefail
+          codesign --verify --deep --strict --verbose=2 dist/mac-arm64/Ayllu.app
+          dest=$(mktemp -d)
+          ditto -x -k dist/Ayllu-*-mac-arm64.zip "$dest"
+          codesign --verify --deep --strict "$dest/Ayllu.app"
+          volume=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$volume" dist/Ayllu-*-mac-arm64.dmg
+          trap 'hdiutil detach "$volume"' EXIT
+          codesign --verify --deep --strict "$volume/Ayllu.app"
+
       - name: List macOS artifacts
         run: ls -lh dist/*.dmg dist/*.zip
 
@@ -155,11 +167,11 @@ jobs:
           fail_on_unmatched_files: true
           generate_release_notes: true
           body: |
-            ## Instalação de versões sem assinatura
+            ## Instalação
 
             **Confira a integridade antes de instalar.** Baixe o instalador e o `SHA256SUMS.txt` da mesma release. Na pasta do download, rode `shasum -a 256 Ayllu-*.dmg` no Terminal do macOS ou `Get-FileHash -Algorithm SHA256 .\Ayllu-*.exe` no PowerShell do Windows. Prossiga se o hash coincidir com o da linha do mesmo arquivo em `SHA256SUMS.txt`.
 
-            **macOS (Gatekeeper).** Abra o `.dmg` e arraste o Ayllu para **Aplicativos**. Ao tentar abrir o app, o Gatekeeper pode bloqueá-lo porque esta versão não tem assinatura de desenvolvedor nem notarização da Apple. Abra **Ajustes do Sistema → Privacidade e Segurança** e escolha **Abrir Mesmo Assim**, ou rode `xattr -cr /Applications/Ayllu.app` no Terminal e abra o app novamente.
+            **macOS (Gatekeeper).** Abra o `.dmg` e arraste o Ayllu para **Aplicativos**. Ao tentar abrir o app, o Gatekeeper pode bloqueá-lo porque esta versão não tem assinatura de desenvolvedor nem notarização da Apple. Abra **Ajustes do Sistema → Privacidade e Segurança** e escolha **Abrir Mesmo Assim** e abra o app novamente.
 
             **Windows (SmartScreen).** Abra o instalador `.exe`. Se o SmartScreen mostrar um aviso, clique em **Mais informações → Executar assim mesmo**.
           files: |
