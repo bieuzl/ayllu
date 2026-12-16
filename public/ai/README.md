@@ -1,0 +1,1 @@
+Provider and model marks from [Lobe Icons](https://github.com/lobehub/lobe-icons), @lobehub/icons-static-svg 1.107.0, MIT (see LICENSE). Trademarks belong to their owners. Ayllu uses its own simplified identifiers for Aider, Codebuff, Continue and Factory, and a generic cube for unknown models.

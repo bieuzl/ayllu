@@ -1,3 +1,4 @@
+import { aiIcon } from './ai-icons.js';
 export function criarOnboarding({ $, enviar, vincularSeletorPasta, conectarCli, focarProjeto }) {
   const modal = $('modal-onboarding');
   const form = $('onboarding-form');
@@ -50,6 +51,7 @@ export function criarOnboarding({ $, enviar, vincularSeletorPasta, conectarCli, 
       if (!instaladas.length) opcoes.unshift(new Option('Nenhuma CLI disponível', ''));
       seletor.replaceChildren(...opcoes);
       seletor.value = (instaladas.find(cli => cli.id === anterior) || instaladas[0])?.id || '';
+      $('onboarding-marca').innerHTML = seletor.value ? aiIcon(seletor.value) : '';
       seletor.disabled = Boolean(pendente);
       $('onboarding-scan').disabled = Boolean(pendente) || escaneando;
       const conectadas = ctx.contas.filter(c => c.pronta).map(c => c.nome);

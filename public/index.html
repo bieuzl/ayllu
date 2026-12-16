@@ -9,10 +9,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css?v=2.0.0">
+  <link rel="stylesheet" href="/workspace.css">
+  <link rel="stylesheet" href="/agents-redesign.css">
+  <link rel="stylesheet" href="/chat-redesign.css">
+  <link rel="stylesheet" href="/settings-redesign.css">
   <link rel="modulepreload" href="/map-cache.js">
 </head>
 <body>
-  <!-- Barra Superior Monocromática Translúcida (Ayllu) -->
+  <!-- Barra do projeto -->
   <header id="topbar">
     <div class="tb-left">
       <div class="brand">
@@ -30,24 +34,33 @@
       <div class="kpis" aria-label="Indicadores da cidade">
         <span class="kpi-inline mono" id="k-resumo-cidade">0 prédios · 0 agentes</span>
         <span class="kpi-pill-live" id="box-trab" style="display:none"><b id="k-trab">0</b> trabalhando</span>
-        <button class="kpi-pill-warn" id="box-prec" type="button" style="display:none" title="Ir ao prédio com aprovação pendente"><b id="k-prec">0</b> revisão</button>
+        <button class="kpi-pill-warn" id="box-prec" type="button" style="display:none" title="Ir ao prédio com aprovação pendente"><b id="k-prec">0</b> <span id="lbl-prec">revisão</span></button>
       </div>
     </div>
 
     <div class="toolbar">
-      <button class="ghost-btn" id="btn-som" type="button" aria-label="Alternar áudio" title="Alternar áudio"><span data-ico="volumeOff" data-sz="14"></span></button>
-      <button class="ghost-btn" id="btn-arqs" type="button" aria-label="Abrir pasta e arquivos" title="Arquivos do projeto" style="display:none"><span data-ico="folder" data-sz="14"></span></button>
-      <button class="ghost-btn" id="btn-cidade-term" type="button" aria-controls="fw-window" aria-expanded="false" aria-label="Ferramentas do projeto" title="Terminal, Notas e Navegador"><span data-ico="terminal" data-sz="14"></span></button>
-      <button class="ghost-btn" id="btn-ajuda" type="button" aria-label="Atalhos e guia" aria-haspopup="dialog" aria-controls="modal-ajuda"><span data-ico="help" data-sz="14"></span></button>
-
+      <button class="work-tool" id="btn-arqs" type="button" aria-label="Arquivos do projeto" title="Arquivos do projeto" style="display:none"><span data-ico="folder"></span><span class="tool-label">Arquivos</span></button>
+      <button class="work-tool" id="btn-cidade-term" type="button" aria-controls="fw-window" aria-expanded="false" aria-label="Ferramentas do projeto" title="Terminal, notas e navegador"><span data-ico="terminal"></span><span class="tool-label">Ferramentas</span></button>
       <span class="tb-sep" aria-hidden="true"></span>
-
-      <div class="contas-bar" id="contas-bar"></div>
-
-      <button class="top-cfg-btn" id="tab-btn-config" type="button" title="Abrir Configurações">
-        <span data-ico="sliders" data-sz="13"></span>
-        <span>Configurações</span>
+      <div class="contas-bar" id="contas-bar">
+        <button id="btn-topbar-ias" type="button" aria-controls="pop-topbar-ias" aria-expanded="false" aria-haspopup="dialog" title="Gerenciar conexões de IA">
+          <span class="ai-marks" id="ias-icons"></span><span id="ias-label">IAs</span><span data-ico="chevronDown" data-sz="13"></span>
+        </button>
+      </div>
+      <button class="work-tool" id="tab-btn-config" type="button" aria-label="Configurações" title="Configurações">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 2h4l.7 2.6 2.1 1.2 2.6-.7 2 3.5-1.9 2v2.8l1.9 2-2 3.5-2.6-.7-2.1 1.2L14 22h-4l-.7-2.6-2.1-1.2-2.6.7-2-3.5 1.9-2v-2.8l-1.9-2 2-3.5 2.6.7 2.1-1.2Z"/>
+          <circle cx="12" cy="12" r="3.5"/>
+        </svg>
       </button>
+      <button class="work-tool" id="btn-opcoes" type="button" popovertarget="opcoes-app" aria-label="Mais opções" title="Comandos, som e ajuda">
+        <svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true" fill="currentColor"><circle cx="3" cy="8" r="1.3"/><circle cx="9" cy="8" r="1.3"/><circle cx="15" cy="8" r="1.3"/></svg>
+      </button>
+      <div id="opcoes-app" popover>
+        <button id="btn-comandos" type="button"><span data-ico="command"></span>Buscar comandos</button>
+        <button id="btn-som" type="button" aria-pressed="false"><span id="som-icone"><span data-ico="volumeOff"></span></span>Som da cidade<span id="som-estado">Desligado</span></button>
+        <button id="btn-ajuda" type="button" aria-haspopup="dialog" aria-controls="modal-ajuda"><span data-ico="help"></span>Atalhos e guia</button>
+      </div>
     </div>
   </header>
 
@@ -70,13 +83,13 @@
   <!-- Popover Multi-IA da Barra Superior da Cidade -->
   <div class="topbar-ias-pop" id="pop-topbar-ias" role="dialog" aria-label="Agentes e contas de IA">
     <div class="sb-pop-head">
-      <b>Agentes & Contas de IA</b>
+      <b>Conexões de IA</b>
       <span class="ag-sb-count" id="pop-ias-count">0 IAs</span>
     </div>
     <div id="pop-topbar-ias-body"></div>
     <div class="sb-pop-foot" style="display:flex;gap:6px">
       <button class="cfg-btn-primary" id="btn-pop-ias-add" type="button" style="flex:1;justify-content:center;padding:6px 10px;font-size:12px"><span data-ico="plus" data-sz="12"></span> Conectar IA</button>
-      <button class="cfg-btn" id="btn-pop-ias-cfg" type="button" style="flex:1;justify-content:center;padding:6px 10px;font-size:12px">Agentes</button>
+      <button class="cfg-btn" id="btn-pop-ias-cfg" type="button" style="flex:1;justify-content:center;padding:6px 10px;font-size:12px">Gerenciar IAs</button>
     </div>
   </div>
 
@@ -107,7 +120,7 @@
 
   <aside id="painel-esq" aria-label="Lista de setores e agentes">
     <div class="painel-head">
-      <b id="painel-esq-titulo">Cidade</b>
+      <b id="painel-esq-titulo">Agentes</b>
       <button class="ghost-btn" id="btn-toggle-esq" type="button" style="width:26px;height:26px" aria-label="Recolher painel lateral" title="Recolher painel">
         <span data-ico="chevronLeft" data-sz="14"></span>
       </button>
@@ -115,39 +128,53 @@
     <div class="busca-box" id="esq-busca-box">
       <div class="busca-wrap-hud">
         <span data-ico="search" data-sz="13"></span>
-        <input id="busca" type="search" aria-label="Buscar agente, setor ou conta" placeholder="Buscar agente, setor ou conta">
+        <input id="busca" type="search" aria-label="Buscar agente, setor ou conta" placeholder="Buscar agentes">
       </div>
+      <label class="ag-filter" title="Filtrar por estado ou conta">
+        <span data-ico="sliders" data-sz="15"></span>
+        <select id="filtros-bar" aria-label="Filtrar agentes por estado ou conta">
+          <option value="">Todos os agentes</option>
+          <optgroup label="Estado">
+            <option value="ativos">Trabalhando</option>
+            <option value="dormindo">Dormindo</option>
+          </optgroup>
+          <optgroup label="Conta" id="ag-contas-filtro"></optgroup>
+        </select>
+      </label>
+      <button id="ag-limpar-filtro" type="button" hidden>
+        <span></span><span data-ico="close" data-sz="12"></span>
+      </button>
     </div>
-    <div class="filtros" id="filtros-bar"></div>
     <div id="lista-salas"></div>
   </aside>
 
   <section id="inspetor" aria-live="polite" aria-label="Inspetor de agente">
     <div class="insp-head">
       <img id="ins-img" alt="Retrato do agente">
-      <div style="flex:1;min-width:0">
-        <div style="display:flex;align-items:center;gap:6px">
-          <b id="ins-nome" style="font-size:13.5px"></b>
-          <span id="ins-conta" class="badge-sm"></span>
-        </div>
-        <div id="ins-papel" style="font-size:11px;color:var(--mt)"></div>
-        <div id="ins-sala" style="font-size:10.5px;color:var(--mt)"></div>
+      <div class="ins-id">
+        <b id="ins-nome"></b>
+        <div id="ins-papel"></div>
       </div>
-      <button class="ghost-btn" id="ins-fechar" type="button" style="width:26px;height:26px" aria-label="Fechar inspetor">
-        <span data-ico="close" data-sz="13"></span>
+      <button class="ghost-btn" id="ins-fechar" type="button" aria-label="Fechar inspetor">
+        <span data-ico="close" data-sz="14"></span>
       </button>
     </div>
-    <div style="display:flex;justify-content:space-between;font-size:11px">
+    <div id="ins-sala"></div>
+    <div id="ins-conta"></div>
+    <div class="ins-consumo">
       <span id="ins-energia-lbl">Energia</span>
-      <span id="ins-tokens" class="mono" style="color:var(--mt)"></span>
+      <span id="ins-tokens"></span>
     </div>
     <div class="barra-full"><i id="ins-barra"></i></div>
     <div class="insp-preview" id="ins-prev"></div>
     <div class="insp-botoes">
-      <button class="btn-mini" id="ins-dormir" type="button"><span data-ico="moon" data-sz="13"></span> Forçar sono</button>
-      <button class="btn-mini" id="ins-acordar" type="button"><span data-ico="sun" data-sz="13"></span> Acordar 100%</button>
-      <button class="btn-mini" id="ins-pedir" type="button"><span data-ico="target" data-sz="13"></span> Tarefa direta</button>
-      <button class="btn-mini" id="ins-editar" type="button"><span data-ico="sliders" data-sz="13"></span> Configurar</button>
+      <button class="btn-mini" id="ins-pedir" type="button">Delegar tarefa</button>
+      <button class="btn-mini" id="ins-mais" type="button" aria-label="Mais ações do agente" title="Mais ações" aria-controls="ins-acoes" aria-expanded="false">···</button>
+    </div>
+    <div id="ins-acoes" hidden>
+      <button class="btn-mini" id="ins-editar" type="button"><span data-ico="sliders" data-sz="13"></span> Configurar agente</button>
+      <button class="btn-mini" id="ins-dormir" type="button"><span data-ico="moon" data-sz="13"></span> Colocar em descanso</button>
+      <button class="btn-mini" id="ins-acordar" type="button"><span data-ico="sun" data-sz="13"></span> Acordar e restaurar energia</button>
     </div>
   </section>
 
@@ -166,7 +193,7 @@
         <b id="cmd-titulo"><span data-ico="crown" data-sz="13"></span> <span id="cmd-titulo-txt">Diretor Geral</span></b>
       </div>
       <div class="chat-head-right">
-        <select id="sel-projeto-chat" class="chat-proj-sel" aria-label="Projeto ativo no chat"></select>
+        <span id="chat-projeto"></span>
         <button class="ghost-btn" id="btn-cmd-expandir" type="button" style="width:26px;height:26px" aria-label="Expandir editor de prompt" title="Expandir editor">
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg>
         </button>
@@ -178,17 +205,18 @@
 
     <div class="chat-view-bar">
       <div class="chat-view-toggle" role="group" aria-label="Visualização do painel">
-        <button type="button" id="chat-modo-chat" aria-pressed="true" aria-controls="chat-conversa">Chat</button>
-        <button type="button" id="chat-modo-terminal" aria-pressed="false" aria-controls="chat-terminal">Terminal</button>
+        <button type="button" id="chat-modo-chat" aria-pressed="true" aria-controls="chat-conversa">Conversa</button>
+        <button type="button" id="chat-modo-terminal" aria-pressed="false" aria-controls="chat-terminal">Execução</button>
       </div>
       <span class="st-tag prune-indicador" id="prune-indicador" hidden></span>
-      <button class="ghost-btn" id="chat-terminal-ativo" type="button" aria-label="Abrir terminal do agente ativo" title="Abrir terminal do agente ativo" hidden>
-        <span data-ico="terminal" data-sz="14" aria-hidden="true"></span>
-      </button>
     </div>
-    <div class="chat-live" id="chat-live" hidden>
-      <span id="chat-live-motor" role="status"></span>
-      <span id="chat-live-seg" class="mono" aria-hidden="true"></span>
+    <div id="chat-andamento" hidden>
+      <div class="chat-live" id="chat-live" hidden>
+        <span id="chat-live-motor" role="status"></span>
+        <span id="chat-live-seg" class="mono" aria-hidden="true"></span>
+      </div>
+      <span id="chat-fila" role="status"></span>
+      <button class="btn-stop" id="par" type="button" title="Interromper a execução e cancelar a fila deste projeto"><span data-ico="stop" data-sz="12"></span> Parar</button>
     </div>
     <button class="ghost-btn chat-memorias-usadas" id="chat-memorias-usadas" type="button" title="Ver memórias usadas no histórico da tarefa" hidden>
       <span data-ico="book" data-sz="13" aria-hidden="true"></span>
@@ -198,26 +226,26 @@
     <section class="chat-conversa" id="chat-conversa" aria-label="Conversa">
       <div class="chat-feed" id="chat-feed" role="log" aria-relevant="additions" aria-label="Mensagens da conversa" tabindex="0"></div>
       <div class="chat-composer">
-        <div class="chat-composer-meta">
-          <select id="modo-pedido" aria-label="Modo de envio" title="Modo de envio">
-            <option value="auto" selected>Auto</option>
-            <option value="chat">Chat</option>
-            <option value="tarefa">Tarefa</option>
-          </select>
-          <select id="sala-alvo" aria-label="Setor preferencial">
-            <option value="auto">Roteamento automático</option>
-          </select>
-          <div class="quick-cmd-bar" id="campus-quick-cmds" aria-label="Comandos rápidos"></div>
-        </div>
-        <textarea id="t" rows="2" aria-label="Mensagem para o Diretor Geral" placeholder="Faça uma pergunta ou descreva uma tarefa" title="Enter envia · Shift+Enter insere uma quebra de linha"></textarea>
-        <div class="cmd-acoes">
-          <label class="chk-mono-wrap" id="chat-revisao"><input type="checkbox" class="chk-mono" id="rev"><span>Revisar prompt antes de codar</span></label>
-          <div class="cmd-acoes-btns">
-            <button class="btn-stop" id="par" type="button" style="display:none"><span data-ico="stop" data-sz="12"></span> Parar</button>
-            <button class="btn-primario-white" id="env" type="button"><span data-ico="play" data-sz="12"></span> Enviar</button>
+        <button id="chat-destino" type="button" title="Remover destino" hidden></button>
+        <textarea id="t" rows="2" aria-label="Mensagem para o Diretor Geral" placeholder="Pergunte ou descreva uma tarefa…" title="Enter envia · Shift+Enter insere uma quebra de linha"></textarea>
+        <div class="cmd-acoes chat-composer-meta">
+          <button id="chat-opcoes-btn" type="button" aria-label="Opções e comandos rápidos" title="Opções e comandos rápidos (/)" aria-controls="chat-opcoes" aria-expanded="false"><span data-ico="plus" data-sz="16"></span></button>
+          <div id="chat-opcoes" hidden>
+            <label for="sala-alvo">Destino da tarefa</label>
+            <select id="sala-alvo">
+              <option value="auto">Roteamento automático</option>
+            </select>
+            <label class="chk-mono-wrap" id="chat-revisao"><input type="checkbox" class="chk-mono" id="rev"><span>Revisar antes de executar por padrão</span></label>
+            <div class="quick-cmd-bar" id="campus-quick-cmds" aria-label="Comandos rápidos"></div>
           </div>
+          <select id="modo-pedido" aria-label="Modo de envio" title="Modo de envio">
+            <option value="auto" selected>Automático</option>
+            <option value="chat">Conversar</option>
+            <option value="tarefa">Delegar tarefa</option>
+          </select>
+          <button class="btn-primario-white" id="env" type="button">Enviar</button>
         </div>
-        <div id="cmd-aviso-pronto" class="cmd-aviso-pronto"></div>
+        <div id="cmd-aviso-pronto" class="cmd-aviso-pronto" role="status"></div>
       </div>
     </section>
 
@@ -257,7 +285,7 @@
         <div class="cfg-search-wrap">
           <div class="cfg-search-field">
             <span data-ico="search" data-sz="14"></span>
-            <input id="cfg-busca-input" type="search" aria-label="Buscar nas configurações" data-settings-aria-en="Search settings" placeholder="Buscar configuração" data-settings-placeholder-en="Search settings">
+            <input id="cfg-busca-input" type="search" aria-label="Buscar nas configurações" data-settings-aria-en="Search settings" placeholder="Buscar ajustes" data-settings-placeholder-en="Search settings">
             <span class="cfg-kbd-pair" id="cfg-busca-kbd" aria-hidden="true"><kbd data-mod-key>⌘</kbd><kbd>F</kbd></span>
           </div>
         </div>
@@ -271,14 +299,10 @@
         </div>
 
         <nav class="cfg-nav-scroll" aria-label="Seções de configuração" data-settings-aria-en="Settings sections">
-          <div class="cfg-nav-group-title" data-settings-en="GENERAL">GERAL</div>
+          <div class="cfg-nav-group-title" data-settings-en="APP">APLICATIVO</div>
           <button class="cfg-nav-item ativa" data-pane="pane-geral" type="button" aria-current="page">
             <span data-ico="sliders" data-sz="15"></span>
             <span class="nav-lbl" data-settings-en="General">Geral</span>
-          </button>
-          <button class="cfg-nav-item" data-pane="pane-atualizacoes" type="button">
-            <span data-ico="download" data-sz="15"></span>
-            <span class="nav-lbl" data-update-text="title">Atualizações</span>
           </button>
 
           <div class="cfg-nav-group-title" data-settings-en="AGENTS &amp; AI">AGENTES &amp; IA</div>
@@ -292,27 +316,23 @@
             <span class="nav-lbl" data-settings-en="Agents">Agentes</span>
             <span class="cfg-nav-count" id="nav-ag-count">0</span>
           </button>
-          <button class="cfg-nav-item" data-pane="pane-agentes" type="button">
-            <span data-ico="users" data-sz="15"></span>
-            <span class="nav-lbl" data-settings-en="Teams">Equipes</span>
-          </button>
           <button class="cfg-nav-item" data-pane="pane-orquestracao" type="button">
             <span data-ico="workflow" data-sz="15"></span>
-            <span class="nav-lbl" data-settings-en="Orchestration">Orquestração</span>
+            <span class="nav-lbl" data-settings-en="Task execution">Execução de tarefas</span>
           </button>
           <button class="cfg-nav-item" data-pane="pane-skills" type="button">
             <span data-ico="book" data-sz="15"></span>
             <span class="nav-lbl" data-settings-en="Skills">Skills</span>
-          </button>
-          <button class="cfg-nav-item" data-pane="pane-prune" type="button">
-            <span data-ico="zap" data-sz="15"></span>
-            <span class="nav-lbl" data-settings-en="PRUNE">PRUNE</span>
           </button>
 
           <div class="cfg-nav-group-title" data-settings-en="PROJECTS">PROJETOS</div>
           <button class="cfg-nav-item" data-pane="pane-workspaces" type="button">
             <span data-ico="folder" data-sz="15"></span>
             <span class="nav-lbl" data-settings-en="Projects">Projetos</span>
+          </button>
+          <button class="cfg-nav-item" data-pane="pane-agentes" type="button">
+            <span data-ico="users" data-sz="15"></span>
+            <span class="nav-lbl" data-settings-en="Teams">Equipes</span>
           </button>
           <button class="cfg-nav-item" data-pane="pane-git" type="button">
             <span data-ico="gitBranch" data-sz="15"></span>
@@ -327,6 +347,14 @@
           <button class="cfg-nav-item" data-pane="pane-sandbox" type="button">
             <span data-ico="shield" data-sz="15"></span>
             <span class="nav-lbl" data-settings-en="Security">Segurança</span>
+          </button>
+          <button class="cfg-nav-item" data-pane="pane-prune" type="button">
+            <span data-ico="zap" data-sz="15"></span>
+            <span class="nav-lbl" data-settings-en="Optimization">Otimização</span>
+          </button>
+          <button class="cfg-nav-item" data-pane="pane-atualizacoes" type="button">
+            <span data-ico="download" data-sz="15"></span>
+            <span class="nav-lbl" data-update-text="title">Atualizações</span>
           </button>
         </nav>
       </aside>
@@ -346,11 +374,11 @@
         </header>
 
         <div class="cfg-body-scroll">
+          <div id="cfg-resultados" role="region" aria-label="Resultados da busca" data-settings-aria-en="Search results" hidden></div>
           <div class="cfg-container" id="cfg-container">
 
             <!-- PANE 0: INÍCIO (Card de progresso + Grid 2 colunas acolhedor) -->
             <div class="cfg-pane" id="pane-checklist" data-titulo="Início" data-settings-title-en="Getting started">
-              <div class="cfg-pane-banner-busca" data-settings-en="Getting started">Início</div>
               <div class="cfg-page-head">
                 <div>
                   <h2 data-settings-en="Getting started">Início</h2>
@@ -368,7 +396,6 @@
 
             <!-- PANE 1: EQUIPES (MASTER-DETAIL SPLIT VIEW) -->
             <div class="cfg-pane" id="pane-agentes" data-titulo="Equipes" data-settings-title-en="Teams">
-              <div class="cfg-pane-banner-busca" data-settings-en="Teams">Equipes</div>
               <div class="ag-mobile-toggle">
                 <span style="font-size:12.5px;font-weight:600;color:var(--cfg-tx)" id="ag-mob-atual-lbl" data-settings-en="Project team">Equipe do projeto</span>
                 <button class="cfg-btn" id="btn-ag-mobile-list" type="button"><span data-ico="users" data-sz="13"></span> Alternar lista</button>
@@ -402,7 +429,6 @@
             </div>
 
             <div class="cfg-pane" id="pane-motores" data-titulo="Provedores &amp; CLIs" data-settings-title-en="Providers &amp; CLIs">
-              <div class="cfg-pane-banner-busca" data-settings-en="Providers &amp; CLIs">Provedores &amp; CLIs</div>
               <div class="cfg-page-head">
                 <div>
                   <h2 data-settings-en="Providers &amp; CLIs">Provedores &amp; CLIs</h2>
@@ -416,6 +442,10 @@
                 <button type="button" class="cfg-subtab" data-sub="pane-mcps" data-settings-en="Integrations">Integrações</button>
               </div>
               <div class="cfg-subpane ativa" id="sub-mot-contas">
+                <div class="cfg-sec-wrap" id="sec-contas-api" hidden>
+                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="API accounts">Contas de API</h3></div>
+                  <div class="cfg-group" id="contas-api"></div>
+                </div>
                 <div class="cfg-sec-wrap" id="sec-cat-agentes">
                   <div class="cfg-sec-head">
                     <h3 class="cfg-sec-title" data-settings-en="AI CLIs">CLIs de IA</h3>
@@ -468,7 +498,6 @@
             </div>
 
             <div class="cfg-pane" id="pane-preferencias-agentes" data-titulo="Agentes" data-settings-title-en="Agents">
-              <div class="cfg-pane-banner-busca" data-settings-en="Agents">Agentes</div>
               <div class="cfg-page-head">
                 <div>
                   <h2 data-settings-en="Agents">Agentes</h2>
@@ -536,7 +565,7 @@
               </div>
               <div class="cfg-subpane" id="sub-mot-cota">
                 <div class="cfg-sec-wrap">
-                  <div class="cfg-sec-head"><h3 class="cfg-sec-title">Política Global Herdada pelos Agentes</h3></div>
+                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Default agent limits">Limites padrão dos agentes</h3></div>
                   <div class="cfg-group">
                     <div class="cfg-row stack">
                       <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;flex-wrap:wrap">
@@ -559,7 +588,7 @@
                     <div class="cfg-row stack" id="orq-cooldown-row">
                       <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;flex-wrap:wrap">
                         <div class="cfg-row-info">
-                          <div class="cfg-row-title">Tempo de descanso / Cooldown (min)</div>
+                          <div class="cfg-row-title" data-settings-en="Rest interval (min)">Intervalo de descanso (min)</div>
                           <div class="cfg-row-desc" id="orq-cooldown-desc">Sem pausa manual — descansa apenas em caso de rate limit da CLI.</div>
                         </div>
                         <div class="ag-suffix-wrap" style="width:140px" id="orq-cooldown-wrap">
@@ -575,7 +604,7 @@
                     </div>
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="orq-auto-429-label">Descanso automático em rate limit / cota (429)</div>
+                        <div class="cfg-row-title" id="orq-auto-429-label" data-settings-en="Pause at the rate limit">Pausar ao atingir o limite de requisições</div>
                         <div class="cfg-row-desc" data-settings-en="Pause the agent when the provider reaches its rate limit.">Pausa o agente quando o provedor atinge o limite de requisições.</div>
                       </div>
                       <div class="cfg-row-ctrl">
@@ -585,39 +614,15 @@
                   </div>
                 </div>
 
-                <div class="cfg-sec-wrap">
-                  <div class="cfg-sec-head"><h3 class="cfg-sec-title">Retenção de Logs & Sessão</h3></div>
-                  <div class="cfg-group">
-                    <div class="cfg-row">
-                      <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="amb-limpeza-label">Limpeza automática de logs antigos (minutos)</div>
-                        <div class="cfg-row-desc">0 mantém todos os eventos recentes da sessão.</div>
-                      </div>
-                      <div class="cfg-row-ctrl">
-                        <input type="number" class="cfg-input num" min="0" max="1440" id="amb-limpeza" aria-labelledby="amb-limpeza-label">
-                      </div>
-                    </div>
-                    <div class="cfg-row">
-                      <div class="cfg-row-info">
-                        <div class="cfg-row-title">Contadores da sessão</div>
-                        <div class="cfg-row-desc">Zera os tokens da sessão e reativa agentes em espera temporária.</div>
-                      </div>
-                      <div class="cfg-row-ctrl" style="display:flex;gap:8px">
-                        <button class="cfg-btn" id="btn-reset-energia" type="button">Resetar contadores da sessão</button>
 
-                      </div>
-                    </div>
-                  </div>
-                </div>
               </div>
             </div>
 
             <!-- Orquestração -->
-            <div class="cfg-pane" id="pane-orquestracao" data-titulo="Orquestração" data-settings-title-en="Orchestration">
-              <div class="cfg-pane-banner-busca" data-settings-en="Orchestration">Orquestração</div>
+            <div class="cfg-pane" id="pane-orquestracao" data-busca="orquestracao orchestration" data-titulo="Execução de tarefas" data-settings-title-en="Task execution">
               <div class="cfg-page-head">
                 <div>
-                  <h2 data-settings-en="Orchestration">Orquestração</h2>
+                  <h2 data-settings-en="Task execution">Execução de tarefas</h2>
                   <p data-settings-en="Configure how the team reviews, routes, and verifies tasks.">Configure como a equipe revisa, roteia e verifica tarefas.</p>
                 </div>
               </div>
@@ -735,7 +740,6 @@
 
             <!-- PANE 4: SKILLS (2 sub-abas: Skills | Atalhos de Prompt) -->
             <div class="cfg-pane" id="pane-skills" data-titulo="Skills">
-              <div class="cfg-pane-banner-busca">Skills</div>
               <div class="cfg-page-head">
                 <div>
                   <h2>Skills</h2>
@@ -794,7 +798,6 @@
 
             <!-- Projetos -->
             <div class="cfg-pane" id="pane-workspaces" data-titulo="Projetos" data-settings-title-en="Projects">
-              <div class="cfg-pane-banner-busca" data-settings-en="Projects">Projetos</div>
               <div class="cfg-page-head">
                 <div>
                   <h2 data-settings-en="Projects">Projetos</h2>
@@ -949,7 +952,6 @@
 
             <!-- PANE 7: ENTREGAS (Busca ao vivo + Split Viewer Markdown) -->
             <div class="cfg-pane" id="pane-artefatos" data-titulo="Entregas" data-settings-title-en="Deliverables">
-              <div class="cfg-pane-banner-busca" data-settings-en="Deliverables">Entregas</div>
               <div class="cfg-page-head">
                 <div>
                   <h2 data-settings-en="Deliverables">Entregas</h2>
@@ -978,7 +980,6 @@
 
             <!-- PANE 8: GIT (Status real + Histórico de Checkpoints + Reverter) -->
             <div class="cfg-pane" id="pane-git" data-titulo="Git">
-              <div class="cfg-pane-banner-busca">Git</div>
               <div class="cfg-page-head">
                 <div>
                   <h2>Git</h2>
@@ -1046,7 +1047,6 @@
 
             <!-- PANE 9: SEGURANÇA (Controles práticos para app desktop local) -->
             <div class="cfg-pane" id="pane-sandbox" data-titulo="Segurança" data-settings-title-en="Security">
-              <div class="cfg-pane-banner-busca" data-settings-en="Security">Segurança</div>
               <div class="cfg-page-head">
                 <div>
                   <h2 data-settings-en="Security">Segurança</h2>
@@ -1116,7 +1116,7 @@
               </div>
             </div>
 
-            <div class="cfg-pane" id="pane-prune" data-titulo="PRUNE">
+            <div class="cfg-pane" id="pane-prune" data-busca="PRUNE tokens" data-titulo="Otimização" data-settings-title-en="Optimization">
               <div class="cfg-page-head">
                 <div><h2 data-prune-text="titulo">Reduzir tokens e consumo (PRUNE)</h2>
                 <p data-prune-text="descricao">Reduz a saída repetitiva dos comandos e preserva o cache das APIs compatíveis.</p></div>
@@ -1207,7 +1207,6 @@
             </div>
 
             <div class="cfg-pane ativa" id="pane-geral" data-titulo="Geral" data-settings-title-en="General">
-              <div class="cfg-pane-banner-busca" data-settings-en="General">Geral</div>
               <div class="cfg-page-head">
                 <div>
                   <h2 data-settings-en="General">Geral</h2>
@@ -1216,9 +1215,11 @@
               </div>
 
               <div class="cfg-subtabs" data-subtabs="geral">
-                <button type="button" class="cfg-subtab ativa" data-sub="sub-ger-ui" data-settings-en="Interface">Interface</button>
+                <button type="button" class="cfg-subtab ativa" data-sub="sub-ger-ui" data-settings-en="Startup">Inicialização</button>
+                <button type="button" class="cfg-subtab" data-sub="sub-ger-aparencia" data-settings-en="Appearance">Aparência</button>
                 <button type="button" class="cfg-subtab" data-sub="sub-ger-notif" data-settings-en="Notifications">Notificações</button>
-                <button type="button" class="cfg-subtab" data-sub="sub-ger-atalhos" data-settings-en="Shortcuts and backup">Atalhos e backup</button>
+                <button type="button" class="cfg-subtab" data-sub="sub-ger-atalhos" data-settings-en="Shortcuts">Atalhos</button>
+                <button type="button" class="cfg-subtab" data-sub="sub-ger-dados" data-settings-en="Data and backup">Dados e backup</button>
               </div>
 
               <!-- Sub-aba 1: Interface -->
@@ -1249,41 +1250,41 @@
                 </div>
 
                 <div class="cfg-sec-wrap">
-                  <div class="cfg-sec-head"><h3 class="cfg-sec-title">Confirmações de Segurança</h3></div>
+                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Ask before">Pedir confirmação antes de</h3></div>
                   <div class="cfg-group">
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="conf-parar-label">Parar agente ou comando CLI em execução</div>
-                        <div class="cfg-row-desc">Solicitar confirmação antes de abortar processos ativos.</div>
+                        <div class="cfg-row-title" id="conf-parar-label" data-settings-en="Stopping an agent or command">Interromper um agente ou comando em execução</div>
                       </div>
                       <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="conf-parar" aria-labelledby="conf-parar-label"><i></i></label></div>
                     </div>
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="conf-descartar-label">Descartar prompt refinado após edição</div>
-                        <div class="cfg-row-desc">Avisar antes de fechar a aprovação executiva se o texto foi alterado.</div>
+                        <div class="cfg-row-title" id="conf-descartar-label" data-settings-en="Discarding an edited prompt">Descartar um prompt editado</div>
                       </div>
                       <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="conf-descartar" aria-labelledby="conf-descartar-label"><i></i></label></div>
                     </div>
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="conf-limpar-label">Limpar memória de estado do projeto</div>
-                        <div class="cfg-row-desc">Pedir confirmação antes de remover .ayllu/estado.md.</div>
+                        <div class="cfg-row-title" id="conf-limpar-label" data-settings-en="Clearing project memory">Limpar a memória do projeto</div>
+                        <div class="cfg-row-desc" data-settings-en="Removes .ayllu/estado.md.">Remove o arquivo .ayllu/estado.md.</div>
                       </div>
                       <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="conf-limpar" aria-labelledby="conf-limpar-label"><i></i></label></div>
                     </div>
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="conf-excluir-label">Remover agente, skill, MCP ou conta de IA</div>
-                        <div class="cfg-row-desc">Exigir confirmação antes de excluir itens configurados.</div>
+                        <div class="cfg-row-title" id="conf-excluir-label" data-settings-en="Removing an agent, skill, MCP server or AI account">Remover agente, skill, servidor MCP ou conta de IA</div>
                       </div>
                       <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="conf-excluir" aria-labelledby="conf-excluir-label"><i></i></label></div>
                     </div>
                   </div>
                 </div>
 
+              </div>
+
+              <div class="cfg-subpane" id="sub-ger-aparencia">
                 <div class="cfg-sec-wrap">
-                  <div class="cfg-sec-head"><h3 class="cfg-sec-title">Mapa da Cidade & Animação</h3></div>
+                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="City and animations">Cidade e animações</h3></div>
                   <div class="cfg-group">
                     <div class="cfg-row">
                       <div class="cfg-row-info">
@@ -1325,22 +1326,16 @@
                         </div>
                       </div>
                     </div>
+                  </div>
+                </div>
+
+                <div class="cfg-sec-wrap">
+                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Logs and status bar">Registros e barra de status</h3></div>
+                  <div class="cfg-group">
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="sim-vol-label">Volume dos avisos (%)</div>
-                        <div class="cfg-row-desc">Intensidade dos sinais sonoros sintetizados nas conclusões e aprovações.</div>
-                      </div>
-                      <div class="cfg-row-ctrl">
-                        <div class="ag-suffix-wrap" style="width:110px">
-                          <input type="number" class="cfg-input mono-in" min="0" max="100" id="sim-vol" aria-labelledby="sim-vol-label">
-                          <span class="ag-suffix-tag">%</span>
-                        </div>
-                      </div>
-                    </div>
-                    <div class="cfg-row">
-                      <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="apr-fonte-log-label">Tamanho da fonte dos logs (px)</div>
-                        <div class="cfg-row-desc">Ajusta a legibilidade do painel de atividade e terminal embutido.</div>
+                        <div class="cfg-row-title" id="apr-fonte-log-label" data-busca="letra tamanho texto atividade" data-settings-en="Log font size">Tamanho da fonte dos logs</div>
+                        <div class="cfg-row-desc" data-settings-en="Applies to activity and the integrated terminal.">Aplica-se à atividade e ao terminal integrado.</div>
                       </div>
                       <div class="cfg-row-ctrl">
                         <div class="ag-suffix-wrap" style="width:110px">
@@ -1349,12 +1344,6 @@
                         </div>
                       </div>
                     </div>
-                  </div>
-                </div>
-
-                <div class="cfg-sec-wrap">
-                  <div class="cfg-sec-head"><h3 class="cfg-sec-title">Barra de Status Inferior</h3></div>
-                  <div class="cfg-group">
                     <div class="cfg-row">
                       <div class="cfg-row-info">
                         <div class="cfg-row-title" id="apr-sb-uso-label">Status e uso de provedores de IA</div>
@@ -1384,7 +1373,7 @@
               <div class="cfg-subpane" id="sub-ger-notif">
                 <div class="cfg-sec-wrap">
                   <div class="cfg-sec-head">
-                    <h3 class="cfg-sec-title">Alertas & Sinais Sonoros</h3>
+                    <h3 class="cfg-sec-title" data-settings-en="Alerts and sounds">Alertas e sons</h3>
                     <button class="cfg-btn" id="btn-testar-notif" type="button"><span data-ico="bell" data-sz="13"></span> Enviar notificação de teste</button>
                   </div>
                   <div class="cfg-group">
@@ -1418,6 +1407,18 @@
                     </div>
                     <div class="cfg-row">
                       <div class="cfg-row-info">
+                        <div class="cfg-row-title" id="sim-vol-label" data-busca="som audio notificacao volume avisos" data-settings-en="Alert volume">Volume dos avisos</div>
+                        <div class="cfg-row-desc" data-settings-en="For completion and approval alerts.">Para alertas de conclusão e aprovação.</div>
+                      </div>
+                      <div class="cfg-row-ctrl">
+                        <div class="ag-suffix-wrap" style="width:110px">
+                          <input type="number" class="cfg-input mono-in" min="0" max="100" id="sim-vol" aria-labelledby="sim-vol-label">
+                          <span class="ag-suffix-tag">%</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="cfg-row">
+                      <div class="cfg-row-info">
                         <div class="cfg-row-title" id="ntf-som-label">Timbre do sinal sonoro</div>
                         <div class="cfg-row-desc">Sintetizado localmente via Web Audio sem arquivos externos.</div>
                       </div>
@@ -1439,14 +1440,42 @@
               <div class="cfg-subpane" id="sub-ger-atalhos">
                 <div class="cfg-sec-wrap">
                   <div class="cfg-sec-head">
-                    <h3 class="cfg-sec-title">Atalhos de Teclado</h3>
+                    <h3 class="cfg-sec-title" data-settings-en="Keyboard shortcuts">Atalhos de teclado</h3>
                     <input class="cfg-input" id="inp-filtro-atalhos" style="width:220px" placeholder="Filtrar atalhos…">
                   </div>
                   <div class="cfg-group" id="cfg-lista-atalhos"></div>
                 </div>
 
+              </div>
+
+              <div class="cfg-subpane" id="sub-ger-dados">
                 <div class="cfg-sec-wrap">
-                  <div class="cfg-sec-head"><h3 class="cfg-sec-title">Banco Local & Backup</h3></div>
+                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Session logs">Registros da sessão</h3></div>
+                  <div class="cfg-group">
+                    <div class="cfg-row">
+                      <div class="cfg-row-info">
+                        <div class="cfg-row-title" id="amb-limpeza-label" data-busca="historico logs retencao">Limpeza automática de logs antigos (minutos)</div>
+                        <div class="cfg-row-desc">0 mantém todos os eventos recentes da sessão.</div>
+                      </div>
+                      <div class="cfg-row-ctrl">
+                        <input type="number" class="cfg-input num" min="0" max="1440" id="amb-limpeza" aria-labelledby="amb-limpeza-label">
+                      </div>
+                    </div>
+                    <div class="cfg-row">
+                      <div class="cfg-row-info">
+                        <div class="cfg-row-title">Contadores da sessão</div>
+                        <div class="cfg-row-desc">Zera os tokens da sessão e reativa agentes em espera temporária.</div>
+                      </div>
+                      <div class="cfg-row-ctrl" style="display:flex;gap:8px">
+                        <button class="cfg-btn" id="btn-reset-energia" type="button">Resetar contadores da sessão</button>
+
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="cfg-sec-wrap">
+                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Database and backups">Banco de dados e backup</h3></div>
                   <div class="cfg-group">
                     <div class="cfg-row" id="cfg-db-info-row">
                       <div class="cfg-row-info">
@@ -1472,7 +1501,7 @@
                     </div>
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title">Resetar para estado limpo</div>
+                        <div class="cfg-row-title" data-settings-en="Delete local data">Apagar os dados locais</div>
                         <div class="cfg-row-desc">Remove todos os projetos, agentes, contas e históricos salvos no banco SQLite local (<code>ayllu.db</code>), reiniciando a cidade vazia com 0 prédios e 0 IAs.</div>
                       </div>
                       <div class="cfg-row-ctrl">
@@ -1590,6 +1619,7 @@
         </button>
       </div>
     </header>
+    <div id="fw-aviso" role="status" hidden></div>
     <div class="fw-body" id="fw-body"></div>
   </section>
 
@@ -1712,7 +1742,7 @@
       </section>
       <section id="onboarding-cli" hidden>
         <p>Conecte uma CLI instalada. Se ela pedir login, entre pelo terminal e teste novamente.</p>
-        <label for="onboarding-cli-id">CLI de IA</label>
+        <label for="onboarding-cli-id"><span id="onboarding-marca"></span> CLI de IA</label>
         <div class="guia-linha">
           <select class="cfg-input" id="onboarding-cli-id"></select>
           <button class="cfg-btn" id="onboarding-scan" type="button">Detectar CLIs</button>
@@ -1753,7 +1783,7 @@
           <div class="guia-ico"><span data-ico="crown" data-sz="15"></span></div>
           <div>
             <b data-settings-en="Chat and tasks">Chat e tarefas</b>
-            <p data-settings-en="Ask questions in Chat or submit a task to the project team. Turn on prompt review and QA in Orchestration.">Faça perguntas no Chat ou envie uma tarefa à equipe do projeto. Ative a revisão do prompt e o QA em Orquestração.</p>
+            <p data-settings-en="Ask questions in Chat or submit a task to the project team. Turn on prompt review and QA in Task execution.">Faça perguntas no Chat ou envie uma tarefa à equipe do projeto. Ative a revisão do prompt e o QA em Execução de tarefas.</p>
           </div>
         </div>
         <div class="guia-item">
@@ -1944,7 +1974,7 @@
       <div id="con-ia-pane-cli" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px"></div>
       <div id="con-ia-pane-api" style="display:none;flex-direction:column;gap:11px;margin-bottom:14px">
         <div class="cfg-field">
-          <label>Provedor</label>
+          <label for="con-api-provedor"><span id="con-api-marca"></span>Provedor</label>
           <select class="cfg-select" id="con-api-provedor">
             <option value="">Selecione um provedor…</option>
             <option value="openai">OpenAI</option>
@@ -1960,7 +1990,7 @@
             <input class="cfg-input" id="con-api-nome" placeholder="Ex.: Minha API Principal">
           </div>
           <div class="cfg-field">
-            <label>Modelo</label>
+            <label for="con-api-modelo"><span id="con-modelo-marca"></span>Modelo</label>
             <input class="cfg-input mono-in" id="con-api-modelo" placeholder="Ex.: gpt-4o-mini">
           </div>
         </div>

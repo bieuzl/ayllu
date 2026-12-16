@@ -182,36 +182,6 @@ body.electron-mac .cfg-sidebar {
   gap: 8px;
   flex-shrink: 0;
 }
-.top-cfg-btn {
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--control-border);
-  color: #e4e4e7;
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  flex-shrink: 0;
-  margin-left: 2px;
-  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, transform 90ms ease;
-}
-.top-cfg-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #fafafa;
-}
-.top-cfg-btn:active { transform: scale(0.97); }
-.top-cfg-btn.ativa {
-  background: #fafafa;
-  border-color: #fafafa;
-  color: #09090b;
-  font-weight: 600;
-}
-
 /* Seletor Discreto de Iluminação Solar (Manhã / Fim de tarde / Noite / Auto) */
 .clima-wrap { position: relative; display: inline-flex; }
 .clima-pop {
@@ -422,27 +392,6 @@ body.electron-mac .cfg-sidebar {
   align-items: center;
   flex-shrink: 0;
   margin: 0 2px;
-}
-.ias-summary-pill {
-  height: 28px;
-  padding: 0 9px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--control-border);
-  color: #d4d4d8;
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-.ias-summary-pill:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: var(--control-border);
-  color: #fafafa;
 }
 .conta-card {
   display: flex;
@@ -1154,7 +1103,7 @@ button.log-row:hover {
   display: flex;
   flex-direction: column;
 }
-#painel-cmd :is(.chat-conversa, .chat-terminal, .chat-live, .chat-memorias-usadas, #chat-terminal-ativo, #btn-cmd-expandir)[hidden] {
+#painel-cmd :is(.chat-conversa, .chat-terminal, .chat-live, .chat-memorias-usadas, #btn-cmd-expandir)[hidden] {
   display: none;
 }
 .chat-memorias-usadas.ghost-btn {
@@ -1785,32 +1734,6 @@ input::placeholder, textarea::placeholder {
   display: none;
 }
 .cfg-pane.ativa {
-  display: block;
-}
-
-/* Modo de Pesquisa Global Ativa */
-.cfg-container.em-busca .cfg-pane {
-  display: block;
-  margin-bottom: 28px;
-}
-.cfg-container.em-busca .cfg-pane.sem-match {
-  display: none;
-}
-.cfg-row.oculto-busca,
-.cfg-sec-wrap.oculto-busca {
-  display: none !important;
-}
-
-.cfg-pane-banner-busca {
-  display: none;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--cfg-muted);
-  margin-bottom: 10px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--cfg-divider);
-}
-.cfg-container.em-busca .cfg-pane-banner-busca {
   display: block;
 }
 
@@ -2536,7 +2459,6 @@ input::placeholder, textarea::placeholder {
 
 @media (max-width: 1150px) {
   .contas-bar { display: none; }
-  #dock-inf { left: 10px; flex-direction: column; align-items: stretch; }
   #painel-ativ, #painel-cmd { max-width: none; }
   .cfg-upper { grid-template-columns: 220px minmax(0, 1fr); }
   .cfg-grid-4 { grid-template-columns: 1fr 1fr; }
@@ -3619,18 +3541,6 @@ body.config-aberta #cfg-term-drawer { bottom: 32px; }
 /* ===================================================================
    v0.7.0 — MULTI-IA TOPBAR POPOVER, MODAL NOVO AGENTE & SKILLS VIBE CODING
    =================================================================== */
-.ias-dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-.ias-dots i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  display: inline-block;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
-}
 .topbar-ias-pop {
   position: fixed;
   top: 50px;

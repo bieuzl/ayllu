@@ -1,0 +1,87 @@
+/* Settings use the same restrained native surfaces as the workspace. */
+#aba-config {
+  --cfg-bg: #191a1b;
+  --cfg-sidebar: #141516;
+  --cfg-group: #1c1d1e;
+  --cfg-elevated: #2b2c2d;
+  --cfg-hover: #303132;
+  --cfg-border: #444647;
+  --cfg-divider: #333536;
+  --cfg-tx: #efefed;
+  --cfg-sub: #b2b4b5;
+  --cfg-muted: #979a9c;
+  --cfg-accent: #e0e0dc;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-sans);
+}
+#aba-config :is(.cfg-search-field, .cfg-nav-item, .cfg-btn, .cfg-btn-primary, .cfg-btn-danger, .cfg-select, .cfg-input, .cfg-textarea, .cfg-disclosure > summary, .ag-suffix-wrap, .ag-preset-btn, .st-tag, .cli-count-pill) {
+  border-radius: 4px;
+}
+#aba-config :is(.cfg-back-btn, .cfg-topbar) { height: 48px; }
+#aba-config .cfg-nav-scroll { padding-inline: 10px; }
+#aba-config .cfg-nav-group-title { font-size: 10px; letter-spacing: .085em; padding-block: 17px 6px; }
+#aba-config .cfg-nav-item { min-height: 33px; font-weight: 450; }
+#aba-config .cfg-nav-item.ativa { font-weight: 600; box-shadow: none; }
+#aba-config .cfg-nav-count { background: transparent; border: 0; color: var(--cfg-muted); }
+#aba-config .cfg-kbd-pair kbd { background: transparent; padding: 0; border: 0; }
+#aba-config .cfg-body-scroll:not(.modo-split) .cfg-container, #cfg-resultados {
+  width: min(calc(100% - 64px), 780px);
+  margin-inline: auto;
+  padding-block: 36px 68px;
+}
+#aba-config .cfg-page-head { margin-bottom: 18px; padding-bottom: 0; border: 0; }
+#aba-config .cfg-page-head h2 { font-size: 25px; font-weight: 580; letter-spacing: -.035em; }
+#aba-config .cfg-page-head p { font-size: 13px; margin-top: 6px; }
+#aba-config .cfg-subtabs { padding-block: 0; gap: 18px; }
+#aba-config .cfg-subtab {
+  padding: 8px 1px 10px;
+  background: transparent;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  font-size: 13px;
+}
+#aba-config .cfg-subtab.ativa { border-color: currentColor; }
+#aba-config .cfg-subtab:focus-visible { outline-offset: -2px; }
+#aba-config .cfg-sec-title { font-size: 15px; font-weight: 580; letter-spacing: -.012em; }
+#aba-config .cfg-sec-head { margin-block: 28px 6px; }
+#aba-config .cfg-group {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--cfg-divider);
+  border-radius: 0;
+}
+#aba-config .cfg-row { padding: 15px 2px; }
+#aba-config .cfg-row-title { font-size: 14px; font-weight: 450; }
+#aba-config .cfg-row-desc { font-size: 12.5px; line-height: 1.5; margin-top: 3px; }
+#aba-config .cfg-btn-primary { background: var(--cfg-accent); color: var(--cfg-bg); }
+#aba-config .cfg-btn-primary:hover { background: white; }
+#aba-config .pill-switch i { background: #47494b; }
+#aba-config .pill-switch input:checked + i { background: var(--cfg-accent); }
+#aba-config .pill-switch input:checked + i::after { background: var(--cfg-bg); }
+#aba-config .pill-switch:has(input:focus-visible) { outline: 2px solid currentColor; outline-offset: 3px; }
+#cfg-resultados button {
+  display: block;
+  width: 100%;
+  padding: 14px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--cfg-divider);
+  text-align: left;
+  color: var(--cfg-tx);
+  font: 500 14px var(--font-sans);
+  background: transparent;
+  cursor: pointer;
+}
+#cfg-resultados button:hover { background: var(--cfg-elevated); }
+#cfg-resultados small { display: block; margin-bottom: 5px; color: var(--cfg-sub); }
+#aba-config [tabindex="-1"]:focus { outline: 1px solid var(--cfg-muted); outline-offset: -1px; }
+@media (max-width: 760px) {
+  #aba-config .cfg-body-scroll:not(.modo-split) .cfg-container, #cfg-resultados {
+    width: calc(100% - 32px);
+    padding-block: 18px 42px;
+  }
+  #aba-config .cfg-nav-scroll { display: flex; overflow-x: auto; padding-block: 4px; }
+  #aba-config .cfg-nav-item { flex-shrink: 0; width: auto; }
+  #aba-config .cfg-nav-group-title { display: none; }
+  #aba-config .cfg-search-wrap { padding-block: 6px; }
+  #aba-config .cfg-nav-item .nav-lbl { white-space: nowrap; }
+}

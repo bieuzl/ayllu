@@ -239,6 +239,15 @@ describe('Schemas Zod e regressões do servidor', () => {
     assert.equal((await git('reverterCheckpoint')).ok, true);
     assert.equal(fs.readFileSync(path.join(pasta, 'prova.txt'), 'utf8'), 'base');
 
+    for (const [t, resposta] of [['listarNotasMd', 'listaNotasMd'], ['lerNotaMd', 'notaMdConteudo'], ['salvarNotaMd', 'notaMdSalva']]) {
+      const resultado = await pedir({
+        t, projetoId: 'removido', caminho: 'AGENTS.md', conteudo: 'Não sobrescrever', tabId: 'aba-antiga'
+      }, msg => msg.t === resposta);
+      assert.equal(resultado.ok, false);
+      assert.equal(resultado.tabId, 'aba-antiga');
+    }
+    assert.match(fs.readFileSync(path.join(pasta, 'AGENTS.md'), 'utf8'), /Diretrizes de Agentes/);
+
     const nota = await pedir({
       t: 'salvarNotaMd', projetoId, caminho: '../fora-do-projeto.md', conteudo: 'Bloqueado', tabId: 'aba-teste'
     }, msg => msg.t === 'notaMdSalva');

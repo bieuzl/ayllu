@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { abrirBancoAyllu } from '../build-ts/src/db/database.js';
+import { criarConfigLimpa } from '../build-ts/src/config/settings.js';
+const root = fileURLToPath(new URL('../', import.meta.url));
+const require = createRequire(import.meta.url);
+const { chromium, expect } = require(process.env.AYLLU_PLAYWRIGHT_MODULE || '@playwright/test');
+
+
+test('Ferramentas, atalhos, arquivos e atividade em dois projetos', { timeout: 45000 }, async t => {
+  const work = fs.mkdtempSync(path.join(tmpdir(), 'ayllu-tools-'));
+  t.after(() => fs.rmSync(work, { recursive: true, force: true }));
+  const dataDir = path.join(work, 'data');
+  const cfg = criarConfigLimpa();
+  cfg.projetos = ['atlas', 'beta'].map((id, lote) => {
+    const pasta = path.join(work, id);
+    fs.mkdirSync(pasta);
+    fs.writeFileSync(path.join(pasta, 'README.md'), '# Pasta ' + id);
+    return { id, lote, nome: id, pasta, porte: 'estudio', agentes: [] };
+  });
+  const db = abrirBancoAyllu({ dataDir });
+  db.salvarConfigCompleta(cfg);
+  db.salvarOnboarding('pulado');
+  db.fechar();
+  const listener = net.createServer().listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  const { port } = listener.address();
+  await new Promise(resolve => listener.close(resolve));
+  const base = 'http://127.0.0.1:' + port;
+  const server = spawn(process.execPath, ['server.js'], {
+    cwd: root, stdio: ['ignore', 'ignore', 'inherit'],
+    env: { ...process.env, AYLLU_DATA_DIR: dataDir, AYLLU_HOST: '127.0.0.1',
+      AYLLU_PORT: String(port), AYLLU_ELECTRON_IMPORT: '0', AYLLU_SESSION_TOKEN: randomBytes(32).toString('hex') }
+  });
+  t.after(async () => {
+    if (server.exitCode === null) {
+      const stopped = once(server, 'exit');
+      server.kill();
+      await stopped;
+    }
+  });
+  await expect.poll(async () => (await fetch(base + '/api/health').catch(() => null))?.status).toBe(200);
+  const browser = await chromium.launch({ channel: process.env.AYLLU_PLAYWRIGHT_CHANNEL || undefined });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ locale: 'pt-BR', viewport: { width: 1280, height: 800 } });
+  page.setDefaultTimeout(3500);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const loc = sel => page.locator(sel);
+  const click = sel => loc(sel).click();
+  await page.route('https://example.org/**', route => route.fulfill({ contentType: 'text/html', body: '<h1>Auditoria</h1>' }));
+  await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 15000 });
+  await loc('#sel-projeto-hud').selectOption('atlas');
+  await click('#btn-arqs');
+  await loc('#arqs-lista button').filter({ hasText: 'README.md' }).click();
+  await expect(loc('#arqs-conteudo')).toContainText('Pasta atlas');
+  await click('[data-close="modal-arqs"]');
+  await click('#ativ-toggle');
+  await click('#btn-ativ-limpar');
+  await expect(loc('#log .log-row')).toHaveCount(0);
+  await click('#ativ-toggle');
+  await click('#btn-opcoes');
+  await click('#btn-ajuda');
+  await expect(loc('#ajuda-atalhos dt').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await click('#btn-opcoes');
+  await click('#btn-comandos');
+  await loc('#cmdk-input').fill('terminal');
+  await loc('#cmdk-input').press('Enter');
+  await expect(loc('#fw-term-input')).toBeVisible();
+  await click('#fw-btn-max');
+  await expect(loc('#fw-window')).toHaveClass(/expandida/);
+  await click('#fw-btn-max');
+  await loc('#fw-term-input').fill('help');
+  await loc('#fw-term-input').press('Enter');
+  await expect(loc('#fw-term-out')).toContainText('Comandos internos');
+  await click('#fw-term-limpar');
+  await expect(loc('#fw-term-out')).toBeEmpty();
+  await click('#fw-btn-add');
+  await click('[data-fw-act="browser"]');
+  await loc('#fw-web-url').fill('https://example.org/test');
+  await loc('#fw-web-url').press('Enter');
+  await expect(page.frameLocator('#fw-web-frame').locator('h1')).toHaveText('Auditoria');
+  await loc('#fw-web-url').fill('https://example.org/page');
+  await click('#fw-web-reload');
+  await expect(loc('#fw-web-frame')).toHaveAttribute('src', 'https://example.org/page');
+  await page.evaluate(() => { window.open = url => { window.requestedUrl = url; }; });
+  await loc('#fw-web-url').fill('https://example.org/new');
+  await click('#fw-web-ext');
+  assert.equal(await page.evaluate(() => window.requestedUrl), 'https://example.org/new');
+  await expect(page.frameLocator('#fw-web-frame').locator('h1')).toHaveText('Auditoria');
+  await click('#fw-btn-add');
+  await click('[data-fw-act="open-md"]');
+  await click('#fw-openmd-refresh');
+  await loc('.fw-md-row').filter({ hasText: 'README.md' }).click();
+  await expect(loc('#fw-md-textarea')).toHaveValue('# Pasta atlas');
+  await click('#fw-md-modo');
+  await expect(loc('.fw-md-preview')).toContainText('Pasta atlas');
+  await click('#fw-md-modo');
+  await loc('#fw-md-textarea').fill('# Atlas editado');
+  await loc('#sel-projeto-hud').selectOption('beta');
+  await click('#fw-md-salvar');
+  await expect(loc('#fw-body')).toContainText('Salvo em');
+  const read = id => fs.readFileSync(path.join(work, id, 'README.md'), 'utf8');
+  assert.equal(read('beta'), '# Pasta beta');
+  assert.equal(read('atlas'), '# Atlas editado');
+  await click('.fw-tab-group.ativa .fw-tab-x');
+  await loc('.fw-tab').filter({ hasText: 'Terminal 1' }).click();
+  await expect(loc('.fw-term-prompt')).toContainText('atlas');
+  await click('#fw-btn-min');
+  await expect(loc('#fw-window')).toBeHidden();
+  assert.deepEqual(errors, []);
+});

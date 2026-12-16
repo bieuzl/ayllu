@@ -1,0 +1,181 @@
+/* Desktop chrome. Keep the 44px title bar used for window dragging and canvas bounds. */
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --work-bg: #18191b;
+  --work-hover: #2b2c2e;
+  --work-line: #37383a;
+  --work-text: #eeefed;
+  --work-sub: #b6b8bb;
+}
+#topbar {
+  background: #141517;
+  border-color: var(--work-line);
+  color: var(--work-text);
+  font-size: 13px;
+  gap: 16px;
+  padding-right: 10px;
+}
+.tb-center { justify-content: flex-start; gap: 18px; }
+.tb-left::after { content: ""; height: 17px; border-right: 1px solid var(--work-line); margin-left: 6px; }
+.proj-switcher { border: 0; background: none; padding: 0; min-width: 0; gap: 8px; }
+#sel-projeto-hud {
+  font-size: 13px;
+  font-weight: 550;
+  padding: 0 6px;
+  min-width: 0;
+  max-width: min(22vw, 230px);
+}
+#sel-projeto-hud, #btn-visao-cidade, #box-prec, .work-tool, #btn-topbar-ias {
+  height: 30px;
+  border-radius: 4px;
+}
+#btn-visao-cidade { font-size: 12px; }
+.kpis { gap: 16px; }
+#k-resumo-cidade, #box-trab, #box-prec {
+  font: 450 12px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--work-sub);
+  padding: 0;
+  border: none;
+  background: none;
+  white-space: nowrap;
+}
+#box-trab::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #98b5a3;
+  margin-right: 3px;
+}
+#box-prec { color: #efc790; padding: 0 6px; }
+#topbar .toolbar { gap: 2px; }
+#topbar .contas-bar { display: flex; }
+.work-tool, #btn-topbar-ias, #opcoes-app button {
+  display: inline-flex;
+  grid-auto-flow: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 30px;
+  padding: 0 7px;
+  background: transparent;
+  border: none;
+  font: 500 12.5px var(--font-sans);
+  color: #d1d2d3;
+  cursor: pointer;
+}
+#topbar :is(button, select):hover, #topbar [aria-expanded=true], #topbar:has(:popover-open) #btn-opcoes {
+  background: var(--work-hover);
+  color: white;
+}
+#opcoes-app, #pop-topbar-ias {
+  background: #202123;
+  color: var(--work-text);
+  border: 1px solid #444548;
+  border-radius: 6px;
+  box-shadow: 0 8px 22px #0004;
+  inset: 46px 10px auto auto;
+  margin: 0;
+  max-width: calc(100vw - 20px);
+  -webkit-app-region: no-drag;
+}
+#opcoes-app { padding: 4px; width: 228px; }
+#opcoes-app button {
+  width: 100%;
+  height: 34px;
+  padding: 0 9px;
+  gap: 10px;
+  border-radius: 3px;
+  justify-content: flex-start;
+  font-size: 13px;
+}
+#som-icone { display: flex; }
+#som-estado { margin-left: auto; font-size: 12px; color: var(--work-sub); }
+#pop-topbar-ias .badge-conta { background: var(--work-line) !important; color: var(--work-text); }
+#pop-topbar-ias :is(button, .badge-conta, .badge-beta) { border-radius: 4px; }
+#pop-topbar-ias .sb-pop-foot button { white-space: nowrap; }
+#painel-ativ, #btn-reabrir-chat, #btn-reabrir-esq {
+  border-radius: 5px;
+  border-color: var(--work-line);
+  background: var(--work-bg);
+  box-shadow: 0 2px 8px #0003;
+}
+#painel-ativ.minimizado { min-width: 154px; }
+#painel-ativ.minimizado #btn-ativ-limpar { display: none; }
+#painel-ativ .ativ-head { padding: 3px 6px; }
+.ativ-toggle { min-height: 30px; padding-inline: 7px; }
+.ativ-toggle:hover { background: var(--work-hover); }
+#btn-ativ-limpar { font-size: 12px; height: 28px; }
+#log { font-size: 12px; }
+#log .log-row { grid-template-columns: 56px minmax(70px, 1fr) minmax(65px, .85fr) 2fr; }
+@media (max-width: 1220px) {
+  #k-resumo-cidade { display: none; }
+  .kpis, .tb-center { gap: 6px; }
+}
+@media (max-width: 1050px) {
+  .tool-label { display: none; }
+  #topbar { gap: 8px; }
+  .tb-left::after { margin-left: 0; }
+}
+@media (max-width: 850px) {
+  .brand-title, #box-trab { display: none !important; }
+  .kpis { display: flex; }
+}
+@media (max-width: 680px) {
+  #topbar { padding-inline: 5px; gap: 3px; }
+  #topbar :is(.tb-sep, .tb-left) { display: none; }
+  #btn-visao-cidade { padding-inline: 3px; }
+  .proj-switcher { gap: 1px; }
+  #btn-topbar-ias svg { display: none; }
+}
+
+/* Reserve the space between the two panels for the activity log. */
+#dock-inf { right: 380px; }
+body.chat-recolhido #dock-inf { right: 12px; }
+#painel-ativ:not(.minimizado) { min-width: 0; max-width: 560px; container-type: inline-size; }
+#log .log-msg:is(.work, .ok) { color: var(--work-text); }
+#log .badge-sm { background: var(--work-line) !important; color: var(--work-sub); }
+@container (max-width: 475px) {
+  #log .log-row { grid-template-columns: 56px minmax(0, 1fr); }
+  #log .log-msg { grid-column: 1 / -1; }
+  #log .log-sala { display: none; }
+}
+@media (max-width: 860px) {
+  body:not(.chat-recolhido, .esq-recolhido) #dock-inf { left: 12px; }
+  body:not(.chat-recolhido, .esq-recolhido) #painel-esq { bottom: 60px; }
+}
+@media (max-width: 550px) {
+  #dock-inf { right: 12px; }
+}
+#fw-aviso { padding: 8px 12px; color: var(--work-text); font-size: 12px; }
+.fw-md-project { max-width: 24%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: 12px; }
+
+/* Local monochrome marks keep their native proportions at toolbar and catalog sizes. */
+.ai-mark {
+  display: inline-block;
+  vertical-align: -0.18em;
+  object-fit: contain;
+  flex: none;
+  filter: brightness(0) invert(.89);
+  pointer-events: none;
+}
+.ai-marks { display: inline-flex; align-items: center; gap: 4px; }
+.ai-marks:empty, #lista-salas .ai-mark:only-child { display: none; }
+#sb-uso-contas .ai-mark, #ins-conta .ai-mark, #chat-feed .ai-mark,
+#pop-clis .ai-mark, #pop-topbar-ias .ai-mark, .cfg-field label .ai-mark,
+#con-ia-pane-cli .ai-mark, #chat-live-motor .ai-mark { margin-right: 6px; }
+#lista-salas .ai-mark { opacity: .8; }
+#pop-topbar-ias .topbar-ias-item { gap: 10px; }
+#pop-topbar-ias .topbar-ias-item > :first-child { min-width: 0; }
+#pop-topbar-ias .topbar-ias-item button { flex: none; }
+@media (max-width: 850px) {
+  #topbar .ai-marks .ai-mark:not(:first-child) { display: none; }
+}
+#pop-topbar-ias .cfg-btn-primary, #modal-conectar-ia .cfg-btn-primary {
+  background: #e0e0dc;
+  color: #191a1b;
+  border-color: transparent;
+}
+#pop-topbar-ias .cfg-btn-primary:hover, #modal-conectar-ia .cfg-btn-primary:hover { background: white; }
+#pop-topbar-ias .ag-sb-count { border: 0; background: transparent; }

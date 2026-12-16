@@ -1,0 +1,164 @@
+/* Lista da equipe e detalhes do agente */
+#painel-esq, #inspetor {
+  --mt: #aaaab0;
+  background: #18191b;
+  border: 1px solid #353638;
+  color: #ebebeb;
+  border-radius: 6px;
+  box-shadow: 0 3px 12px #0002;
+}
+#painel-esq .painel-head {
+  padding: 10px 10px 6px 14px;
+  border: 0;
+}
+#painel-esq-titulo { font-size: 14px; }
+#esq-busca-box {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 32px;
+  padding: 4px 12px 12px;
+  gap: 6px;
+  border-bottom: 1px solid #ffffff12;
+}
+#esq-busca-box .busca-wrap-hud {
+  height: 32px;
+  background: #222325;
+  border: 1px solid #ffffff12;
+  border-radius: 4px;
+}
+#esq-busca-box .busca-wrap-hud:focus-within, #esq-busca-box .ag-filter:focus-within {
+  outline: 1px solid #bebec2;
+}
+#busca::placeholder { color: #a9a9ac; }
+.ag-filter {
+  display: grid;
+  place-items: center;
+  position: relative;
+  color: #bebec2;
+  border-radius: 4px;
+}
+.ag-filter:hover, #ag-limpar-filtro:hover { background: #ffffff0c; color: white; }
+#filtros-bar {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  color-scheme: dark;
+}
+#ag-limpar-filtro:not([hidden]) {
+  grid-column: 1/-1;
+  display: flex;
+  justify-self: start;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  border: 0;
+  border-radius: 4px;
+  padding: 5px 7px;
+  font: inherit;
+  font-size: 12px;
+  background: #313234;
+  color: inherit;
+  cursor: pointer;
+}
+#ag-limpar-filtro span:first-child, #ins-nome {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#lista-salas { padding: 6px 6px 14px; }
+#lista-salas .grupo-sala { margin-bottom: 12px; }
+#lista-salas .grupo-titulo {
+  padding: 9px 8px 5px;
+  color: #b6b6bb;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#lista-salas .grupo-qtd {
+  background: transparent;
+  color: #a1a1a6;
+  padding: 0;
+  font: inherit;
+  font-weight: 400;
+}
+#lista-salas .card-agente {
+  border: 0;
+  border-radius: 4px;
+  padding: 8px;
+  gap: 10px;
+}
+#lista-salas .card-agente:hover { background: #232426; }
+#lista-salas .card-agente.selecionado { background: #303133; }
+#lista-salas .retrato-wrap img, #ins-img { border-radius: 4px; border: 0; }
+#lista-salas .retrato-wrap:where(:not(:has(.mini-energia))) { height: 34px; }
+#lista-salas .mini-energia { height: 2px; background: #424346; }
+#lista-salas .ag-nome { font-size: 13px; font-weight: 500; }
+#lista-salas .ag-tempo {
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+#lista-salas [data-estado="trabalhando"] .ag-tempo { color: #98c9ae; }
+#lista-salas .ag-linha2 {
+  font-size: 12px;
+  color: #a6a7ab;
+  line-height: 1.45;
+}
+
+/* Próximo à equipe para não cobrir o compositor. */
+#inspetor {
+  top: 64px;
+  left: min(294px, 100vw - 308px);
+  right: auto;
+  width: min(296px, 100vw - 24px);
+  max-height: calc(100dvh - 78px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 14px;
+  box-shadow: 0 6px 22px #0005;
+}
+body.esq-recolhido #inspetor { left: 54px; }
+@media (max-width: 620px) {
+  body #inspetor, body.esq-recolhido #inspetor { left: 12px; }
+}
+#inspetor .insp-head { align-items: flex-start; }
+.ins-id { flex: 1; min-width: 0; }
+#ins-nome { display: block; font-size: 14px; }
+#ins-papel, #ins-sala, #ins-conta, #ins-tokens { color: var(--mt); }
+#ins-fechar { width: 26px; height: 26px; }
+.ins-consumo {
+  border-top: 1px solid #333437;
+  margin-top: 12px;
+  padding-top: 12px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+#inspetor .barra-full { background: #454649; border-radius: 0; height: 3px; }
+#ins-prev {
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: #d0d0d0;
+}
+#inspetor .btn-mini {
+  min-height: 32px;
+  background: #28292b;
+  color: #ececec;
+  font-size: 12px;
+  border-radius: 4px;
+  border: 0;
+  justify-content: center;
+}
+#inspetor #ins-pedir { flex: 1; background: #e6e6e6; color: #18191b; }
+#inspetor #ins-mais { width: 34px; font-size: 18px; }
+#ins-acoes:not([hidden]) { margin-top: 8px; display: grid; }
+#ins-acoes .btn-mini { justify-content: flex-start; background: transparent; }
+#inspetor .btn-mini:hover, #ins-acoes .btn-mini:hover { background: #393a3c; }
+#inspetor #ins-pedir:hover { background: white; }

@@ -1,3 +1,4 @@
+import { aiIcon, aiGroup } from './ai-icons.js';
 import {
   MAP_PAD_X, MAP_PAD_Y, obterLotesCidade,
   obterCanvasInteriorPredio, obterCanvasTelhadoPredio,
@@ -330,6 +331,7 @@ function ativarPaneConfig(paneId) {
     if (ativo) $('cfg-bc-atual').textContent = p.dataset.titulo || 'Preferências Base';
   });
   document.querySelector('.cfg-body-scroll')?.classList.toggle('modo-split', paneId === 'pane-agentes');
+  document.querySelector('.cfg-body-scroll').scrollTop = 0;
   if (integracoes) $('pane-motores')?.querySelector('[data-sub="pane-mcps"]')?.click();
   if (paneId === 'pane-prune') painelPrune.abrir();
 }
@@ -357,38 +359,69 @@ document.querySelectorAll('.cfg-nav-item').forEach(btn => {
   };
 });
 
+// Buscar por rótulo e navegar até o controle real, inclusive em abas inativas.
 function aplicarFiltroBuscaConfig(termo) {
-  const q = termo.toLowerCase().trim();
-  const cont = $('cfg-container');
-  if (!q) {
-    cont.classList.remove('em-busca');
-    document.querySelectorAll('.cfg-row, .cfg-sec-wrap, .cfg-pane').forEach(el => el.classList.remove('oculto-busca', 'sem-match'));
-    const navAtiva = document.querySelector('.cfg-nav-item.ativa')?.dataset.pane || 'pane-geral';
-    if ($(navAtiva)) $('cfg-bc-atual').textContent = $(navAtiva).dataset.titulo || 'Preferências Base';
-    document.querySelector('.cfg-body-scroll')?.classList.toggle('modo-split', navAtiva === 'pane-agentes');
-    return;
+  const normalizar = texto => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const q = normalizar(termo);
+  const resultados = $('cfg-resultados');
+  const painel = document.querySelector('.cfg-pane.ativa');
+  resultados.replaceChildren();
+  resultados.hidden = !q;
+  $('cfg-container').hidden = Boolean(q);
+  const area = document.querySelector('.cfg-body-scroll');
+  area.classList.toggle('modo-split', !q && painel?.id === 'pane-agentes');
+  area.scrollTop = 0;
+  $('cfg-bc-atual').textContent = q ? msgConfig('Pesquisa', 'Search') : painel?.dataset.titulo;
+  if (!q) return;
+
+  const palavras = q.split(/\s+/);
+  const secundarios = document.createDocumentFragment();
+  const itens = document.querySelectorAll('.cfg-pane, .cfg-pane .cfg-subtab[data-sub], .cfg-sec-title, .cfg-pane .cfg-row-title, .cfg-pane [data-prj-tab], .cfg-pane .cfg-field > label[for]');
+  for (const item of itens) {
+    const pane = item.closest('.cfg-pane');
+    if (!pane || item.closest('.cfg-sec-wrap[hidden]') || (pane.id === 'pane-checklist' && $('chk-nav-wrap').hidden)) continue;
+    if (item.closest('#prj-inline-editor')?.style.display === 'none' || item.closest('.cfg-row[hidden]')) continue;
+    const sub = item.dataset.sub || item.closest('.cfg-subpane')?.id;
+    const tab = sub && pane.querySelector(`[data-sub="${sub}"]`);
+    const nome = item === pane ? pane.dataset.titulo : item.textContent.trim();
+    const caminho = item === pane ? '' : [pane.dataset.titulo, item !== tab && tab?.textContent].filter(Boolean).join(' / ');
+    const linha = item.closest('.cfg-row');
+    const descricao = linha?.querySelector('.cfg-row-desc')?.textContent || '';
+    const texto = normalizar([nome, descricao, item.dataset.settingsEn, item.dataset.busca].join(' '));
+    if (!nome || !palavras.every(p => texto.includes(p))) continue;
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.textContent = nome;
+    if (caminho) {
+      const legenda = document.createElement('small');
+      legenda.textContent = caminho;
+      botao.prepend(legenda);
+    }
+    botao.onclick = () => {
+      ativarPaneConfig(pane.id);
+      tab?.click();
+      const painelProjeto = item.closest('.prj-tab-panel');
+      if (painelProjeto) $(painelProjeto.getAttribute('aria-labelledby'))?.click();
+      if (item.dataset.prjTab) item.click();
+      if (item.closest('#sec-int-mcp')) pane.querySelector('[data-integ-tab="mcps"]').click();
+      if (item.closest('#sec-int-prov')) pane.querySelector('[data-integ-tab="provedores"]').click();
+      const alvo = linha || item;
+      const detalhes = alvo.closest('details');
+      if (detalhes) detalhes.open = true;
+      if (alvo.tabIndex < 0) alvo.tabIndex = -1;
+      alvo.focus({ preventScroll: true });
+      alvo.scrollIntoView({ block: 'center' });
+    };
+    const titulo = normalizar(nome);
+    if (palavras.every(p => titulo.includes(p))) resultados.append(botao);
+    else secundarios.append(botao);
   }
-  document.querySelector('.cfg-body-scroll')?.classList.remove('modo-split');
-  cont.classList.add('em-busca');
-  $('cfg-bc-atual').textContent = `Pesquisa: "${termo.trim()}"`;
-  document.querySelectorAll('.cfg-pane').forEach(pane => {
-    let paneMatch = false;
-    pane.querySelectorAll('.cfg-sec-wrap').forEach(sec => {
-      let secMatch = false;
-      const headTxt = (sec.querySelector('.cfg-sec-title')?.textContent || '').toLowerCase();
-      const rows = sec.querySelectorAll('.cfg-row');
-      if (!rows.length) secMatch = sec.textContent.toLowerCase().includes(q);
-      else rows.forEach(r => {
-        const ok = headTxt.includes(q) || r.textContent.toLowerCase().includes(q);
-        r.classList.toggle('oculto-busca', !ok);
-        if (ok) secMatch = true;
-      });
-      sec.classList.toggle('oculto-busca', !secMatch);
-      if (secMatch) paneMatch = true;
-    });
-    pane.classList.toggle('sem-match', !paneMatch);
-  });
+  resultados.append(secundarios);
+  if (!resultados.childElementCount) resultados.textContent = msgConfig('Nenhuma configuração encontrada.', 'No settings found.');
 }
+$('cfg-busca-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') $('cfg-resultados').querySelector('button')?.click();
+});
 $('cfg-busca-input').oninput = e => aplicarFiltroBuscaConfig(e.target.value);
 
 function beep(freq = 520, dur = 0.08, tipo = 'triangle', forcar = false) {
@@ -860,7 +893,7 @@ async function conecta() {
     } else if (m.t === 'avisoSistema') {
       atualizarIndicadorSave(m.mensagem || 'Ação bloqueada', 'erro');
       if (m.tipo === 'sem-ia') {
-        pedirConfirmacao('Nenhuma IA conectada', m.mensagem + '\n\nDeseja abrir Motores IA agora?').then(ok => {
+        pedirConfirmacao('Nenhuma IA conectada', m.mensagem + '\n\nAbrir Provedores e CLIs?').then(ok => {
           if (ok) alternarSuperficie('config', 'pane-motores');
         });
       } else if (m.tipo === 'sem-projeto') {
@@ -897,29 +930,26 @@ async function conecta() {
 // SELETOR DE PROJETO, MODAL DE LOTE LIVRE & HUD CONTEXTUAL
 // =========================================================================
 function sincronizarSeletorProjetosTopbar() {
-  const sels = [$('sel-projeto-hud'), $('sel-projeto-chat')].filter(Boolean);
-  for (const sel of sels) {
-    sel.innerHTML = '';
-    if (!projetos.length) {
-      const op = document.createElement('option');
-      op.value = '';
-      op.textContent = sel.id === 'sel-projeto-chat' ? 'Sem projeto' : `${cidade.visiveis.length - projetosPorLote.size} lotes livres`;
-      sel.append(op);
-      continue;
-    }
-    for (const p of projetos) {
-      const op = document.createElement('option');
-      op.value = p.id;
-      const tagTrab = p.trabalhandoQtd > 0 ? ` (${p.trabalhandoQtd})` : '';
-      op.textContent = `${p.nome}${tagTrab}`;
-      if (p.id === projetoAtivoId) op.selected = true;
-      sel.append(op);
-    }
+  const sel = $('sel-projeto-hud');
+  sel.innerHTML = '';
+  if (!projetos.length) {
+    const op = document.createElement('option');
+    op.value = '';
+    op.textContent = `${cidade.visiveis.length - projetosPorLote.size} lotes livres`;
+    sel.append(op);
+    return;
+  }
+  for (const p of projetos) {
+    const op = document.createElement('option');
+    op.value = p.id;
+    const tagTrab = p.trabalhandoQtd > 0 ? ` (${p.trabalhandoQtd})` : '';
+    op.textContent = `${p.nome}${tagTrab}`;
+    if (p.id === projetoAtivoId) op.selected = true;
+    sel.append(op);
   }
 }
 
 $('sel-projeto-hud').onchange = e => { if (e.target.value) focarPredio(e.target.value, true); };
-$('sel-projeto-chat')?.addEventListener('change', e => { if (e.target.value) focarPredio(e.target.value, true); });
 $('btn-visao-cidade').onclick = () => {
   if (!modoVisaoCidade) mostrarVisaoPanoramicaCidade(true);
   else voltarDaPanoramica();
@@ -951,7 +981,13 @@ function escreverTextoChat(destino, texto) {
   destino.replaceChildren(...blocos);
 }
 
-function criarItemChat({ tipo, nome, h, ts, msg }) {
+function marcaMotor(nome, id) {
+  const agente = ag[id];
+  const conta = Object.values(contas).find(c => c.nome === nome) || contas[agente?.conta];
+  return aiIcon(conta || nome, 14, agente?.modeloProprio);
+}
+
+function criarItemChat({ tipo, nome, id, h, ts, msg }) {
   const item = document.createElement('div');
   const hora = document.createElement('time');
   hora.className = 'mono';
@@ -969,7 +1005,7 @@ function criarItemChat({ tipo, nome, h, ts, msg }) {
     if (!voce && nome && nome !== 'Diretor Geral') {
       const badge = document.createElement('span');
       badge.className = 'chat-motor';
-      badge.textContent = nome;
+      badge.innerHTML = marcaMotor(nome, id) + esc(nome);
       meta.append(badge);
     }
     meta.append(hora);
@@ -1008,7 +1044,11 @@ function renderizarFeedChatDiretor() {
   const rolar = projetoFeedChat !== projetoAtivoId || feed.scrollHeight - feed.clientHeight - feed.scrollTop < 50;
   const scroll = feed.scrollTop;
   projetoFeedChat = projetoAtivoId;
-  const itens = (p?.logs || []).slice(-60);
+  // O registro completo continua em Atividade. A conversa já mostra o andamento ao vivo.
+  const itens = (p?.logs || []).slice(-60).filter((log, i, logs) => {
+    if (log.tipo === 'work' && log.msg === 'Respondendo') return false;
+    return !(log.tipo === 'ok' && logs[i - 1]?.tipo === 'chat-resposta' && /^Concluiu em \d+s$/.test(log.msg));
+  });
   if (itens.length) {
     feed.replaceChildren(...itens.map(log => log.id === 'voce' && log.msg?.startsWith('Pedido recebido: ')
       ? criarItemChat({ ...log, tipo: 'chat-pedido', msg: log.msg.slice('Pedido recebido: '.length) })
@@ -1016,8 +1056,23 @@ function renderizarFeedChatDiretor() {
   } else {
     const vazio = document.createElement('div');
     vazio.className = 'chat-empty';
-    vazio.textContent = p ? 'Faça uma pergunta ou envie uma tarefa ao Diretor Geral.' : 'Funde um projeto local para iniciar a conversa.';
+    vazio.textContent = 'Faça uma pergunta ou delegue uma tarefa à equipe.';
     feed.replaceChildren(vazio);
+  }
+  const pendencia = !p ? ['Configurar projeto', 'pane-workspaces', 'Escolha a pasta em que sua equipe vai trabalhar.'] :
+    !motorIaConfigurado() ? ['Conectar IA', 'pane-motores', 'Conecte um provedor de IA para conversar com o Diretor Geral.'] :
+    !p.agentes?.length ? ['Configurar equipe', 'pane-agentes', 'Adicione agentes ao projeto para começar.'] : null;
+  if (pendencia) {
+    const acao = document.createElement('button');
+    acao.className = 'chat-configurar';
+    acao.textContent = pendencia[0];
+    acao.onclick = () => alternarSuperficie('config', pendencia[1]);
+    if (itens.length) feed.append(acao);
+    else {
+      const vazio = feed.querySelector('.chat-empty');
+      vazio.textContent = pendencia[2];
+      vazio.append(acao);
+    }
   }
   atualizarRespostaChat();
   feed.scrollTop = rolar ? feed.scrollHeight : scroll;
@@ -1030,9 +1085,12 @@ function atualizarIndicadorChat() {
   const execucao = estado?.execucao;
   const rodando = execucao?.estado === 'running';
   $('chat-live').hidden = !rodando;
-  $('chat-terminal-ativo').hidden = !rodando || modoChat === 'terminal';
+  $('chat-modo-terminal').classList.toggle('em-execucao', rodando);
+  atualizarEstadoCaixaComando();
   const legenda = rodando ? `${execucao.etapa === 'Refinando escopo' ? 'Refinando via' : 'Executando via'} ${execucao.motor}` : '';
-  if ($('chat-live-motor').textContent !== legenda) $('chat-live-motor').textContent = legenda;
+  if ($('chat-live-motor').textContent !== legenda) {
+    $('chat-live-motor').innerHTML = rodando ? marcaMotor(execucao.motor) + esc(legenda) : '';
+  }
   if (rodando) $('chat-live-seg').textContent = `· ${Math.max(0, Math.floor((Date.now() - execucao.inicio) / 1000))}s`;
   const quantidade = estado?.memoriasTarefa?.ids.size || 0;
   $('chat-memorias-usadas').hidden = quantidade === 0;
@@ -1153,8 +1211,7 @@ function focarCompositorChat() {
 }
 
 $('chat-modo-chat').onclick = () => abrirModoChat('chat');
-$('chat-modo-terminal').onclick = () => abrirModoChat('terminal');
-$('chat-terminal-ativo').onclick = () => {
+$('chat-modo-terminal').onclick = () => {
   abrirModoChat('terminal');
   $('chat-terminal-saida').scrollTop = $('chat-terminal-saida').scrollHeight;
   $('chat-modo-terminal').focus();
@@ -1184,22 +1241,28 @@ $('chat-terminal-copiar').onclick = async () => {
 };
 setInterval(atualizarIndicadorChat, 1000);
 
+let projetoDoCompositor;
 function sincronizarContextoProjetoUI() {
   const p = projetoAtivo();
+  $('chat-projeto').textContent = p?.nome || '';
+  if (projetoDoCompositor !== p?.id) {
+    agenteAlvoDireto = '';
+    $('sala-alvo').value = 'auto';
+    projetoDoCompositor = p?.id;
+  }
   if (!p) {
     $('painel-esq-titulo').textContent = 'Cidade vazia';
     $('cmd-titulo-txt').textContent = 'Diretor Geral';
     const selSala = $('sala-alvo');
     if (selSala) selSala.innerHTML = '<option value="auto">Sem projeto ativo</option>';
-    renderizarFiltrosChips();
+    atualizarFiltrosAgentes();
     renderizarSidebar();
     renderizarLogs();
     renderizarFeedChatDiretor();
     return;
   }
   $('sel-projeto-hud').value = p.id;
-  $('sel-projeto-chat').value = p.id;
-  $('painel-esq-titulo').textContent = p.nome;
+  $('painel-esq-titulo').textContent = 'Agentes';
   $('cmd-titulo-txt').textContent = 'Diretor Geral';
 
   // Atualizar setores disponíveis no dropdown de comando
@@ -1215,7 +1278,7 @@ function sincronizarContextoProjetoUI() {
     selSala.append(op);
   }
 
-  renderizarFiltrosChips();
+  atualizarFiltrosAgentes();
   renderizarSidebar();
   renderizarLogs();
   renderizarFeedChatDiretor();
@@ -1227,15 +1290,16 @@ function motorIaConfigurado() {
 
 function atualizarEstadoCaixaComando() {
   const p = projetoAtivo();
-  const rodando = Boolean(p && ((p.trabalhandoQtd > 0) || (p.filaTamanho > 0) || p.revisaoAtiva));
-  const podeEnviar = Boolean(p && motorIaConfigurado());
-  if ($('env')) $('env').disabled = !podeEnviar;
-  if ($('par')) $('par').style.display = rodando ? 'inline-flex' : 'none';
-  if ($('cmd-aviso-pronto')) {
-    if (!p) $('cmd-aviso-pronto').textContent = 'Funde um projeto local para enviar';
-    else if (!motorIaConfigurado()) $('cmd-aviso-pronto').textContent = 'Conecte uma IA em Agentes para enviar';
-    else $('cmd-aviso-pronto').textContent = '';
-  }
+  const rodando = Boolean(p && (p.trabalhandoQtd || p.filaTamanho || p.revisaoAtiva ||
+    execucoesChat.get(p.id)?.execucao?.estado === 'running'));
+  $('chat-andamento').hidden = !rodando;
+  const fila = p?.filaTamanho ? p.filaTamanho + ' na fila' : '';
+  const status = fila || (p?.revisaoAtiva ? 'Aguardando revisão' : $('chat-live').hidden ? 'Em execução' : '');
+  if ($('chat-fila').textContent !== status) $('chat-fila').textContent = status;
+  const acao = rodando ? 'Enfileirar' : 'Enviar';
+  if ($('env').textContent !== acao) $('env').textContent = acao;
+  $('env').disabled = !p || !motorIaConfigurado() || !p.agentes?.length;
+  atualizarDestinoChat();
 }
 
 function atualizarTopbarCidade() {
@@ -1247,7 +1311,8 @@ function atualizarTopbarCidade() {
   }
   if ($('k-trab')) $('k-trab').textContent = trab;
   if ($('box-trab')) $('box-trab').style.display = trab > 0 ? 'inline-flex' : 'none';
-  if ($('k-prec')) $('k-prec').textContent = prec;
+  $('k-prec').textContent = prec;
+  $('lbl-prec').textContent = prec === 1 ? 'revisão' : 'revisões';
   if ($('box-prec')) $('box-prec').style.display = prec > 0 ? 'inline-flex' : 'none';
   if ($('btn-arqs')) $('btn-arqs').style.display = projetos.length > 0 ? 'inline-grid' : 'none';
   atualizarEstadoCaixaComando();
@@ -1371,33 +1436,25 @@ function persistirContasIaImediato(novaLista, agentePadrao = '', onboarding = fa
 }
 
 function renderizarContasTopbar() {
-  const bar = $('contas-bar');
-  if (!bar) return;
-  const lista = obterContasOficiais();
-  const prontas = lista.filter(c => c.pronta);
-  const dots = prontas.length
-    ? '<i style="background:#34d399"></i>'
-    : '<i style="background:#f59e0b"></i>';
-  const lbl = prontas.length
-    ? `${prontas.length} ${prontas.length === 1 ? 'IA' : 'IAs'}`
-    : 'Sem IA';
-  bar.innerHTML = `
-    <button class="ias-summary-pill" id="btn-topbar-ias" type="button" title="Ver e gerenciar IAs conectadas">
-      <span class="ias-dots">${dots}</span>
-      <span>${lbl}</span>
-    </button>
-  `;
-  $('btn-topbar-ias')?.addEventListener('click', e => {
-    e.stopPropagation();
-    const pop = $('pop-topbar-ias');
-    if (!pop) return;
-    const abrir = !pop.classList.contains('aberto');
-    fecharTodosPopovers();
-    pop.classList.toggle('aberto', abrir);
-    if (abrir) renderizarPopoverTopbarIas();
-  });
-  if ($('pop-topbar-ias')?.classList.contains('aberto')) renderizarPopoverTopbarIas();
+  const conectadas = obterContasOficiais().filter(c => c.pronta);
+  const prontas = conectadas.length;
+  $('ias-icons').innerHTML = aiGroup(conectadas);
+  $('ias-label').textContent = prontas ? prontas + (prontas === 1 ? ' IA' : ' IAs') : 'Sem IA';
+  if ($('pop-topbar-ias').classList.contains('aberto')) renderizarPopoverTopbarIas();
 }
+
+$('btn-topbar-ias').onclick = e => {
+  e.stopPropagation();
+  const pop = $('pop-topbar-ias');
+  const abrir = !pop.classList.contains('aberto');
+  fecharTodosPopovers();
+  if (abrir) {
+    renderizarPopoverTopbarIas();
+    pop.classList.add('aberto');
+    $('btn-topbar-ias').setAttribute('aria-expanded', 'true');
+    pop.querySelector('button')?.focus();
+  }
+};
 
 function renderizarPopoverTopbarIas() {
   const body = $('pop-topbar-ias-body'), cnt = $('pop-ias-count');
@@ -1418,7 +1475,7 @@ function renderizarPopoverTopbarIas() {
       return `
       <div class="topbar-ias-item">
         <div style="display:flex;align-items:center;gap:9px;min-width:0">
-          <span class="badge-conta" style="background:${esc(c.cor || '#64748b')}">${esc(c.id)}</span>
+          <span title="${esc(c.id)}">${aiIcon(c, 21)}</span>
           <div style="min-width:0">
             <div style="font-size:12.5px;font-weight:600;color:#fafafa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.nome)} <span class="badge-beta">${esc((c.adapter || 'cli').toUpperCase())}</span> ${statusBadge}</div>
             <div class="mono" style="font-size:10.5px;color:var(--cfg-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.modelo || c.comando || 'padrao')} · ${(c.tokensUsados || 0).toLocaleString('pt-BR')} tok</div>
@@ -1441,7 +1498,7 @@ function renderizarPopoverTopbarIas() {
       html += naoAtivas.map(it => `
         <div class="topbar-ias-item">
           <div style="min-width:0">
-            <div style="font-size:12px;font-weight:500;color:#e4e4e7">${esc(it.nome)}</div>
+            <div style="font-size:12px;font-weight:500;color:#e4e4e7">${aiIcon(it, 16)}${esc(it.nome)}</div>
             <div class="mono" style="font-size:10.5px;color:var(--cfg-muted)">${esc(it.comando)}</div>
           </div>
           <button class="cfg-btn" type="button" data-action="ativar-cli" data-ias-ativar-cli="${esc(it.id)}" style="padding:3px 9px;font-size:11px">Ativar</button>
@@ -1469,46 +1526,60 @@ $('pop-topbar-ias-body')?.addEventListener('click', e => {
   const btnDesc = e.target.closest('[data-action="desconectar-ia"]');
   if (btnDesc) {
     e.stopPropagation();
-    const idConta = btnDesc.dataset.iasDesconectar;
-    const atual = obterContasOficiais();
-    const novaLista = atual.filter(x => x.id !== idConta);
-    if (novaLista.length !== atual.length) {
-      persistirContasIaImediato(novaLista);
+    fecharTodosPopovers();
+    $('btn-topbar-ias').focus();
+    desconectarIA(btnDesc.dataset.iasDesconectar);
+  }
+});
+
+async function desconectarIA(id) {
+  const conta = contas[id];
+  if (!conta) return;
+  if (configServidor.confirmacoes?.excluirAgenteOuConta !== false) {
+    const confirmar = await pedirConfirmacao('Desconectar IA', `Remover a conexão “${conta.nome}” do Ayllu? Agentes vinculados a ela podem precisar de outra conta.`);
+    if (!confirmar) {
+      renderizarClisDetectadas();
+      return;
     }
   }
+  const atual = obterContasOficiais();
+  if (atual.some(c => c.id === id && c.nome === conta.nome && c.adapter === conta.adapter)) {
+    persistirContasIaImediato(atual.filter(c => c.id !== id));
+  }
+}
+
+$('contas-api').addEventListener('click', event => {
+  const botao = event.target.closest('[data-desconectar-api]');
+  if (botao) desconectarIA(botao.dataset.desconectarApi);
 });
 
 $('btn-pop-ias-cfg')?.addEventListener('click', () => {
-  $('pop-topbar-ias')?.classList.remove('aberto');
+  fecharTodosPopovers();
   alternarSuperficie('config', 'pane-motores');
+  document.querySelector('[data-sub="sub-mot-contas"]').click();
 });
 $('btn-pop-ias-add')?.addEventListener('click', () => {
-  $('pop-topbar-ias')?.classList.remove('aberto');
+  fecharTodosPopovers();
   abrirModalConectarIA('cli');
 });
 
-function renderizarFiltrosChips() {
-  const bar = $('filtros-bar');
-  bar.innerHTML = '';
-  for (const c of Object.values(contas)) {
-    const bt = document.createElement('button');
-    bt.type = 'button';
-    bt.className = 'chip' + (filtroAtivo === `conta:${c.id}` ? ' ativo' : '');
-    bt.dataset.f = `conta:${c.id}`;
-    const sp = document.createElement('span');
-    sp.className = 'badge-sm';
-    sp.style.background = c.cor || '#64748b';
-    sp.textContent = c.id;
-    bt.append(sp, ' ' + c.nome);
-    bar.append(bt);
-  }
-  for (const [f, icoNome, lbl] of [['ativos', 'zap', 'Ativos'], ['dormindo', 'moon', 'Dormindo']]) {
-    const bt = document.createElement('button');
-    bt.type = 'button';
-    bt.className = 'chip' + (filtroAtivo === f ? ' ativo' : '');
-    bt.dataset.f = f;
-    bt.innerHTML = `${icone(icoNome, 12)} <span>${lbl}</span>`;
-    bar.append(bt);
+function atualizarFiltrosAgentes() {
+  const filtro = $('filtros-bar');
+  const grupo = $('ag-contas-filtro');
+  const lista = Object.values(contas);
+  // Preserva o seletor aberto durante atualizações de estado da cidade.
+  if (grupo.children.length !== lista.length || lista.some((c, i) =>
+    grupo.children[i].value !== `conta:${c.id}` || grupo.children[i].textContent !== (c.nome || c.id)
+  )) grupo.replaceChildren(...lista.map(c => new Option(c.nome || c.id, `conta:${c.id}`)));
+  grupo.hidden = !lista.length;
+  filtro.value = filtroAtivo;
+  if (filtro.selectedIndex < 0) filtroAtivo = filtro.value = '';
+  const limpar = $('ag-limpar-filtro');
+  limpar.hidden = !filtroAtivo;
+  if (filtroAtivo) {
+    const nome = filtro.selectedOptions[0].textContent;
+    limpar.firstElementChild.textContent = nome;
+    limpar.setAttribute('aria-label', `Remover filtro: ${nome}`);
   }
 }
 
@@ -1536,20 +1607,18 @@ function iconePorStatusTipo(tipo) {
 function renderizarSidebar() {
   const cont = $('lista-salas');
   const buscaBox = $('esq-busca-box');
-  const filtrosBar = $('filtros-bar');
   const agenteFocado = document.activeElement?.dataset.cardAgente;
   cont.innerHTML = '';
   const p = projetoAtivo();
   if (!p) {
     if (buscaBox) buscaBox.style.display = 'none';
-    if (filtrosBar) filtrosBar.style.display = 'none';
     cont.innerHTML = `
       <div class="esq-empty">
         <b>Cidade pronta</b>
         <p>Funde um projeto local em um dos lotes para montar sua equipe.</p>
         <div class="esq-empty-actions">
           <button class="cfg-btn-primary" type="button" id="btn-esq-fundar">${icone('plus', 13)} Fundar projeto</button>
-          <button class="cfg-btn" type="button" id="btn-esq-agentes">Configurar agentes</button>
+          <button class="cfg-btn" type="button" id="btn-esq-agentes">Gerenciar provedores</button>
         </div>
       </div>
     `;
@@ -1558,7 +1627,6 @@ function renderizarSidebar() {
     return;
   }
   if (buscaBox) buscaBox.style.display = '';
-  if (filtrosBar) filtrosBar.style.display = '';
   const q = termoBusca.toLowerCase().trim();
   const salasOrd = [...(p.salas || [])].sort((a, b) => (a.id === 'presidencia' ? -1 : b.id === 'presidencia' ? 1 : 0));
 
@@ -1570,7 +1638,7 @@ function renderizarSidebar() {
       if (filtroAtivo.startsWith('conta:') && a.conta !== filtroAtivo.slice(6)) return false;
       if (filtroAtivo === 'ativos' && a.estado !== 'trabalhando') return false;
       if (filtroAtivo === 'dormindo' && a.estado !== 'dormindo') return false;
-      if (q && !`${a.nome} ${a.papel} ${s.nome} conta ${a.conta}`.toLowerCase().includes(q)) return false;
+      if (q && !`${a.nome} ${a.papel} ${s.nome} conta ${a.conta} ${contas[a.conta]?.nome || ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
     if (!membros.length && (q || filtroAtivo || (s.tipo !== 'trabalho' && s.id !== 'presidencia'))) continue;
@@ -1580,7 +1648,7 @@ function renderizarSidebar() {
 
     const tit = document.createElement('div');
     tit.className = 'grupo-titulo' + (s.id === 'presidencia' ? ' vip' : '');
-    if (s.id === 'presidencia') tit.insertAdjacentHTML('beforeend', icone('crown', 13));
+    tit.title = s.caminho || '';
     const nomeS = document.createElement('span');
     nomeS.textContent = s.nome;
     const qtd = document.createElement('span');
@@ -1588,10 +1656,7 @@ function renderizarSidebar() {
     qtd.textContent = membros.length;
     tit.append(nomeS, qtd);
 
-    const camS = document.createElement('div');
-    camS.className = 'grupo-caminho';
-    camS.textContent = s.id === 'presidencia' ? `${s.caminho} · Sala Exclusiva` : (s.caminho || '');
-    grupo.append(tit, camS);
+    grupo.append(tit);
 
     for (const a of membros) {
       const card = document.createElement('button');
@@ -1612,7 +1677,7 @@ function renderizarSidebar() {
         me.className = 'mini-energia';
         const bar = document.createElement('i');
         bar.style.width = `${a.energia}%`;
-        bar.style.background = a.energia > 50 ? '#34d399' : a.energia > 20 ? '#f59e0b' : '#ef4444';
+        bar.style.background = a.energia > 20 ? '#a9b4af' : '#ce9967';
         me.append(bar);
         rw.append(me);
       }
@@ -1625,22 +1690,24 @@ function renderizarSidebar() {
       const nm = document.createElement('span');
       nm.className = 'ag-nome';
       nm.textContent = a.nome;
-      const bConta = document.createElement('span');
-      bConta.className = 'badge-sm';
-      bConta.style.background = contas[a.conta]?.cor || '#64748b';
-      bConta.textContent = a.conta || 'A';
+      card.title = [a.nome, contas[a.conta]?.nome || a.conta, a.statusTexto].filter(Boolean).join(' · ');
+      card.dataset.estado = a.estado;
+      card.setAttribute('aria-pressed', String(selecionadoId === a.id));
       const tmp = document.createElement('span');
       tmp.className = 'ag-tempo';
       tmp.dataset.agTempo = a.id;
       tmp.textContent = formatarTempoRelativo(a);
-      l1.append(nm, bConta, tmp);
+      l1.append(nm);
+      // O tempo ocioso continua disponível no inspetor.
+      if (a.estado !== 'ocioso') l1.append(tmp);
 
       const l2 = document.createElement('span');
       l2.className = `ag-linha2 ${a.statusTipo || ''}`;
-      l2.insertAdjacentHTML('beforeend', iconePorStatusTipo(a.statusTipo));
       const stSpan = document.createElement('span');
       stSpan.style.cssText = 'overflow:hidden;text-overflow:ellipsis';
-      stSpan.textContent = a.statusTexto || 'Aguardando instruções';
+      stSpan.textContent = a.statusTexto && a.statusTexto !== 'Aguardando instruções'
+        ? a.statusTexto : 'Disponível';
+      if (contas[a.conta]) l2.insertAdjacentHTML('beforeend', aiIcon(contas[a.conta], 13, a.modeloProprio));
       l2.append(stSpan);
 
       corpo.append(l1, l2);
@@ -1648,6 +1715,12 @@ function renderizarSidebar() {
       grupo.append(card);
     }
     cont.append(grupo);
+  }
+  if (!cont.childElementCount) {
+    const vazio = document.createElement('div');
+    vazio.className = 'esq-empty';
+    vazio.textContent = q || filtroAtivo ? 'Nenhum agente corresponde à busca ou ao filtro.' : 'Nenhum agente configurado.';
+    cont.append(vazio);
   }
   if (agenteFocado) cont.querySelector(`[data-card-agente="${CSS.escape(agenteFocado)}"]`)?.focus();
 }
@@ -1660,11 +1733,14 @@ setInterval(() => {
   if (selecionadoId && ag[selecionadoId]) atualizarDadosInspetor(ag[selecionadoId]);
 }, 1000);
 
+// Limpeza local do painel. A conversa e as entregas compartilham p.logs.
+const atividadeLimpaAte = new Map();
 function renderizarLogs() {
   const el = $('log');
   el.innerHTML = '';
   const p = projetoAtivo();
-  const lista = p?.logs || [];
+  const corte = atividadeLimpaAte.get(p?.id);
+  const lista = (p?.logs || []).filter(item => corte == null || item.ts > corte);
   if ($('ativ-count-lbl')) $('ativ-count-lbl').textContent = lista.length ? `(${lista.length})` : '';
   if (!lista.length) {
     el.innerHTML = '<div style="padding:18px 12px;text-align:center;font-size:12px;color:var(--mt)">Nenhuma atividade registrada ainda.</div>';
@@ -1719,13 +1795,19 @@ function adicionarLinhaLog(m, rolar = true) {
   msg.append(mSpan);
 
   row.append(h, quem, sala, msg);
-  $('log').append(row);
-  if (rolar) $('log').scrollTop = $('log').scrollHeight;
+  const painel = $('log');
+  if (rolar && !painel.firstElementChild?.classList.contains('log-row')) painel.replaceChildren();
+  painel.append(row);
+  if (rolar) {
+    $('ativ-count-lbl').textContent = `(${painel.childElementCount})`;
+    painel.scrollTop = painel.scrollHeight;
+  }
 }
 
 function abrirInspetor(id) {
   const a = ag[id];
   if (!a) return;
+  exibirAcoesAgente(false);
   $('inspetor').style.display = 'block';
   atualizarDadosInspetor(a);
 }
@@ -1733,23 +1815,41 @@ function abrirInspetor(id) {
 function atualizarDadosInspetor(a) {
   $('ins-img').src = gerarRetratoDataURL(a.id, a.visual);
   $('ins-nome').textContent = a.nome;
-  $('ins-conta').textContent = a.conta || 'A';
-  $('ins-conta').style.background = contas[a.conta]?.cor || '#64748b';
+  const contaAgente = contas[a.conta];
+  const rotulo = contaAgente?.nome || a.conta || 'Sem conta';
+  const modelo = a.modeloProprio || contaAgente?.modelo || '';
+  if ($('ins-conta').textContent !== rotulo || $('ins-conta').dataset.modelo !== modelo) {
+    $('ins-conta').dataset.modelo = modelo;
+    $('ins-conta').innerHTML = (contaAgente ? aiIcon(contaAgente, 15, a.modeloProprio) : '') + esc(rotulo);
+  }
   const papeis = { 'lider': 'Diretor Geral · Presidência', 'engenheiro-de-prompt': 'Engenheiro de Prompt', 'codador': 'Engenheiro de Software', 'revisor': 'Engenheiro de Qualidade' };
   $('ins-papel').textContent = `${papeis[a.papel] || a.papel} · ${formatarTempoRelativo(a)}`;
   const proj = projetos.find(p => p.id === a.projetoId);
   const sNome = proj?.salas?.find(s => s.id === a.sala)?.nome || a.sala;
   $('ins-sala').textContent = `${proj?.nome || ''} · ${sNome}`;
   const limEf = a.limiteEfetivo ?? a.limite ?? 0;
-  $('ins-energia-lbl').textContent = limEf ? `Energia: ${a.energia}%` : 'Sem teto fixo (cooldown apenas em 429)';
+  $('ins-energia-lbl').textContent = limEf ? `Energia: ${a.energia}%` : 'Sem limite fixo';
   $('ins-tokens').textContent = limEf ? `${a.usados} / ${limEf} tok` : `${a.usados} tok`;
+  $('ins-barra').parentElement.hidden = !limEf;
   $('ins-barra').style.width = `${a.energia}%`;
-  $('ins-barra').style.background = a.energia > 50 ? '#34d399' : a.energia > 20 ? '#f59e0b' : '#ef4444';
+  $('ins-barra').style.background = a.energia > 20 ? '#a9b4af' : '#ce9967';
   $('ins-prev').textContent = a.ultimaEntrega || a.statusTexto || 'Nenhuma entrega registrada até o momento.';
-  $('ins-dormir').style.display = a.papel === 'lider' ? 'none' : 'inline-flex';
+  $('ins-dormir').style.display = a.papel === 'lider' || a.estado === 'dormindo' ? 'none' : 'inline-flex';
   $('ins-acordar').style.display = (a.estado === 'dormindo' || a.usados > 0) && a.papel !== 'lider' ? 'inline-flex' : 'none';
 }
 
+function exibirAcoesAgente(aberto) {
+  $('ins-acoes').hidden = !aberto;
+  $('ins-mais').setAttribute('aria-expanded', String(aberto));
+}
+$('ins-mais').onclick = () => exibirAcoesAgente($('ins-acoes').hidden);
+$('ins-acoes').onclick = () => exibirAcoesAgente(false);
+$('inspetor').addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || $('ins-acoes').hidden) return;
+  e.stopPropagation();
+  exibirAcoesAgente(false);
+  $('ins-mais').focus();
+});
 $('ins-fechar').onclick = () => { selecionadoId = null; $('inspetor').style.display = 'none'; renderizarSidebar(); };
 $('ins-dormir').onclick = () => { if (selecionadoId) enviar({ t: 'dormir', id: selecionadoId }); };
 $('ins-acordar').onclick = () => { if (selecionadoId) enviar({ t: 'acordar', id: selecionadoId }); };
@@ -1763,7 +1863,8 @@ $('ins-pedir').onclick = () => {
   }
   agenteAlvoDireto = a.papel === 'codador' ? a.id : '';
   if ([...$('sala-alvo').options].some(o => o.value === a.sala)) $('sala-alvo').value = a.sala;
-  $('cmd-titulo-txt').textContent = a.papel === 'codador' ? `Tarefa direta · ${a.nome}` : `${projetoAtivo()?.nome || ''} · Diretor Geral`;
+  $('modo-pedido').value = 'tarefa';
+  atualizarModoPedido();
   focarCompositorChat();
 };
 
@@ -1878,7 +1979,7 @@ function atualizarStatusBarConfig() {
       $('sb-uso-contas').innerHTML = '<i class="sb-dot-warn"></i> Sem IA conectada';
     } else {
       const prontas = listaContas.filter(c => c.pronta).length;
-      $('sb-uso-contas').innerHTML = `<i class="sb-dot-ok"></i> ${prontas} ${prontas === 1 ? 'IA conectada' : 'IAs conectadas'} · ${totalTok.toLocaleString('pt-BR')} tok`;
+      $('sb-uso-contas').innerHTML = `${aiGroup(listaContas.filter(c => c.pronta))} ${prontas} ${prontas === 1 ? 'IA conectada' : 'IAs conectadas'} · ${totalTok.toLocaleString('pt-BR')} tok`;
     }
   }
   const clisAg = clisDetectadas.filter(c => c.categoria === 'agente-cli');
@@ -2425,7 +2526,7 @@ function alternarCliComoConta(item, ativar, { onboarding = false } = {}) {
     const padraoAtual = rascunho?.agentesConfig?.agentePadrao || configServidor?.agentesConfig?.agentePadrao || '';
     if (!padraoAtual) agentePadrao = item.id;
   } else if (idx >= 0) {
-    novaLista.splice(idx, 1);
+    return desconectarIA(novaLista[idx].id);
   } else {
     return;
   }
@@ -2458,6 +2559,17 @@ function renderizarClisDetectadas() {
   const instaladas = clisIa.filter(c => c.instalado);
   const disponiveis = clisIa.filter(c => !c.instalado);
   const contasLista = obterContasOficiais();
+  const apis = contasLista.filter(c => c.adapter !== 'cli' && c.adapter !== 'demo');
+  $('sec-contas-api').hidden = !apis.length;
+  $('contas-api').innerHTML = apis.map(c => `
+    <div class="cfg-row">
+      ${aiIcon(c, 22)}
+      <div class="cfg-row-info">
+        <div class="cfg-row-title">${esc(c.nome)}</div>
+        <div class="cfg-row-desc mono">${esc(c.modelo || c.adapter)}</div>
+      </div>
+      <button type="button" class="cfg-btn ghost-danger" data-desconectar-api="${esc(c.id)}">${msgConfig('Desconectar', 'Disconnect')}</button>
+    </div>`).join('');
   const padraoId = (rascunho?.agentesConfig?.agentePadrao || configServidor?.agentesConfig?.agentePadrao || '') || instaladas[0]?.id || '';
 
   // =========================================================================
@@ -2487,7 +2599,7 @@ function renderizarClisDetectadas() {
     r.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;flex-wrap:wrap">
         <div class="cfg-row-info" style="display:flex;align-items:center;gap:11px;cursor:pointer;min-width:200px;flex:1" data-cli-exp>
-          <span style="width:28px;height:28px;border-radius:7px;background:#16161a;border:1px solid rgba(255,255,255,0.14);display:grid;place-items:center;color:#e4e4e7;flex-shrink:0">${icone('terminal', 14)}</span>
+          ${aiIcon(item, 22)}
           <div style="min-width:0">
             <div class="cfg-row-title">
               <span>${esc(item.nome)}</span>
@@ -2533,7 +2645,7 @@ function renderizarClisDetectadas() {
 
         ${profile.supportsModel ? `
         <div class="ag-exp-row">
-          <div class="ag-exp-lbl"><span>Modelo</span></div>
+          <div class="ag-exp-lbl">${aiIcon(item, 15, pref.modelo)} <span>Modelo</span></div>
           <div class="ag-exp-ctrl">
             <select class="cfg-select mono-in" data-exp-modelo style="min-width:210px">
               <option value="" ${!pref.modelo ? 'selected' : ''}>Padrão do agente</option>
@@ -2714,7 +2826,7 @@ function renderizarClisDetectadas() {
     r.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;flex-wrap:wrap">
         <div class="cfg-row-info" style="display:flex;align-items:center;gap:11px;cursor:pointer;min-width:200px;flex:1" data-cli-exp>
-          <span style="width:28px;height:28px;border-radius:7px;background:#16161a;border:1px solid rgba(255,255,255,0.06);display:grid;place-items:center;color:#71717a;flex-shrink:0">${icone('terminal', 14)}</span>
+          ${aiIcon(item, 22)}
           <div style="min-width:0">
             <div class="cfg-row-title"><span>${esc(item.nome)}</span></div>
             <div class="cfg-row-desc mono" data-cli-preview="${esc(item.id)}" style="font-size:11px">${esc(previewLine)}</div>
@@ -2909,7 +3021,7 @@ function renderizarModalConectarIaClis() {
     return `
       <div class="cfg-row">
         <div class="cfg-row-info">
-          <div class="cfg-row-title"><span>${esc(item.nome)}</span> <code class="mono" style="font-size:11px;color:var(--cfg-muted)">${esc(item.comando)}</code></div>
+          <div class="cfg-row-title">${aiIcon(item, 18)}<span>${esc(item.nome)}</span> <code class="mono" style="font-size:11px;color:var(--cfg-muted)">${esc(item.comando)}</code></div>
           <div class="cfg-row-desc mono" style="font-size:11px">${esc(item.caminho)}${item.versao ? ' · ' + esc(item.versao) : ''}</div>
         </div>
         <div class="cfg-row-ctrl" style="display:flex;align-items:center;gap:6px">
@@ -2940,6 +3052,14 @@ $('con-ia-pane-cli')?.addEventListener('click', e => {
   }
 });
 
+function atualizarMarcasApi() {
+  const provedor = $('con-api-provedor').value;
+  const modelo = $('con-api-modelo').value.trim();
+  $('con-api-marca').innerHTML = provedor ? aiIcon(provedor) : '';
+  $('con-modelo-marca').innerHTML = provedor ? aiIcon({ modelo, adapter: provedor }) : '';
+}
+$('con-api-modelo').addEventListener('input', atualizarMarcasApi);
+
 function abrirModalConectarIA(abaInicial = 'cli') {
   renderizarModalConectarIaClis();
   if ($('con-api-provedor')) $('con-api-provedor').value = '';
@@ -2949,6 +3069,7 @@ function abrirModalConectarIA(abaInicial = 'cli') {
   if ($('con-api-env')) $('con-api-env').value = '';
   if ($('con-api-url')) $('con-api-url').value = '';
   if ($('con-api-erro')) $('con-api-erro').textContent = '';
+  atualizarMarcasApi();
   alternarAbaModalConectarIA(abaInicial);
   if ($('modal-conectar-ia')) $('modal-conectar-ia').style.display = 'grid';
 }
@@ -2959,11 +3080,14 @@ $('con-ia-tabs')?.addEventListener('click', e => {
 });
 
 $('con-api-provedor')?.addEventListener('change', e => {
+  // A chave digitada só pode acompanhar o provedor para o qual foi informada.
+  $('con-api-key').value = '';
   const pr = PRESETS_API_MODAL[e.target.value];
   if ($('con-api-erro')) $('con-api-erro').textContent = '';
-  if (!pr) return;
+  if (!pr) return atualizarMarcasApi();
   if ($('con-api-nome')) $('con-api-nome').value = pr.nome;
   if ($('con-api-modelo')) $('con-api-modelo').value = pr.modelo;
+  atualizarMarcasApi();
   if ($('con-api-env')) $('con-api-env').value = pr.env;
   if ($('con-api-url')) $('con-api-url').value = pr.url;
   if ($('con-api-key-wrap')) $('con-api-key-wrap').style.display = pr.exigeChave ? '' : 'none';
@@ -2982,7 +3106,7 @@ $('btn-con-api-confirmar')?.addEventListener('click', () => {
   const cor = CORES_CONTAS_IA[novaLista.length % CORES_CONTAS_IA.length];
   const nome = $('con-api-nome')?.value.trim() || pr.nome;
   const modelo = $('con-api-modelo')?.value.trim() || pr.modelo;
-  const apiKey = $('con-api-key')?.value.trim() || '';
+  const apiKey = pr.exigeChave ? $('con-api-key').value.trim() : '';
   const chaveEnv = $('con-api-env')?.value.trim() || pr.env;
   const url = $('con-api-url')?.value.trim() || pr.url;
   novaLista.push({
@@ -3050,16 +3174,16 @@ function renderizarSidebarAgentes() {
 
   if (chipsBox) {
     chipsBox.innerHTML = '';
-    const mkChip = (val, label, cor = null) => {
+    const mkChip = (val, label, conta = null) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'ag-chip' + (agFiltroConta === val ? ' ativo' : '');
-      b.innerHTML = `${cor ? `<i class="ag-chip-dot" style="background:${esc(cor)}"></i>` : ''}<span>${esc(label)}</span>`;
+      b.innerHTML = `${conta ? aiIcon(conta, 14) : ''}<span>${esc(label)}</span>`;
       b.onclick = () => { agFiltroConta = val; renderizarSidebarAgentes(); };
       chipsBox.append(b);
     };
     mkChip('', 'Todos');
-    rascunho.contas.forEach(c => mkChip(c.id, c.nome, c.cor || '#64748b'));
+    rascunho.contas.forEach(c => mkChip(c.id, c.nome, c));
   }
 
   const q = agFiltroTexto.toLowerCase().trim();
@@ -3112,7 +3236,7 @@ function renderizarSidebarAgentes() {
           <div class="ag-item-nome">${esc(a.nome)}</div>
           <div class="ag-item-sub">
             <span>${esc(a.especializacao || ROTULO_PAPEL[a.papel] || a.papel)}</span>
-            <span class="ag-conta-pill"><i class="ag-chip-dot" style="background:${esc(cObj?.cor || '#64748b')}"></i>${esc(cObj?.nome || ('Conta ' + a.conta))}</span>
+            <span class="ag-conta-pill">${aiIcon(cObj, 13, a.modelo)}${esc(cObj?.nome || ('Conta ' + a.conta))}</span>
           </div>
         </div>
       `;
@@ -3297,13 +3421,13 @@ function renderizarConfigAgentes() {
         <div class="ag-grid-2">
           <div class="cfg-field">
             <label style="display:flex;align-items:center;gap:6px">
-              <i class="ag-chip-dot" style="background:${esc(contaAtual?.cor || '#64748b')}"></i>
+              ${aiIcon(contaAtual, 15)}
               <span>Conta vinculada</span>
             </label>
             <select class="cfg-select" data-ak="conta">${opcoesContas}</select>
           </div>
           <div class="cfg-field">
-            <label>Modelo específico</label>
+            <label for="ag-modelo-sel"><span id="ag-modelo-marca">${aiIcon(contaAtual, 15, modVal)}</span>Modelo específico</label>
             <select class="cfg-select mono-in" id="ag-modelo-sel">${opcoesModelos}</select>
             <input class="cfg-input mono-in" id="ag-modelo-custom" style="margin-top:6px;display:${ehModCustom ? 'block' : 'none'}" placeholder="Ex.: openrouter/anthropic/claude-3.7-sonnet" value="${esc(modVal)}">
           </div>
@@ -3521,6 +3645,12 @@ function renderizarConfigAgentes() {
   // Modelo Combobox + Custom
   const modSel = $('ag-modelo-sel'), modCus = $('ag-modelo-custom');
   if (modSel && modCus) {
+    const mostrarMarca = () => {
+      const modelo = modSel.value === '__custom__' ? modCus.value : modSel.value;
+      $('ag-modelo-marca').innerHTML = aiIcon(contaAtual, 15, modelo);
+    };
+    modSel.addEventListener('change', mostrarMarca);
+    modCus.addEventListener('input', mostrarMarca);
     modSel.onchange = () => {
       if (modSel.value === '__custom__') {
         modCus.style.display = 'block';
@@ -4634,9 +4764,16 @@ $('btn-testar-notif')?.addEventListener('click', () => {
 });
 
 // Comandos Rápidos (Settings + Campus Dock)
+function aplicarDestinoComando(c) {
+  if (c.salaAlvo && [...$('sala-alvo').options].some(o => o.value === c.salaAlvo)) {
+    $('sala-alvo').value = c.salaAlvo;
+    $('sala-alvo').onchange();
+  }
+}
 function renderizarComandosRapidosCampus() {
   const bar = $('campus-quick-cmds');
   if (!bar) return;
+  atualizarModoPedido();
   const cmds = configServidor.comandosRapidos || [];
   bar.innerHTML = '';
   if (!cmds.length) { bar.style.display = 'none'; return; }
@@ -4648,9 +4785,10 @@ function renderizarComandosRapidosCampus() {
     b.title = c.prompt || '';
     b.innerHTML = `${icone('command', 11)} <span>${esc(c.titulo)}</span>`;
     b.onclick = () => {
-      if (c.salaAlvo && [...$('sala-alvo').options].some(o => o.value === c.salaAlvo)) $('sala-alvo').value = c.salaAlvo;
+      aplicarDestinoComando(c);
       $('t').value = c.prompt || '';
       $('t').focus();
+      ajustarAlturaPromptDiretor();
     };
     bar.append(b);
   }
@@ -4739,7 +4877,7 @@ const LISTA_ATALHOS = [
   { id: 'panoramica', tecla: 'p', keys: [MOD_KEY, ALT_KEY, 'P'], desc: 'Alternar Panorâmica', cat: 'Cidade', alvos: ['btn-visao-cidade'] },
   { id: 'agentes', tecla: 'a', keys: [MOD_KEY, ALT_KEY, 'A'], desc: 'Buscar agentes', cat: 'Cidade', alvos: ['busca', 'btn-reabrir-esq'] },
   { id: 'diretor', tecla: 'm', keys: [MOD_KEY, ALT_KEY, 'M'], desc: 'Focar o pedido ao Diretor Geral', cat: 'Cidade', alvos: ['t', 'btn-reabrir-chat'] },
-  { id: 'projeto', tecla: 'o', keys: [MOD_KEY, ALT_KEY, 'O'], desc: 'Trocar de projeto', cat: 'Cidade', alvos: ['sel-projeto-hud', 'sel-projeto-chat'] },
+  { id: 'projeto', tecla: 'o', keys: [MOD_KEY, ALT_KEY, 'O'], desc: 'Trocar de projeto', cat: 'Cidade', alvos: ['sel-projeto-hud'] },
   { id: 'enviar', tecla: 'Enter', keys: [MOD_KEY, 'Enter'], desc: 'Enviar pedido ao Diretor Geral', cat: 'Cidade', alvos: ['env', 'onboarding-texto'] },
   { id: 'paleta', tecla: 'k', keys: [MOD_KEY, 'K'], desc: 'Abrir paleta de comandos', cat: 'Global' },
   { id: 'config', tecla: 'f', keys: [MOD_KEY, 'F'], desc: 'Buscar nas Configurações', cat: 'Configurações', alvos: ['cfg-busca-input'] },
@@ -5285,7 +5423,7 @@ function renderizarPresetsMcp() {
   }
 }
 
-function abrirModalMcp(mcp = null) {
+function abrirModalMcp(mcp = null, personalizado = false) {
   mcpEditId = mcp ? mcp.id : null;
   mcpPresetSel = mcp?.template || '';
   $('mcp-modal-title').innerHTML = `${icone('plug', 16)} ${mcp ? 'Editar Servidor MCP' : 'Adicionar Servidor MCP'}`;
@@ -5294,12 +5432,15 @@ function abrirModalMcp(mcp = null) {
     selEsc.innerHTML = `<option value="global">Global (todos os projetos)</option>` +
       projetos.map(p => `<option value="${esc(p.id)}">Projeto: ${esc(p.nome)}</option>`).join('');
   }
-  const modoInicial = mcp ? 'custom' : 'catalogo';
+  const modoInicial = mcp || personalizado ? 'custom' : 'catalogo';
   $('mcp-modo-tabs')?.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('ativo', b.dataset.mmodo === modoInicial));
   if ($('mcp-sec-catalogo')) $('mcp-sec-catalogo').style.display = modoInicial === 'catalogo' ? 'block' : 'none';
 
   if (mcp) {
     preencherFormMcp(mcp);
+  } else if (personalizado) {
+    preencherFormMcp({});
+    renderizarPresetsMcp();
   } else {
     mcpPresetSel = TEMPLATES_MCP[0].id;
     preencherFormMcp(TEMPLATES_MCP[0]);
@@ -5308,16 +5449,17 @@ function abrirModalMcp(mcp = null) {
   $('modal-mcp-editor').style.display = 'grid';
 }
 
-$('btn-novo-mcp')?.addEventListener('click', () => abrirModalMcp(null));
+$('btn-novo-mcp')?.addEventListener('click', () => abrirModalMcp(null, true));
 $('mcp-modo-tabs')?.addEventListener('click', e => {
   const b = e.target.closest('.seg-btn');
   if (!b) return;
   const modo = b.dataset.mmodo;
   $('mcp-modo-tabs').querySelectorAll('.seg-btn').forEach(x => x.classList.toggle('ativo', x === b));
   if ($('mcp-sec-catalogo')) $('mcp-sec-catalogo').style.display = modo === 'catalogo' ? 'block' : 'none';
-  if (modo === 'custom' && !mcpEditId) {
+  if (modo === 'custom' && !mcpEditId && mcpPresetSel) {
     mcpPresetSel = '';
-    preencherFormMcp({ nome: '', descricao: '', transporte: 'stdio', comando: 'npx', args: [], url: '', env: {}, escopo: 'global' });
+    preencherFormMcp({});
+    renderizarPresetsMcp();
   }
 });
 $('mcp-ed-transporte')?.addEventListener('change', e => alternarTransporteMcpUI(e.target.value));
@@ -5355,6 +5497,7 @@ $('btn-mcp-salvar')?.addEventListener('click', () => {
 
 // 4 Popovers Flutuantes da Barra de Status
 function fecharTodosPopovers() {
+  $('btn-topbar-ias').setAttribute('aria-expanded', 'false');
   document.querySelectorAll('.sb-popover.aberto, .topbar-ias-pop.aberto').forEach(p => p.classList.remove('aberto'));
 }
 
@@ -5402,7 +5545,7 @@ function renderizarPopoverUso() {
       <div class="pop-acc-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px">
           <span style="display:flex;align-items:center;gap:6px;min-width:0">
-            <span class="badge-sm" style="background:${esc(c.cor || '#64748b')}">${esc(c.id)}</span>
+            <span title="${esc(c.id)}">${aiIcon(c, 16)}</span>
             <b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.nome)}</b>
             <span class="st-tag ${statusCls}" style="font-size:10px;padding:1px 6px">${statusLbl}</span>
           </span>
@@ -5431,7 +5574,7 @@ function renderizarPopoverClis() {
   const iaHtml = clisIa.map(c => `
     <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 4px;border-bottom:1px solid rgba(255,255,255,0.05)" title="${esc(c.instalado ? (c.caminho || c.comando) : (c.installCmd ? 'Instalar: ' + c.installCmd : c.comando))}">
       <div style="min-width:0">
-        <div style="font-size:12px;font-weight:600;color:var(--cfg-ink)">${esc(c.nome)}</div>
+        <div style="font-size:12px;font-weight:600;color:var(--cfg-ink)">${aiIcon(c, 16)}${esc(c.nome)}</div>
         <div class="mono" style="font-size:10px;color:var(--cfg-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.instalado ? (c.versao || c.comando) : (c.installCmd || c.comando))}</div>
       </div>
       <span class="st-tag ${c.instalado ? 'ok' : ''}" style="font-size:10px">${c.instalado ? 'Instalado' : 'Não instalado'}</span>
@@ -5627,12 +5770,27 @@ function fwCriarAbaLauncher() {
   return tab;
 }
 
+// Cada aba permanece vinculada ao projeto onde foi aberta, inclusive durante respostas assíncronas.
+function fwContexto() {
+  const projeto = projetoAtivo();
+  return { id: projeto?.id || '', nome: projeto?.nome || 'Local', pasta: projeto?.pasta || '' };
+}
+
+function fwEnviar(tab, dados) {
+  const { id, pasta } = tab.projeto;
+  const valido = id ? projetos.some(p => p.id === id && p.pasta === pasta) : !projetos.length;
+  if (valido && enviar({ ...dados, projetoId: id })) return;
+  const aviso = $('fw-aviso');
+  aviso.textContent = valido ? 'Sem conexão. Tente novamente.' : 'Projeto indisponível. Abra outra aba para o projeto atual.';
+  aviso.hidden = false;
+}
+
 function fwCriarAbaTerminal(substituirLauncher = true) {
   fwState.seq++;
   const num = fwState.tabs.filter(t => t.tipo === 'terminal').length + 1;
   const sid = `fw_term_${fwState.seq}`;
   termHistorico[sid] = [`Sessão Terminal ${num} em ${projetoAtivo()?.pasta || 'workspace local'}`];
-  const tab = { id: sid, tipo: 'terminal', titulo: `Terminal ${num}`, hist: [], histIdx: -1 };
+  const tab = { id: sid, projeto: fwContexto(), tipo: 'terminal', titulo: `Terminal ${num}`, hist: [], histIdx: -1 };
   const idxL = substituirLauncher ? fwState.tabs.findIndex(t => t.id === fwState.ativaId && t.tipo === 'launcher') : -1;
   if (idxL >= 0) fwState.tabs[idxL] = tab;
   else fwState.tabs.push(tab);
@@ -5647,6 +5805,7 @@ function fwCriarAbaMarkdown(opts = {}) {
   const tab = {
     id: `fw_md_${fwState.seq}`,
     tipo: 'markdown',
+    projeto: opts.origem?.projeto || fwContexto(),
     titulo: opts.nome || `nota-${fwState.seq}.md`,
     caminho: opts.caminho || '',
     nome: opts.nome || `nota-${fwState.seq}.md`,
@@ -5654,7 +5813,8 @@ function fwCriarAbaMarkdown(opts = {}) {
     modo: 'editar',
     status: ''
   };
-  const idxL = fwState.tabs.findIndex(t => t.id === fwState.ativaId && (t.tipo === 'launcher' || t.tipo === 'abrir-md'));
+  const idxL = opts.origem ? fwState.tabs.indexOf(opts.origem)
+    : fwState.tabs.findIndex(t => t.id === fwState.ativaId && t.tipo === 'launcher');
   if (idxL >= 0) fwState.tabs[idxL] = tab;
   else fwState.tabs.push(tab);
   fwState.ativaId = tab.id;
@@ -5665,13 +5825,13 @@ function fwCriarAbaMarkdown(opts = {}) {
 
 function fwCriarAbaAbrirMd() {
   fwState.seq++;
-  const tab = { id: `fw_openmd_${fwState.seq}`, tipo: 'abrir-md', titulo: 'Abrir Markdown', itens: null, base: '' };
+  const tab = { id: `fw_openmd_${fwState.seq}`, tipo: 'abrir-md', projeto: fwContexto(), titulo: 'Abrir Markdown', itens: null, base: '' };
   const idxL = fwState.tabs.findIndex(t => t.id === fwState.ativaId && t.tipo === 'launcher');
   if (idxL >= 0) fwState.tabs[idxL] = tab;
   else fwState.tabs.push(tab);
   fwState.ativaId = tab.id;
   fwRenderizarTudo();
-  enviar({ t: 'listarNotasMd', projetoId: projetoAtivoId, tabId: tab.id });
+  fwEnviar(tab, { t: 'listarNotasMd', tabId: tab.id });
   return tab;
 }
 
@@ -5752,16 +5912,27 @@ function fwAtualizarTerminalSaida(sid) {
 }
 
 function fwReceberListaNotas(m) {
-  const tab = fwState.tabs.find(t => t.id === m.tabId && t.tipo === 'abrir-md') || fwState.tabs.find(t => t.tipo === 'abrir-md');
+  const tab = fwState.tabs.find(t => t.id === m.tabId && t.tipo === 'abrir-md');
   if (!tab) return;
+  if (m.ok === false) {
+    $('fw-aviso').textContent = m.erro || 'Erro ao listar notas';
+    $('fw-aviso').hidden = false;
+    return;
+  }
   tab.itens = m.itens || [];
   tab.base = m.base || 'Ayllu';
   if (fwState.ativaId === tab.id) fwRenderizarCorpo();
 }
 
 function fwReceberConteudoNota(m) {
-  if (!m.ok) { atualizarIndicadorSave(m.erro || 'Erro ao abrir nota', 'erro'); return; }
-  fwCriarAbaMarkdown({ caminho: m.caminho, nome: m.nome, conteudo: m.conteudo || '' });
+  const origem = fwState.tabs.find(t => t.id === m.tabId && t.tipo === 'abrir-md');
+  if (!origem) return;
+  if (!m.ok) {
+    $('fw-aviso').textContent = m.erro || 'Erro ao abrir nota';
+    $('fw-aviso').hidden = false;
+    return;
+  }
+  fwCriarAbaMarkdown({ origem, caminho: m.caminho, nome: m.nome, conteudo: m.conteudo || '' });
 }
 
 function fwReceberNotaSalva(m) {
@@ -5795,6 +5966,7 @@ function fwRenderizarAbas() {
     b.type = 'button';
     b.className = 'fw-tab';
     b.setAttribute('aria-pressed', String(ativa));
+    if (t.projeto) b.title = t.projeto.nome + ' · ' + t.titulo;
     b.innerHTML = `${icone(fwIconeAba(t.tipo), 12)}<span class="fw-tab-lbl">${esc(t.titulo)}</span>`;
     b.onclick = () => {
       fwState.ativaId = t.id;
@@ -5820,6 +5992,7 @@ function fwRenderizarAbas() {
 function fwRenderizarCorpo() {
   const body = $('fw-body');
   if (!body) return;
+  $('fw-aviso').hidden = true;
   const tab = fwState.tabs.find(t => t.id === fwState.ativaId);
   if (!tab) { body.innerHTML = ''; return; }
 
@@ -5863,10 +6036,10 @@ function fwRenderizarCorpo() {
   }
 
   if (tab.tipo === 'terminal') {
-    const promptLbl = `ayllu@${projetoAtivo()?.id || 'cidade'} $`;
+    const promptLbl = `ayllu@${tab.projeto.id || 'cidade'} $`;
     body.innerHTML = `
       <div class="fw-subbar">
-        <span class="mono" style="font-size:11px;color:#8e8e98;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(projetoAtivo()?.pasta || 'Diretório local')}</span>
+        <span class="mono" style="font-size:11px;color:#8e8e98;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(tab.projeto.pasta || 'Diretório local')}</span>
         <button type="button" class="fw-quick-chip" id="fw-term-limpar">Limpar</button>
         <button type="button" class="fw-quick-chip" id="fw-term-sys">Terminal externo</button>
       </div>
@@ -5878,7 +6051,7 @@ function fwRenderizarCorpo() {
     `;
     fwAtualizarTerminalSaida(tab.id);
     $('fw-term-limpar').onclick = () => { termHistorico[tab.id] = []; fwAtualizarTerminalSaida(tab.id); };
-    $('fw-term-sys').onclick = () => enviar({ t: 'abrirExterno', projetoId: projetoAtivoId, app: 'terminal' });
+    $('fw-term-sys').onclick = () => fwEnviar(tab, { t: 'abrirExterno', app: 'terminal' });
     const inp = $('fw-term-input');
     inp.addEventListener('keydown', e => {
       if (e.key === 'ArrowUp') {
@@ -5915,7 +6088,7 @@ function fwRenderizarCorpo() {
       } else if (low === 'clis') {
         clisDetectadas.forEach(c => buf.push(`  ${c.instalado ? '[OK]' : '[--]'} ${c.nome} (${c.comando})`));
       } else {
-        enviar({ t: 'executarTerminal', projetoId: projetoAtivoId, sessaoId: tab.id, comando: cmd });
+        fwEnviar(tab, { t: 'executarTerminal', sessaoId: tab.id, comando: cmd });
       }
       fwAtualizarTerminalSaida(tab.id);
     });
@@ -5925,6 +6098,7 @@ function fwRenderizarCorpo() {
   if (tab.tipo === 'markdown') {
     body.innerHTML = `
       <div class="fw-subbar">
+        <span class="fw-md-project">${esc(tab.projeto.nome)}</span>
         <input type="text" class="fw-url-in" id="fw-md-nome" value="${esc(tab.caminho || tab.nome)}" placeholder="nota.md" style="max-width:240px">
         <button type="button" class="fw-quick-chip" id="fw-md-modo">${tab.modo === 'editar' ? 'Visualizar' : 'Editar'}</button>
         <button type="button" class="btn-primario-white" id="fw-md-salvar" style="height:24px;padding:0 10px;font-size:11px">Salvar</button>
@@ -5950,7 +6124,7 @@ function fwRenderizarCorpo() {
       fwRenderizarCorpo();
     };
     $('fw-md-salvar').onclick = () => {
-      enviar({ t: 'salvarNotaMd', projetoId: projetoAtivoId, tabId: tab.id, caminho: tab.caminho, nome: tab.nome, conteudo: tab.conteudo });
+      fwEnviar(tab, { t: 'salvarNotaMd', tabId: tab.id, caminho: tab.caminho, nome: tab.nome, conteudo: tab.conteudo });
     };
     return;
   }
@@ -5968,7 +6142,7 @@ function fwRenderizarCorpo() {
           <button type="button" class="btn-primario-white" id="fw-openmd-criar" style="margin:6px auto 0">Nova Nota Markdown</button>
         </div>
       `;
-      $('fw-openmd-criar')?.addEventListener('click', () => fwCriarAbaMarkdown());
+      $('fw-openmd-criar')?.addEventListener('click', () => fwCriarAbaMarkdown({ origem: tab }));
       return;
     }
     body.innerHTML = `
@@ -5985,11 +6159,11 @@ function fwRenderizarCorpo() {
         `).join('')}
       </div>
     `;
-    $('fw-openmd-refresh').onclick = () => enviar({ t: 'listarNotasMd', projetoId: projetoAtivoId, tabId: tab.id });
+    $('fw-openmd-refresh').onclick = () => fwEnviar(tab, { t: 'listarNotasMd', tabId: tab.id });
     body.querySelectorAll('[data-md-idx]').forEach(b => {
       b.onclick = () => {
         const it = tab.itens[Number(b.dataset.mdIdx)];
-        if (it) enviar({ t: 'lerNotaMd', projetoId: projetoAtivoId, tabId: tab.id, caminho: it.caminho });
+        if (it) fwEnviar(tab, { t: 'lerNotaMd', tabId: tab.id, caminho: it.caminho });
       };
     });
     return;
@@ -6036,14 +6210,16 @@ function fwRenderizarCorpo() {
       if ($('fw-web-url')) $('fw-web-url').value = check.url;
     };
     $('fw-web-url').addEventListener('keydown', e => { if (e.key === 'Enter') irUrl(e.target.value); });
-    $('fw-web-reload').onclick = () => {
-      const check = validarUrlBrowserFlutuante(tab.url);
-      const fr = $('fw-web-frame');
-      if (fr) fr.src = check.ok ? check.url : 'about:blank';
-    };
+    $('fw-web-reload').onclick = () => irUrl($('fw-web-url').value);
     $('fw-web-ext').onclick = () => {
-      const check = validarUrlBrowserFlutuante(tab.url);
-      if (check.ok) window.open(check.url, '_blank', 'noopener,noreferrer');
+      const check = validarUrlBrowserFlutuante($('fw-web-url').value);
+      if (!check.ok) {
+        $('fw-web-aviso').textContent = check.motivo;
+        $('fw-web-aviso').style.display = 'block';
+        return;
+      }
+      $('fw-web-aviso').style.display = 'none';
+      window.open(check.url, '_blank', 'noopener,noreferrer');
     };
   }
 }
@@ -6057,7 +6233,7 @@ function alternarGavetaTerminal(forcar = null) {
   const abrir = forcar === null ? !fwState.aberta : Boolean(forcar);
   if (!abrir) { fwAbrirJanela(false); return; }
   fwAbrirJanela(true);
-  const abaTerm = fwState.tabs.find(t => t.tipo === 'terminal');
+  const abaTerm = fwState.tabs.find(t => t.tipo === 'terminal' && t.projeto.id === fwContexto().id);
   if (abaTerm) { fwState.ativaId = abaTerm.id; fwRenderizarTudo(); setTimeout(() => $('fw-term-input')?.focus(), 20); }
   else fwCriarAbaTerminal();
 }
@@ -6150,7 +6326,7 @@ function montarItensCommandPalette(filtro = '') {
       grp: 'Atalhos de Prompt', ico: 'command', titulo: c.titulo, sub: (c.prompt || '').slice(0, 60),
       run: () => {
         alternarSuperficie('campus');
-        if (c.salaAlvo && [...$('sala-alvo').options].some(o => o.value === c.salaAlvo)) $('sala-alvo').value = c.salaAlvo;
+        aplicarDestinoComando(c);
         $('t').value = c.prompt || '';
         focarCompositorChat();
       }
@@ -6189,6 +6365,7 @@ function renderizarCommandPalette() {
 }
 
 function abrirCommandPalette() {
+  $('opcoes-app').hidePopover();
   const m = $('modal-cmdk');
   if (!m) return;
   m.style.display = 'grid';
@@ -6797,7 +6974,9 @@ palco.addEventListener('wheel', e => {
 
 $('btn-som').onclick = () => {
   somAtivo = !somAtivo;
-  $('btn-som').innerHTML = icone(somAtivo ? 'volumeOn' : 'volumeOff', 14);
+  $('som-icone').innerHTML = icone(somAtivo ? 'volumeOn' : 'volumeOff', 16);
+  $('btn-som').setAttribute('aria-pressed', String(somAtivo));
+  $('som-estado').textContent = somAtivo ? 'Ligado' : 'Desligado';
   if (somAtivo) beep(660, 0.08, 'triangle');
 };
 function definirSidebarEsqRecolhida(recolher) {
@@ -6866,6 +7045,7 @@ function alternarExpandirPrompt(forcar = null) {
   document.body.classList.toggle('cmd-expandido', abrir);
   bg?.classList.toggle('aberto', abrir);
   if (btn) {
+    btn.setAttribute('aria-label', abrir ? 'Restaurar tamanho' : 'Expandir editor de prompt');
     btn.title = abrir ? 'Restaurar tamanho' : 'Expandir editor';
     btn.innerHTML = abrir
       ? '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6h4V2M6 10H2v4M14 2l-4 4M2 14l4-4"/></svg>'
@@ -6889,9 +7069,8 @@ $('ativ-toggle').onclick = () => {
 $('btn-ativ-limpar')?.addEventListener('click', e => {
   e.stopPropagation();
   const p = projetoAtivo();
-  if (p) p.logs = [];
-  if ($('log')) $('log').innerHTML = '';
-  if ($('ativ-count-lbl')) $('ativ-count-lbl').textContent = '';
+  if (p?.logs?.length) atividadeLimpaAte.set(p.id, p.logs.at(-1).ts);
+  renderizarLogs();
 });
 $('box-prec').onclick = () => {
   const pComRev = projetos.find(x => x.revisaoAtiva);
@@ -6906,20 +7085,74 @@ $('box-prec').onclick = () => {
 };
 
 $('busca').oninput = e => { termoBusca = e.target.value; renderizarSidebar(); };
-$('filtros-bar').onclick = e => {
-  const btn = e.target.closest('.chip');
-  if (!btn) return;
-  filtroAtivo = filtroAtivo === btn.dataset.f ? '' : btn.dataset.f;
-  renderizarFiltrosChips();
+$('filtros-bar').onchange = e => {
+  filtroAtivo = e.target.value;
+  atualizarFiltrosAgentes();
   renderizarSidebar();
 };
+$('ag-limpar-filtro').onclick = () => {
+  filtroAtivo = '';
+  atualizarFiltrosAgentes();
+  renderizarSidebar();
+  $('filtros-bar').focus();
+};
 
-$('modo-pedido').addEventListener('change', () => {
+function abrirOpcoesChat(abrir) {
+  if ($('chat-opcoes-btn').hidden) abrir = false;
+  $('chat-opcoes').hidden = !abrir;
+  $('chat-opcoes-btn').setAttribute('aria-expanded', String(abrir));
+}
+$('chat-opcoes-btn').onclick = () => abrirOpcoesChat($('chat-opcoes').hidden);
+function fecharOpcoesFora(e) {
+  if (!e.target.closest('#chat-opcoes, #chat-opcoes-btn')) abrirOpcoesChat(false);
+}
+document.addEventListener('pointerdown', fecharOpcoesFora);
+document.addEventListener('focusin', fecharOpcoesFora);
+$('painel-cmd').addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('chat-opcoes').hidden) {
+    e.preventDefault();
+    abrirOpcoesChat(false);
+    $('t').focus();
+  }
+});
+$('t').addEventListener('input', () => abrirOpcoesChat($('t').value === '/'));
+
+function atualizarDestinoChat() {
+  const destino = $('chat-destino');
+  const setor = $('sala-alvo');
+  if (agenteAlvoDireto && !projetoAtivo()?.agentes?.some(a => a.id === agenteAlvoDireto)) agenteAlvoDireto = '';
+  const nome = ag[agenteAlvoDireto]?.nome || (setor.value !== 'auto' && setor.selectedOptions[0]?.textContent);
+  destino.hidden = !nome || setor.disabled;
+  if (!destino.hidden) {
+    const texto = 'Para ' + nome + '  ×';
+    if (destino.textContent !== texto) destino.textContent = texto;
+    destino.setAttribute('aria-label', 'Remover destino ' + nome);
+  }
+}
+$('chat-destino').onclick = () => {
+  agenteAlvoDireto = '';
+  $('sala-alvo').value = 'auto';
+  atualizarDestinoChat();
+  $('t').focus();
+};
+$('sala-alvo').onchange = () => {
+  agenteAlvoDireto = '';
+  atualizarDestinoChat();
+};
+function atualizarModoPedido() {
   const conversa = $('modo-pedido').value === 'chat';
   $('chat-revisao').hidden = conversa;
   $('rev').disabled = conversa;
   $('sala-alvo').disabled = conversa;
-});
+  $('sala-alvo').hidden = conversa;
+  $('sala-alvo').labels[0].hidden = conversa;
+  $('chat-opcoes-btn').hidden = conversa && !configServidor.comandosRapidos?.length;
+  if ($('chat-opcoes-btn').hidden) abrirOpcoesChat(false);
+  $('t').placeholder = conversa ? 'Faça uma pergunta…' :
+    $('modo-pedido').value === 'tarefa' ? 'Descreva a tarefa…' : 'Pergunte ou descreva uma tarefa…';
+  atualizarDestinoChat();
+}
+$('modo-pedido').addEventListener('change', atualizarModoPedido);
 
 $('rev').addEventListener('change', () => {
   const valor = $('rev').checked;
@@ -6941,8 +7174,12 @@ const enviarPedido = async () => {
     return;
   }
   if (!motorIaConfigurado()) {
-    const ir = await pedirConfirmacao('Nenhuma IA conectada', 'Conecte pelo menos uma IA real (CLI local, chave de API ou Ollama) antes de enviar pedidos ao Diretor Geral.\n\nDeseja abrir Motores IA agora?');
+    const ir = await pedirConfirmacao('Nenhuma IA conectada', 'Conecte pelo menos uma IA real (CLI local, chave de API ou Ollama) antes de enviar pedidos ao Diretor Geral.\n\nAbrir Provedores e CLIs?');
     if (ir) alternarSuperficie('config', 'pane-motores');
+    return;
+  }
+  if (!projetoAtivo().agentes?.length) {
+    alternarSuperficie('config', 'pane-agentes');
     return;
   }
   if (!enviar({
@@ -6952,16 +7189,18 @@ const enviarPedido = async () => {
     modo: $('modo-pedido').value,
     revisarPrompt: !$('rev').disabled && $('rev').checked,
     salaAlvo: $('sala-alvo').value,
-    agenteAlvo: agenteAlvoDireto
+    agenteAlvo: $('sala-alvo').disabled ? '' : agenteAlvoDireto
   })) {
     $('cmd-aviso-pronto').textContent = 'Reconectando ao servidor local. Tente novamente em instantes.';
     return;
   }
+  $('cmd-aviso-pronto').textContent = '';
   $('t').value = '';
   ajustarAlturaPromptDiretor();
   if ($('painel-cmd')?.classList.contains('expandido')) alternarExpandirPrompt(false);
   agenteAlvoDireto = '';
-  $('cmd-titulo-txt').textContent = `${projetoAtivo()?.nome || ''} · Diretor Geral`;
+  atualizarDestinoChat();
+  abrirOpcoesChat(false);
 };
 $('env').onclick = enviarPedido;
 
@@ -6989,11 +7228,11 @@ function renderizarInfoBancoLocal() {
 
 $('par').onclick = async () => {
   const p = projetoAtivo();
-  const haAtivo = (p?.trabalhandoQtd > 0) || p?.revisaoAtiva;
+  const haAtivo = p?.trabalhandoQtd || p?.filaTamanho || p?.revisaoAtiva || execucoesChat.get(p?.id)?.execucao?.estado === 'running';
   if (haAtivo && configServidor.confirmacoes?.pararExecucaoAtiva !== false) {
-    if (!(await pedirConfirmacao('Parar execução neste edifício', `Deseja interromper os processos ativos em "${p?.nome || ''}"? Os outros edifícios da cidade continuarão operando normalmente.`))) return;
+    if (!(await pedirConfirmacao('Parar execução', `Interromper a execução em “${p.nome}” e cancelar todos os pedidos na fila deste projeto? Os outros projetos continuarão funcionando.`))) return;
   }
-  enviar({ t: 'parar', projetoId: projetoAtivoId });
+  if (p) enviar({ t: 'parar', projetoId: p.id });
 };
 
 $('ok').onclick = () => {
@@ -7059,11 +7298,13 @@ $('btn-arqs').onclick = () => abrirArquivosProjeto();
 
 const ajudaAtalhos = $('modal-ajuda');
 function alternarAjudaAtalhos() {
+  $('opcoes-app').hidePopover();
   if (ajudaAtalhos.open) ajudaAtalhos.close();
   else ajudaAtalhos.showModal();
 }
 
 $('btn-ajuda').onclick = alternarAjudaAtalhos;
+$('btn-comandos').onclick = abrirCommandPalette;
 $('ajuda-fechar').onclick = () => ajudaAtalhos.close();
 $('ajuda-onboarding').onclick = () => {
   ajudaAtalhos.close();
@@ -7096,11 +7337,14 @@ window.addEventListener('keydown', e => {
   const modal = obterModalLegadoAberto();
   const configAberta = $('aba-config').classList.contains('aberta');
   if (e.key === 'Escape') {
-    if (dialog) return; // O navegador fecha o dialog nativo ou envia o evento cancel.
+    if (dialog || document.querySelector(':popover-open')) return; // O navegador fecha o dialog nativo ou envia o evento cancel.
     if (modal?.id === 'modal-confirm') $('confirm-cancel').click();
     else if (modal?.id === 'modal-rev') tentarDescartarRevisao();
     else if (modal) modal.style.display = 'none';
-    else if (document.querySelector('.sb-popover.aberto, .topbar-ias-pop.aberto')) fecharTodosPopovers();
+    else if ($('pop-topbar-ias').classList.contains('aberto')) {
+      fecharTodosPopovers();
+      $('btn-topbar-ias').focus();
+    } else if (document.querySelector('.sb-popover.aberto')) fecharTodosPopovers();
     else if ($('painel-cmd').classList.contains('expandido')) alternarExpandirPrompt(false);
     else if (configAberta) alternarSuperficie('campus');
     else return;

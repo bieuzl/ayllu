@@ -365,15 +365,21 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
         });
       } else if (d.t === 'lerRecursos') {
         responder({ t: 'recursosSistema', ...lerRecursos() });
-      } else if (d.t === 'listarNotasMd') {
-        const resultado = listarNotasMd(localizarProjeto(idProjeto));
-        responder({ t: 'listaNotasMd', tabId: String(d.tabId || ''), ...resultado });
-      } else if (d.t === 'lerNotaMd' && typeof d.caminho === 'string') {
-        const resultado = lerNotaMd(localizarProjeto(idProjeto), d.caminho);
-        responder({ t: 'notaMdConteudo', tabId: String(d.tabId || ''), ...resultado });
-      } else if (d.t === 'salvarNotaMd' && typeof d.conteudo === 'string') {
-        const resultado = salvarNotaMd(localizarProjeto(idProjeto), { caminho: d.caminho, nome: d.nome, conteudo: d.conteudo });
-        responder({ t: 'notaMdSalva', tabId: String(d.tabId || ''), ...resultado });
+      } else if (d.t === 'listarNotasMd' || d.t === 'lerNotaMd' || d.t === 'salvarNotaMd') {
+        const tabId = String(d.tabId || '');
+        const t = { listarNotasMd: 'listaNotasMd', lerNotaMd: 'notaMdConteudo', salvarNotaMd: 'notaMdSalva' }[d.t];
+        // Uma aba antiga nunca pode herdar o primeiro projeto após a remoção do original.
+        try {
+          const rt = PROJETOS.size === 0 && (d.projetoId == null || d.projetoId === '')
+            ? undefined : obterProjetoComPasta();
+          if (d.t === 'listarNotasMd') responder({ t, tabId, ...listarNotasMd(rt) });
+          else if (d.t === 'lerNotaMd' && typeof d.caminho === 'string') responder({ t, tabId, ...lerNotaMd(rt, d.caminho) });
+          else if (d.t === 'salvarNotaMd' && typeof d.conteudo === 'string') {
+            responder({ t, tabId, ...salvarNotaMd(rt, { caminho: d.caminho, nome: d.nome, conteudo: d.conteudo }) });
+          } else throw new Error('Dados da nota inválidos.');
+        } catch (err) {
+          responder({ t, tabId, ok: false, erro: mensagemErro(err) });
+        }
       } else if (d.t === 'buscarSessoes') {
         responder({ t: 'resultadoBuscaSessoes', termo: String(d.termo || ''), itens: buscarSessoesCidade(PROJETOS.values(), d.termo) });
       } else if (d.t === 'definirManterAtivo') {

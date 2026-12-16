@@ -98,6 +98,10 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       async function config() { await click('#tab-btn-config'); }
 
       await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 15_000 });
+      await click('#btn-opcoes');
+      await click('#btn-som');
+      await expect(loc('#btn-som')).toHaveAttribute('aria-pressed', 'true');
+      await click('#btn-som');
       await click('#btn-ajuda');
       await expect(loc('#modal-ajuda')).toBeVisible();
       await click('#ajuda-fechar');
@@ -106,6 +110,11 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       await expect(loc('#btn-visao-cidade')).toHaveClass(/ativa/);
       await click('#btn-visao-cidade');
       if (await loc('#btn-reabrir-chat').isVisible()) await click('#btn-reabrir-chat');
+      await expect(loc('#sel-projeto-chat, #chat-terminal-ativo')).toHaveCount(0);
+      await click('#btn-topbar-ias');
+      await expect(loc('#pop-topbar-ias')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(loc('#btn-topbar-ias')).toBeFocused();
       await click('#btn-toggle-chat');
       await click('#btn-reabrir-chat');
       await click('#chat-modo-terminal');
@@ -162,6 +171,18 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
             }
           }
         }
+      }
+
+      for (const [termo, destino] of [
+        ['volume', '#sub-ger-notif #sim-vol'],
+        ['fonte dos logs', '#sub-ger-aparencia #apr-fonte-log'],
+        ['limpeza automatica', '#sub-ger-dados #amb-limpeza'],
+        ['catalogo mcp', '#sec-int-mcp'],
+        ['confirmacao antes', '#sub-ger-ui #conf-parar']
+      ]) {
+        await loc('#cfg-busca-input').fill(termo);
+        await loc('#cfg-busca-input').press('Enter');
+        await expect(loc(destino)).toBeVisible();
       }
 
       await nav('pane-agentes');
@@ -293,6 +314,115 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       await nav('pane-atualizacoes');
       await expect(loc('#update-auto')).toBeEnabled();
       await expect(loc('#update-auto')).not.toBeChecked();
+      await nav('pane-motores');
+      await click('#btn-nova-conta');
+      await click('[data-con-tab="api"]');
+      await click('#btn-con-api-confirmar');
+      await expect(loc('#con-api-erro')).toContainText('Selecione');
+      await loc('#con-api-provedor').selectOption('openai');
+      await expect(loc('#con-api-marca img')).toHaveAttribute('src', '/ai/openai.svg');
+      await loc('#con-api-modelo').fill('anthropic/claude-3.7-sonnet');
+      await expect(loc('#con-modelo-marca img')).toHaveAttribute('src', '/ai/claude.svg');
+      await loc('#con-api-key').fill('teste-local');
+      await loc('#con-api-provedor').selectOption('ollama');
+      await expect(loc('#con-api-marca img')).toHaveAttribute('src', '/ai/ollama.svg');
+      await expect(loc('#con-modelo-marca img')).toHaveAttribute('src', '/ai/qwen.svg');
+      await expect(loc('#con-api-key')).toHaveValue('');
+      await expect(loc('#con-api-key-wrap')).toBeHidden();
+      await click('#btn-con-api-confirmar');
+      await expect(loc('#ias-label')).toHaveText('1 IA');
+      await expect(loc('#ias-icons img')).toHaveAttribute('src', '/ai/qwen.svg');
+      await expect(loc('#sb-uso-contas img')).toHaveAttribute('src', '/ai/qwen.svg');
+      await expect(loc('#contas-api img')).toHaveAttribute('src', '/ai/qwen.svg');
+      await click('[data-desconectar-api]');
+      await click('#confirm-cancel');
+      await expect(loc('#contas-api')).toContainText('Ollama');
+      await nav('pane-geral');
+      await sub('sub-ger-ui');
+      await click('salvar manualmente', loc('label:has(#amb-autosave)'));
+      await expect(loc('#amb-autosave')).not.toBeChecked();
+      await nav('pane-motores');
+      await sub('pane-mcps');
+      await click('[data-integ-tab="mcps"]');
+      await click('#btn-novo-mcp');
+      await expect(loc('#mcp-ed-nome')).toHaveValue('');
+      await click('[data-mmodo="catalogo"]');
+      await expect(loc('#mcp-sec-catalogo')).toBeVisible();
+      await click('[data-mmodo="custom"]');
+      await loc('#mcp-ed-nome').fill('MCP de auditoria');
+      await click('[data-mmodo="custom"]');
+      await expect(loc('#mcp-ed-nome')).toHaveValue('MCP de auditoria');
+      await loc('#mcp-ed-cmd').fill('node');
+      await loc('#mcp-ed-escopo').selectOption('atlas');
+      await click('#btn-mcp-salvar');
+      await expect(loc('#mcp-lista-box')).toContainText('MCP de auditoria');
+      await click('[data-mcp-edit]');
+      await expect(loc('#mcp-ed-cmd')).toHaveValue('node');
+      await loc('#mcp-ed-desc').fill('Teste local');
+      await click('#btn-mcp-salvar');
+      await click('[data-mcp-test]');
+      await expect(loc('[data-mcp-res]')).toContainText('Executável pronto');
+      await nav('pane-agentes');
+      await click('#btn-novo-agente');
+      await click('#na-modo-tabs [data-modo="auto"]');
+      await click('#btn-na-sugerir-lacuna');
+      await expect(loc('#na-auto-banner')).toContainText('Lacuna');
+      await loc('#na-auto-objetivo').fill('Testes de frontend');
+      await click('#btn-na-gerar-auto');
+      await expect(loc('#na-auto-banner')).toContainText('Sugestão');
+      await loc('#na-nome').fill('Agente Atlas');
+      await click('#btn-na-confirmar');
+      await expect(loc('#cfg-ag-roster')).toContainText('Agente Atlas');
+      await nav('pane-skills');
+      await sub('sub-sk-lib');
+      await click('#btn-nova-skill');
+      await loc('#sk-ed-titulo').fill('Auditoria Atlas');
+      await loc('#sk-ed-conteudo').fill('Verificar os testes');
+      await click('#btn-sk-ed-salvar');
+      await loc('#inp-busca-skills').fill('Auditoria Atlas');
+      await click('[data-sk-edit]');
+      await loc('#sk-ed-desc').fill('Teste de persistência');
+      await click('#btn-sk-ed-salvar');
+      await click('[data-sk-dup]');
+      await click('skill: excluir cópia', loc('.skill-card').filter({ hasText: '(Cópia)' }).locator('[data-sk-del]'));
+      await click('#confirm-ok');
+      await expect(loc('.skill-card:visible')).toHaveCount(1);
+      await click('#btn-salvar-manual');
+      await expect(loc('#cfg-save-indicator')).toHaveText('Alterações salvas');
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 15_000 });
+      await config();
+      await nav('pane-skills');
+      await expect(loc('#sub-sk-lib')).toContainText('Auditoria Atlas');
+      await nav('pane-agentes');
+      await expect(loc('#cfg-ag-roster')).toContainText('Agente Atlas');
+      await nav('pane-motores');
+      await sub('pane-mcps');
+      await click('[data-integ-tab="mcps"]');
+      await expect(loc('#mcp-lista-box')).toContainText('MCP de auditoria');
+      await click('[data-mcp-del]');
+      await click('#confirm-ok');
+      await expect(loc('#mcp-lista-box')).not.toContainText('MCP de auditoria');
+      await nav('pane-geral');
+      await sub('sub-ger-ui');
+      await expect(loc('#amb-autosave')).not.toBeChecked();
+      await click('restaurar salvamento automático', loc('label:has(#amb-autosave)'));
+      await expect(loc('#amb-autosave')).toBeChecked();
+      await expect(loc('#btn-salvar-manual')).toBeHidden();
+      await click('#btn-voltar-app');
+      await click('#btn-topbar-ias');
+      await expect(loc('#pop-topbar-ias-body .topbar-ias-item img').first()).toHaveAttribute('src', '/ai/qwen.svg');
+      await click('[data-ias-desconectar]');
+      await expect(loc('#pop-topbar-ias')).toBeHidden();
+      await expect(loc('#confirm-msg')).toContainText('Ollama');
+      await click('#confirm-cancel');
+      await expect(loc('#ias-label')).toHaveText('1 IA');
+      await click('#btn-topbar-ias');
+      await click('#btn-pop-ias-cfg');
+      await expect(loc('#contas-api')).toBeVisible();
+      await click('[data-desconectar-api]');
+      await click('#confirm-ok');
+      await expect(loc('#sec-contas-api')).toBeHidden();
+      await expect(loc('#ias-label')).toHaveText('Sem IA');
       if (width === 1024) {
         const en = await browser.newPage({ locale: 'en-US', viewport: { width, height: 900 } });
         en.on('pageerror', error => errors.push(error.message));
