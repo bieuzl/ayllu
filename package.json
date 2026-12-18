@@ -1,6 +1,6 @@
 {
   "name": "ayllu",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "description": "Ayllu — Orquestrador Visual de Agentes de IA para macOS e Windows",
   "author": "bieuzl",
   "license": "MIT",
@@ -41,8 +41,19 @@
     "appId": "com.ayllu.desktop",
     "productName": "Ayllu",
     "asar": true,
-    "asarUnpack": ["node_modules/node-pty/**/*"],
-    "extraResources": [{ "from": "vendor/prune", "to": "prune", "filter": ["**/*", "**/.codex-plugin/**"] }],
+    "asarUnpack": [
+      "node_modules/node-pty/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/prune",
+        "to": "prune",
+        "filter": [
+          "**/*",
+          "**/.codex-plugin/**"
+        ]
+      }
+    ],
     "directories": {
       "buildResources": "build",
       "output": "dist"
