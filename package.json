@@ -27,7 +27,7 @@
     "@xterm/xterm": "^6.0.0",
     "node-pty": "^1.1.0",
     "semver": "^7.8.6",
-    "ws": "^8.18.0",
+    "ws": "^8.23.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
