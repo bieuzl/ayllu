@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { gerarEquipePorPorte } from '../config/project-presets.js';
 import type { BancoAyllu } from '../db/database.js';
 import type { GitInfo } from './git.js';
@@ -91,6 +92,7 @@ export interface ProjetoRuntime extends EstadoFilaProjeto {
   nome: string;
   cor: string | undefined;
   pasta: string;
+  pastaFisica?: string;
   pastaValida: boolean;
   porte: string;
   comandoSetup: string;
@@ -207,6 +209,7 @@ export function criarRuntimeProjetos({
 }: DependenciasRuntime) {
   const PROJETOS = new Map<string, ProjetoRuntime>();
   const CONTAS: Record<string, ContaRuntime> = {};
+  const exportacoesMcp = new WeakMap<ProjetoRuntime, { arquivo: string; conteudo?: Buffer }>();
 
   function sincronizarCidade() {
     const cfg = obterConfig();
@@ -249,13 +252,23 @@ export function criarRuntimeProjetos({
       if (!Array.isArray(pCfg.agentes)) pCfg.agentes = [];
 
       const WD = resolverPastaReal(pCfg.pasta, homeDir, dataDir);
-      const pastaValida = Boolean(WD && fs.existsSync(WD) && fs.statSync(WD).isDirectory());
+      // Projetos antigos podem usar um atalho ou um caminho com ~. Preserve a escolha
+      // original para edição e compare o destino físico com o seletor do sistema.
+      let pastaFisica: string | undefined;
+      try {
+        if (WD && fs.statSync(WD).isDirectory()) pastaFisica = fs.realpathSync(WD);
+      } catch { /* O usuário ainda pode corrigir um caminho indisponível. */ }
+      const pastaValida = Boolean(pastaFisica);
       const HB = WD ? path.join(WD, '.ayllu') : '';
       const ARQ_ESTADO = HB ? path.join(HB, 'estado.md') : '';
       const ARQ_ARTEFATOS = HB ? path.join(HB, 'artefatos') : '';
       const DIR_WORKTREES = HB ? path.join(HB, 'worktrees') : '';
       if (pastaValida && ARQ_ARTEFATOS) {
-        try { fs.mkdirSync(ARQ_ARTEFATOS, { recursive: true }); } catch {}
+        try {
+          if (!fs.lstatSync(HB, { throwIfNoEntry: false })?.isSymbolicLink()) {
+            fs.mkdirSync(ARQ_ARTEFATOS, { recursive: true });
+          }
+        } catch {}
       }
 
       const dadosProjeto = {
@@ -263,6 +276,7 @@ export function criarRuntimeProjetos({
         nome: pCfg.nome,
         cor: pCfg.cor || CORES_PROJETOS[lote % CORES_PROJETOS.length],
         pasta: pCfg.pasta,
+        pastaFisica,
         pastaValida,
         porte,
         comandoSetup: String(pCfg.comandoSetup || '').slice(0, 200),
@@ -391,7 +405,30 @@ export function criarRuntimeProjetos({
             ? { url: m.url, env: m.env }
             : { command: m.comando, args: m.args, env: m.env };
         }
-        fs.writeFileSync(path.join(rt.HB, 'mcps.json'), JSON.stringify({ mcpServers }, null, 2));
+        if (!fs.lstatSync(rt.HB).isDirectory()) continue;
+        const arquivo = path.join(rt.HB, 'mcps.json');
+        const stat = fs.lstatSync(arquivo, { throwIfNoEntry: false });
+        const conteudo = Buffer.from(JSON.stringify({ mcpServers }, null, 2));
+        if (!stat) {
+          exportacoesMcp.delete(rt);
+          if (!ativos.length) continue;
+          fs.writeFileSync(arquivo, conteudo, { flag: 'wx', mode: 0o600 });
+        } else {
+          // Ao reiniciar, reconheça apenas uma exportação idêntica. Uma edição externa
+          // desativa as gravações nesse arquivo, mesmo se os servidores mudarem depois.
+          const anterior = exportacoesMcp.get(rt);
+          const esperado = anterior?.arquivo === arquivo ? anterior.conteudo : conteudo;
+          exportacoesMcp.set(rt, { arquivo });
+          if (!esperado || !stat.isFile() || stat.nlink !== 1 || stat.size !== esperado.length) continue;
+          if (!fs.readFileSync(arquivo).equals(esperado)) continue;
+          if (!esperado.equals(conteudo)) {
+            const temporario = path.join(rt.HB, `.mcps-${randomUUID()}.tmp`);
+            fs.writeFileSync(temporario, conteudo, { flag: 'wx', mode: 0o600 });
+            try { fs.renameSync(temporario, arquivo); }
+            finally { fs.rmSync(temporario, { force: true }); }
+          }
+        }
+        exportacoesMcp.set(rt, { arquivo, conteudo });
       } catch {}
     }
   }
@@ -412,23 +449,38 @@ export function criarRuntimeProjetos({
     return validarPastaExistente(pasta, homeDir, dataDir);
   }
 
-  function criarProjetoLote(d: { lote?: unknown; nome?: unknown; pasta?: unknown; porte?: unknown; contaPadrao?: unknown; equipeInicial?: unknown; criarPasta?: boolean }) {
+  function criarProjetoLote(d: { lote?: unknown; nome?: unknown; pasta?: unknown; porte?: unknown; contaPadrao?: unknown; equipeInicial?: unknown; criarPasta?: boolean; abrirExistente?: unknown }) {
     const cfg = obterConfig();
     const lote = Number(d.lote ?? 0);
     const maiorLote = cfg.projetos.reduce((maior, p) => Math.max(maior, p.lote ?? -1), -1);
     if (!Number.isSafeInteger(lote) || lote < 0 || lote > Math.max(5, maiorLote, cfg.projetos.length)) {
       throw new Error('Lote indisponível na cidade');
     }
-    if (cfg.projetos.some(p => p.lote === lote)) throw new Error('Este lote já possui um edifício');
+    const ocupado = cfg.projetos.some(p => p.lote === lote);
+    if (ocupado && d.abrirExistente !== true) throw new Error('Este lote já possui um edifício');
     const nome = String(d.nome || '').trim().slice(0, 60);
     if (!nome) throw new Error('Informe um nome para o projeto');
     const slug = nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `lote-${lote + 1}`;
     const id = `${slug}-${Math.random().toString(36).slice(2, 5)}`;
     const porte = typeof d.porte === 'string' && portesValidos.has(d.porte) ? d.porte : 'agencia';
     const pastaBruta = String(d.pasta || '').trim();
-    const wdValidado = d.criarPasta
+    const wdValidado = d.criarPasta && !ocupado
       ? criarPastaProjeto(pastaBruta, homeDir, dataDir)
       : validarPasta(pastaBruta);
+    // Configurações antigas podem ter guardado um link em vez do caminho real.
+    if (d.abrirExistente === true) {
+      const destino = fs.statSync(wdValidado, { bigint: true });
+      for (const rt of PROJETOS.values()) {
+        if (!rt.WD) continue;
+        try {
+          const origem = fs.statSync(rt.WD, { bigint: true });
+          if (rt.WD === wdValidado || (origem.ino !== 0n && origem.ino === destino.ino && origem.dev === destino.dev)) {
+            return { id: rt.id, lote: rt.lote, existente: true };
+          }
+        } catch { /* O projeto antigo pode estar em um volume desconectado. */ }
+      }
+      if (ocupado) throw new Error('Este lote já possui um edifício');
+    }
     const contaA = typeof d.contaPadrao === 'string' && CONTAS[d.contaPadrao] ? d.contaPadrao : (Object.keys(CONTAS)[0] || '');
     const contaB = Object.keys(CONTAS).find(k => k !== contaA) || contaA;
     const agentesIniciais = d.equipeInicial === 'estrutura'

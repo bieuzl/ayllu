@@ -105,14 +105,15 @@ function criarFixtureProjetos(t, mcps = []) {
     salvarConfigCompleta: dados => persistencias.push(structuredClone(dados))
   };
   const estatisticas = { tarefasConcluidas: 0, tempoTotalMs: 0, tokensTotais: 0, passagensBastao: 0 };
-  const runtime = criarRuntimeProjetos({
+  const iniciar = () => criarRuntimeProjetos({
     obterConfig: () => cfg, db, estatisticas, skillsLista: () => [], mcpsLista: () => mcps,
     gerarSalasPorPorte: () => [{ id: 'core', nome: 'Core' }],
     portesValidos: new Set(['sede']), motoresBloqueados: new Set(['git']),
     homeDir: raiz, dataDir: path.join(raiz, 'dados')
   });
+  const runtime = iniciar();
   runtime.sincronizarCidade();
-  return { runtime, cfg, db, estatisticas, persistencias };
+  return { runtime, cfg, db, estatisticas, persistencias, iniciar };
 }
 
 test('malha urbana preserva os índices na expansão e separa os projetos com entorno e vias', () => {
@@ -229,6 +230,71 @@ test('cancelar o projeto libera aprovação pendente sem despachar o agente', { 
   assert.deepEqual(rt.fila, []);
   assert.deepEqual(rt.estado, { objetivo: '', feitos: [], ultimo: '' });
   assert.ok(!eventos.some(e => e.t === 'passagem'));
+});
+
+test('pasta legada registrada por link é reaberta pelo mesmo projeto', t => {
+  const { runtime, cfg } = criarFixtureProjetos(t);
+  const pasta = cfg.projetos[0].pasta;
+  const link = pasta + '-atalho';
+  fs.symlinkSync(pasta, link, 'junction');
+  cfg.projetos[0].pasta = link;
+  runtime.sincronizarCidade();
+  const resultado = runtime.criarProjetoLote({ lote: 2, pasta, nome: 'Outro', abrirExistente: true });
+  assert.deepEqual(resultado, { id: 'a', lote: 0, existente: true });
+  assert.equal(cfg.projetos.length, 2);
+});
+
+test('MCP preserva arquivos locais, atualiza exportações após reinício e respeita edição manual', t => {
+  const mcps = [];
+  const { runtime, iniciar } = criarFixtureProjetos(t, mcps);
+  const local = path.join(runtime.localizarProjeto('a').HB, 'mcps.json');
+  const gerado = path.join(runtime.localizarProjeto('b').HB, 'mcps.json');
+  const manual = JSON.stringify({ mcpServers: { local: { url: 'https://local.example.test', env: {} } } }, null, 2);
+  fs.writeFileSync(local, manual);
+  runtime.persistirConfigDisco();
+  assert.equal(fs.existsSync(gerado), false);
+  mcps.push({ id: 'global', ativo: true, escopo: 'global', transporte: 'http', url: 'https://mcp.example.test', env: {} });
+  runtime.persistirConfigDisco();
+  assert.equal(fs.readFileSync(local, 'utf8'), manual);
+  assert.equal(JSON.parse(fs.readFileSync(gerado, 'utf8')).mcpServers.global.url, mcps[0].url);
+  const novo = iniciar();
+  novo.sincronizarCidade();
+  novo.sincronizarArquivosMcp();
+  mcps[0].ativo = false;
+  novo.persistirConfigDisco();
+  assert.deepEqual(JSON.parse(fs.readFileSync(gerado, 'utf8')), { mcpServers: {} });
+  assert.equal(fs.readFileSync(local, 'utf8'), manual);
+  fs.writeFileSync(gerado, manual);
+  mcps[0].ativo = true;
+  novo.persistirConfigDisco();
+  mcps[0].id = 'local';
+  mcps[0].url = 'https://local.example.test';
+  novo.persistirConfigDisco();
+  mcps[0].ativo = false;
+  novo.persistirConfigDisco();
+  assert.equal(fs.readFileSync(gerado, 'utf8'), manual);
+  assert.equal(fs.readFileSync(local, 'utf8'), manual);
+});
+
+test('a sincronização MCP não escreve por links em .ayllu e mcps.json', t => {
+  const { runtime, cfg } = criarFixtureProjetos(t, [
+    { id: 'global', ativo: true, escopo: 'global', transporte: 'http', url: 'https://mcp.example.test', env: {} }
+  ]);
+  const a = runtime.localizarProjeto('a');
+  const b = runtime.localizarProjeto('b');
+  const pasta = a.WD + '-nova';
+  const externa = a.WD + '-externa';
+  fs.mkdirSync(pasta);
+  fs.mkdirSync(externa);
+  fs.symlinkSync(externa, path.join(pasta, '.ayllu'), 'junction');
+  cfg.projetos[0].pasta = pasta;
+  const original = path.join(b.WD, 'original.json');
+  fs.writeFileSync(original, '{}');
+  fs.linkSync(original, path.join(b.HB, 'mcps.json'));
+  runtime.sincronizarCidade();
+  runtime.persistirConfigDisco();
+  assert.deepEqual(fs.readdirSync(externa), []);
+  assert.equal(fs.readFileSync(original, 'utf8'), '{}');
 });
 
 test('persistência mantém o formato e o escopo do mcps.json por projeto', t => {

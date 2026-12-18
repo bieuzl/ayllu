@@ -57,9 +57,17 @@ const runtime = criarRuntimeServidor({
   appVersion: APP_VERSION, versao: VERSAO, armazenamento, db, send: conexoes.send, logger
 });
 const { tratarApiHttp, atualizacoes } = runtime;
+export const resolverTerminal = runtime.resolverTerminal;
 export const obterLinkAtualizacao = atualizacoes.obterLink;
 
+// Expose only the browser assets used by the desktop terminal.
+const terminalAssets = new Map([
+  ['terminal/xterm.js', 'xterm/lib/xterm.mjs'],
+  ['terminal/fit.js', 'addon-fit/lib/addon-fit.mjs'],
+  ['terminal/xterm.css', 'xterm/css/xterm.css']
+]);
 const MIMES = {
+  '.mjs': 'text/javascript; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -102,8 +110,9 @@ const srv = http.createServer((q, r) => {
   let urlPath = '/';
   try { urlPath = decodeURIComponent(urlObj.pathname); } catch { r.writeHead(400); r.end(); return; }
   const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
-  const full = path.resolve(PUB_DIR, rel);
-  if (!estaDentroDe(full, PUB_DIR) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
+  const asset = terminalAssets.get(rel);
+  const full = asset ? path.resolve(PUB_DIR, '../node_modules/@xterm', asset) : path.resolve(PUB_DIR, rel);
+  if ((!asset && !estaDentroDe(full, PUB_DIR)) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
     r.writeHead(404); r.end(); return;
   }
   const headers = {

@@ -13,7 +13,12 @@
   <link rel="stylesheet" href="/agents-redesign.css">
   <link rel="stylesheet" href="/chat-redesign.css">
   <link rel="stylesheet" href="/settings-redesign.css">
+  <link rel="stylesheet" href="/team-library.css">
   <link rel="modulepreload" href="/map-cache.js">
+  <link rel="stylesheet" href="/terminal/xterm.css">
+  <link rel="stylesheet" href="/terminal.css">
+  <link rel="stylesheet" href="/onboarding.css">
+  <link rel="stylesheet" href="/add-project.css">
 </head>
 <body>
   <!-- Barra do projeto -->
@@ -27,8 +32,17 @@
 
     <div class="tb-center">
       <div class="proj-switcher" id="proj-switcher-wrap">
-        <select id="sel-projeto-hud" aria-label="Selecionar projeto da cidade"></select>
-        <button class="btn-cidade-visao" id="btn-visao-cidade" type="button" title="Alternar visão panorâmica">Panorâmica</button>
+        <button type="button" id="sel-projeto-hud" popovertarget="menu-projetos" aria-label="Trocar de projeto" title="Trocar de projeto ou abrir uma pasta">
+          <span data-ico="folder" data-sz="15"></span><span id="projeto-hud-nome">Projetos</span><span data-ico="chevronDown" data-sz="13"></span>
+        </button>
+        <div id="menu-projetos" popover aria-label="Projetos">
+          <input id="buscar-projetos" type="search" placeholder="Buscar projeto ou pasta" aria-label="Buscar projeto ou pasta" hidden>
+          <div id="projetos-recentes"></div>
+          <button type="button" id="projeto-adicionar"><span data-ico="plus" data-sz="16"></span>Abrir pasta de projeto…</button>
+          <button type="button" id="projeto-gerenciar"><span data-ico="settings" data-sz="16"></span>Gerenciar projetos</button>
+        </div>
+        <button class="work-tool" id="adicionar-pasta" aria-label="Abrir pasta de projeto" type="button"><span data-ico="plus" data-sz="16"></span></button>
+        <button class="btn-cidade-visao" id="btn-visao-cidade" type="button" title="Ver todos os projetos no mapa" aria-pressed="false">Panorâmica</button>
       </div>
 
       <div class="kpis" aria-label="Indicadores da cidade">
@@ -40,7 +54,6 @@
 
     <div class="toolbar">
       <button class="work-tool" id="btn-arqs" type="button" aria-label="Arquivos do projeto" title="Arquivos do projeto" style="display:none"><span data-ico="folder"></span><span class="tool-label">Arquivos</span></button>
-      <button class="work-tool" id="btn-cidade-term" type="button" aria-controls="fw-window" aria-expanded="false" aria-label="Ferramentas do projeto" title="Terminal, notas e navegador"><span data-ico="terminal"></span><span class="tool-label">Ferramentas</span></button>
       <span class="tb-sep" aria-hidden="true"></span>
       <div class="contas-bar" id="contas-bar">
         <button id="btn-topbar-ias" type="button" aria-controls="pop-topbar-ias" aria-expanded="false" aria-haspopup="dialog" title="Gerenciar conexões de IA">
@@ -95,7 +108,14 @@
 
   <!-- ==================== SUPERFÍCIE 1: CIDADE MULTI-PROJETO ==================== -->
   <main id="palco">
-    <canvas id="c" aria-label="Mapa urbano interativo dos edifícios e agentes do Ayllu"></canvas>
+    <canvas id="c" tabindex="0" aria-label="Mapa da cidade. Use as setas para mover, mais e menos para ampliar e reduzir, e Home para centralizar o projeto."></canvas>
+    <div id="mapa-projetos" role="group" aria-label="Projetos no mapa"></div>
+    <div id="mapa-controles" role="group" aria-label="Controles do mapa">
+      <button type="button" id="mapa-focar" aria-label="Centralizar projeto atual" title="Centralizar projeto atual"><span data-ico="target" data-sz="17"></span></button>
+      <button type="button" id="mapa-menos" aria-label="Reduzir zoom" title="Reduzir zoom (−)"><span data-ico="minus" data-sz="16"></span></button>
+      <span id="mapa-zoom" class="mono">100%</span>
+      <button type="button" id="mapa-mais" aria-label="Ampliar zoom" title="Ampliar zoom (+)"><span data-ico="plus" data-sz="16"></span></button>
+    </div>
   </main>
 
   <!-- Botão flutuante discreto para reabrir a sidebar quando recolhida -->
@@ -107,7 +127,6 @@
   <aside id="minimapa-card" aria-label="Minimapa urbano">
     <div class="mini-head">
       <span><span data-ico="map" data-sz="12"></span> Minimapa</span>
-      <span id="mini-zoom-lbl" class="mono">100%</span>
     </div>
     <canvas id="c-mini" width="206" height="76"></canvas>
     <div class="mini-legenda">
@@ -160,7 +179,10 @@
       </button>
     </div>
     <div id="ins-sala"></div>
-    <div id="ins-conta"></div>
+    <div class="ins-conta-row">
+      <div id="ins-conta"></div>
+      <select id="ins-cli-select" class="ins-cli-select" aria-label="CLI deste agente" title="Trocar CLI deste agente" hidden></select>
+    </div>
     <div class="ins-consumo">
       <span id="ins-energia-lbl">Energia</span>
       <span id="ins-tokens"></span>
@@ -181,53 +203,95 @@
   <!-- Backdrop sutil para o Modo Expandido do Editor do Diretor Geral -->
   <div id="cmd-backdrop" aria-hidden="true"></div>
 
+  <section id="cidade-inicio" hidden>
+    <h2>Abra um projeto</h2>
+    <p>Escolha a pasta onde você já trabalha. Os arquivos continuam no mesmo lugar.</p>
+    <button type="button" id="abrir-pasta-inicio"><span data-ico="folder" data-sz="16"></span>Escolher pasta</button>
+  </section>
   <!-- Botão discreto para reabrir o Painel de Chat quando recolhido -->
-  <button class="reopen-chat-btn" id="btn-reabrir-chat" type="button" aria-label="Abrir Chat do Diretor Geral" title="Abrir Diretor Geral" style="display:none">
+  <button class="reopen-chat-btn" id="btn-reabrir-chat" type="button" aria-label="Abrir painel do projeto" title="Abrir painel do projeto" style="display:none">
     <span data-ico="chevronLeft" data-sz="15"></span>
   </button>
 
-  <!-- Painel Lateral Direito Dedicado: Chat / Diretor Geral -->
-  <aside id="painel-cmd" class="chat-panel-dir" aria-label="Diretor Geral">
-    <div class="chat-panel-head">
-      <div class="chat-head-left">
-        <b id="cmd-titulo"><span data-ico="crown" data-sz="13"></span> <span id="cmd-titulo-txt">Diretor Geral</span></b>
+  <aside id="painel-cmd" class="chat-panel-dir" aria-label="Terminal dos agentes do projeto">
+    <div class="chat-view-bar">
+      <div id="cli-agent-head" class="cli-agent-head" hidden>
+        <img id="cli-agent-avatar" class="cli-agent-avatar" alt="">
+        <div class="cli-agent-meta">
+          <strong id="cli-agent-nome">Terminal</strong>
+          <small id="cli-agent-sub"></small>
+        </div>
       </div>
+      <div class="chat-view-toggle" role="group" aria-label="Visualização do painel">
+        <button type="button" id="cli-tab" hidden aria-pressed="false" aria-controls="cli-panel"><span data-ico="terminal" data-sz="15"></span>Terminal</button>
+        <button type="button" id="chat-modo-chat" aria-pressed="true" aria-controls="chat-conversa"><span data-ico="users" data-sz="15"></span>Equipe</button>
+      </div>
+      <h2 id="chat-titulo"><span data-ico="users" data-sz="15"></span>Equipe</h2>
       <div class="chat-head-right">
-        <span id="chat-projeto"></span>
-        <button class="ghost-btn" id="btn-cmd-expandir" type="button" style="width:26px;height:26px" aria-label="Expandir editor de prompt" title="Expandir editor">
+        <select id="cli-agent-cli" class="cli-agent-cli" aria-label="CLI deste agente" title="Trocar CLI deste agente" hidden></select>
+        <button class="ghost-btn" id="cli-agent-info" type="button" style="width:26px;height:26px" aria-label="Inspecionar e configurar agente" title="Inspecionar e configurar agente" hidden>
+          <span data-ico="sliders" data-sz="14"></span>
+        </button>
+        <button class="ghost-btn" id="btn-cmd-expandir" type="button" style="width:26px;height:26px" aria-label="Expandir painel" title="Expandir painel">
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg>
         </button>
-        <button class="ghost-btn" id="btn-toggle-chat" type="button" style="width:26px;height:26px" aria-label="Recolher chat" title="Recolher chat">
+        <button class="ghost-btn" id="btn-toggle-chat" type="button" style="width:26px;height:26px" aria-label="Recolher painel" title="Recolher painel">
           <span data-ico="chevronRight" data-sz="14"></span>
         </button>
       </div>
     </div>
 
-    <div class="chat-view-bar">
-      <div class="chat-view-toggle" role="group" aria-label="Visualização do painel">
-        <button type="button" id="chat-modo-chat" aria-pressed="true" aria-controls="chat-conversa">Conversa</button>
-        <button type="button" id="chat-modo-terminal" aria-pressed="false" aria-controls="chat-terminal">Execução</button>
+    <section id="cli-panel" hidden aria-label="Terminal interativo do agente">
+      <div id="cli-sessions" class="cli-sessions" role="tablist" aria-label="Terminais abertos" hidden></div>
+      <div id="cli-welcome">
+        <div class="cli-location">
+          <span data-ico="folder" data-sz="16"></span>
+          <span id="cli-path" dir="auto"></span>
+          <span id="cli-branch" hidden></span>
+        </div>
+        <div class="cli-launch">
+          <h3 id="cli-title">Iniciar sessão</h3>
+          <div id="cli-agents"></div>
+          <p id="cli-note" role="status"></p>
+        </div>
+        <div id="cli-context"></div>
       </div>
-      <span class="st-tag prune-indicador" id="prune-indicador" hidden></span>
-    </div>
-    <div id="chat-andamento" hidden>
-      <div class="chat-live" id="chat-live" hidden>
-        <span id="chat-live-motor" role="status"></span>
-        <span id="chat-live-seg" class="mono" aria-hidden="true"></span>
+      <div class="cli-tools" id="cli-tools" hidden>
+        <span id="cli-running"></span><span id="cli-cwd"></span>
+        <button type="button" class="ghost-btn" id="cli-close">Encerrar</button>
       </div>
-      <span id="chat-fila" role="status"></span>
-      <button class="btn-stop" id="par" type="button" title="Interromper a execução e cancelar a fila deste projeto"><span data-ico="stop" data-sz="12"></span> Parar</button>
-    </div>
-    <button class="ghost-btn chat-memorias-usadas" id="chat-memorias-usadas" type="button" title="Ver memórias usadas no histórico da tarefa" hidden>
-      <span data-ico="book" data-sz="13" aria-hidden="true"></span>
-      <span id="chat-memorias-usadas-texto"></span>
-    </button>
-
-    <section class="chat-conversa" id="chat-conversa" aria-label="Conversa">
+      <div id="cli-screen" hidden></div>
+    </section>
+    <section class="chat-conversa" id="chat-conversa" aria-label="Conversa da equipe">
       <div class="chat-feed" id="chat-feed" role="log" aria-relevant="additions" aria-label="Mensagens da conversa" tabindex="0"></div>
+      <button class="ghost-btn chat-memorias-usadas" id="chat-memorias-usadas" type="button" title="Ver memórias usadas no histórico da tarefa" hidden>
+        <span data-ico="book" data-sz="13" aria-hidden="true"></span>
+        <span id="chat-memorias-usadas-texto"></span>
+      </button>
+      <div id="chat-andamento" hidden>
+        <div class="chat-live" id="chat-live" hidden>
+          <span id="chat-live-motor" role="status"></span>
+          <span id="chat-live-seg" class="mono" aria-hidden="true"></span>
+        </div>
+        <span id="chat-fila" role="status"></span>
+        <button type="button" id="chat-detalhes" class="chat-ver-execucao" aria-controls="chat-terminal" aria-expanded="false" hidden>Detalhes<span data-ico="chevronRight" data-sz="13"></span></button>
+        <button class="btn-stop" id="par" type="button" title="Interromper a execução e cancelar a fila deste projeto" hidden><span data-ico="stop" data-sz="12"></span> Parar</button>
+      </div>
+      <section class="chat-terminal" id="chat-terminal" aria-label="Detalhes da execução" hidden>
+        <div class="chat-terminal-bar">
+          <button class="ghost-btn" id="chat-terminal-voltar" type="button" title="Voltar à conversa (Esc)"><span data-ico="arrowLeft" data-sz="14"></span>Voltar</button>
+          <span class="prune-indicador" id="prune-indicador" hidden></span>
+          <button class="ghost-btn" id="chat-terminal-copiar" type="button" title="Copiar a saída desta execução">Copiar</button>
+          <button class="ghost-btn" id="chat-terminal-limpar" type="button" title="Limpar a saída desta execução">Limpar</button>
+        </div>
+        <select id="chat-terminal-historico" aria-label="Execuções do projeto" hidden></select>
+        <span id="chat-terminal-status" role="status"></span>
+        <pre id="chat-terminal-saida" class="chat-terminal-saida" aria-label="Saída da execução" tabindex="0"></pre>
+      </section>
+      <div id="chat-terminal-feedback" class="chat-terminal-feedback" role="status"></div>
       <div class="chat-composer">
         <button id="chat-destino" type="button" title="Remover destino" hidden></button>
-        <textarea id="t" rows="2" aria-label="Mensagem para o Diretor Geral" placeholder="Pergunte ou descreva uma tarefa…" title="Enter envia · Shift+Enter insere uma quebra de linha"></textarea>
+        <textarea id="t" rows="2" aria-label="Mensagem para a equipe" placeholder="Pergunte ou descreva uma tarefa…" title="Enter envia · Shift+Enter insere uma quebra de linha"></textarea>
         <div class="cmd-acoes chat-composer-meta">
           <button id="chat-opcoes-btn" type="button" aria-label="Opções e comandos rápidos" title="Opções e comandos rápidos (/)" aria-controls="chat-opcoes" aria-expanded="false"><span data-ico="plus" data-sz="16"></span></button>
           <div id="chat-opcoes" hidden>
@@ -247,16 +311,6 @@
         </div>
         <div id="cmd-aviso-pronto" class="cmd-aviso-pronto" role="status"></div>
       </div>
-    </section>
-
-    <section class="chat-terminal" id="chat-terminal" aria-label="Terminal dos agentes" hidden>
-      <div class="chat-terminal-bar">
-        <span id="chat-terminal-status" class="mono" role="status">Aguardando execução</span>
-        <button class="ghost-btn" id="chat-terminal-copiar" type="button" disabled>Copiar</button>
-        <button class="ghost-btn" id="chat-terminal-limpar" type="button" disabled>Limpar</button>
-      </div>
-      <pre id="chat-terminal-saida" class="chat-terminal-saida" aria-label="Saída do terminal" tabindex="0"></pre>
-      <div id="chat-terminal-feedback" class="chat-terminal-feedback" role="status"></div>
     </section>
   </aside>
 
@@ -282,39 +336,24 @@
           <span data-settings-en="Back to City">Voltar à Cidade</span>
         </button>
 
-        <div class="cfg-search-wrap">
-          <div class="cfg-search-field">
-            <span data-ico="search" data-sz="14"></span>
-            <input id="cfg-busca-input" type="search" aria-label="Buscar nas configurações" data-settings-aria-en="Search settings" placeholder="Buscar ajustes" data-settings-placeholder-en="Search settings">
-            <span class="cfg-kbd-pair" id="cfg-busca-kbd" aria-hidden="true"><kbd data-mod-key>⌘</kbd><kbd>F</kbd></span>
-          </div>
-        </div>
-
-        <div class="cfg-checklist-wrap" id="chk-nav-wrap">
-          <button class="cfg-nav-item" data-pane="pane-checklist" type="button">
-            <span id="chk-ring-slot"></span>
-            <span class="nav-lbl" data-settings-en="Getting started">Início</span>
-            <span class="cfg-nav-count" id="chk-count-lbl">0/6</span>
-          </button>
-        </div>
-
         <nav class="cfg-nav-scroll" aria-label="Seções de configuração" data-settings-aria-en="Settings sections">
-          <div class="cfg-nav-group-title" data-settings-en="APP">APLICATIVO</div>
+          <div class="cfg-nav-group-title" data-settings-en="App">Aplicativo</div>
           <button class="cfg-nav-item ativa" data-pane="pane-geral" type="button" aria-current="page">
             <span data-ico="sliders" data-sz="15"></span>
             <span class="nav-lbl" data-settings-en="General">Geral</span>
           </button>
+          <div id="chk-nav-wrap">
+            <button class="cfg-nav-item" data-pane="pane-checklist" type="button">
+              <span id="chk-ring-slot"></span>
+              <span class="nav-lbl" data-settings-en="Getting started">Primeiros passos</span>
+              <span class="cfg-nav-count" id="chk-count-lbl"></span>
+            </button>
+          </div>
 
-          <div class="cfg-nav-group-title" data-settings-en="AGENTS &amp; AI">AGENTES &amp; IA</div>
+          <div class="cfg-nav-group-title" data-settings-en="AI">Inteligência artificial</div>
           <button class="cfg-nav-item" data-pane="pane-motores" type="button">
-            <span data-ico="terminal" data-sz="15"></span>
-            <span class="nav-lbl" data-settings-en="Providers &amp; CLIs">Provedores &amp; CLIs</span>
-            <span class="cfg-nav-count" id="nav-cli-count">0</span>
-          </button>
-          <button class="cfg-nav-item" data-pane="pane-preferencias-agentes" type="button">
             <span data-ico="bot" data-sz="15"></span>
             <span class="nav-lbl" data-settings-en="Agents">Agentes</span>
-            <span class="cfg-nav-count" id="nav-ag-count">0</span>
           </button>
           <button class="cfg-nav-item" data-pane="pane-orquestracao" type="button">
             <span data-ico="workflow" data-sz="15"></span>
@@ -325,7 +364,7 @@
             <span class="nav-lbl" data-settings-en="Skills">Skills</span>
           </button>
 
-          <div class="cfg-nav-group-title" data-settings-en="PROJECTS">PROJETOS</div>
+          <div class="cfg-nav-group-title" data-settings-en="Workspace">Área de trabalho</div>
           <button class="cfg-nav-item" data-pane="pane-workspaces" type="button">
             <span data-ico="folder" data-sz="15"></span>
             <span class="nav-lbl" data-settings-en="Projects">Projetos</span>
@@ -338,12 +377,9 @@
             <span data-ico="gitBranch" data-sz="15"></span>
             <span class="nav-lbl" data-settings-en="Git">Git</span>
           </button>
-          <button class="cfg-nav-item" data-pane="pane-artefatos" type="button">
-            <span data-ico="layers" data-sz="15"></span>
-            <span class="nav-lbl" data-settings-en="Deliverables">Entregas</span>
-          </button>
 
-          <div class="cfg-nav-group-title" data-settings-en="SYSTEM">SISTEMA</div>
+
+          <div class="cfg-nav-group-title" data-settings-en="System">Sistema</div>
           <button class="cfg-nav-item" data-pane="pane-sandbox" type="button">
             <span data-ico="shield" data-sz="15"></span>
             <span class="nav-lbl" data-settings-en="Security">Segurança</span>
@@ -362,11 +398,11 @@
       <!-- Área Direita de Conteúdo -->
       <div class="cfg-content-area">
         <header class="cfg-topbar">
-          <div class="cfg-breadcrumb">
-            <span class="bc-root" data-settings-en="Settings">Configurações</span>
-            <span class="bc-sep">/</span>
-            <span class="bc-cur" id="cfg-bc-atual" data-settings-en="General">Geral</span>
-          </div>
+          <label class="cfg-search-field">
+            <span data-ico="search" data-sz="15"></span>
+            <input id="cfg-busca-input" type="search" autocomplete="off" aria-controls="cfg-resultados" aria-label="Buscar nas configurações" data-settings-aria-en="Search settings" placeholder="Buscar nas configurações" data-settings-placeholder-en="Search settings">
+            <span class="cfg-kbd-pair" id="cfg-busca-kbd" aria-hidden="true"><kbd data-mod-key>⌘</kbd><kbd>F</kbd></span>
+          </label>
           <div class="cfg-topbar-actions">
             <span id="cfg-save-indicator" aria-live="polite"></span>
             <button class="cfg-btn-primary" id="btn-salvar-manual" type="button" style="display:none" data-settings-en="Save changes">Salvar alterações</button>
@@ -374,53 +410,51 @@
         </header>
 
         <div class="cfg-body-scroll">
-          <div id="cfg-resultados" role="region" aria-label="Resultados da busca" data-settings-aria-en="Search results" hidden></div>
+          <div id="cfg-resultados" role="region" aria-label="Resultados da busca" data-settings-aria-en="Search results" hidden>
+            <p id="cfg-total-resultados" role="status"></p>
+            <div id="cfg-lista-resultados"></div>
+          </div>
           <div class="cfg-container" id="cfg-container">
 
             <!-- PANE 0: INÍCIO (Card de progresso + Grid 2 colunas acolhedor) -->
-            <div class="cfg-pane" id="pane-checklist" data-titulo="Início" data-settings-title-en="Getting started">
+            <div class="cfg-pane" id="pane-checklist" data-titulo="Primeiros passos" data-settings-title-en="Getting started" data-busca="início configuração inicial setup">
               <div class="cfg-page-head">
                 <div>
-                  <h2 data-settings-en="Getting started">Início</h2>
-                  <p data-settings-en="Track the steps to set up Ayllu.">Acompanhe os passos para configurar o Ayllu.</p>
+                  <h2 data-settings-en="Getting started">Primeiros passos</h2>
                 </div>
                 <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--cfg-sub);cursor:pointer">
-                  <span data-settings-en="Hide from the sidebar when complete">Ocultar da barra lateral quando concluir</span>
+                  <span data-settings-en="Hide when complete">Ocultar ao concluir</span>
                   <span class="pill-switch"><input type="checkbox" id="chk-auto-ocultar"><i></i></span>
                 </label>
               </div>
               <div class="inicio-hero" id="inicio-hero"></div>
               <div class="inicio-grid" id="inicio-grid"></div>
-              <button class="cfg-btn" id="btn-ocultar-inicio" type="button" data-settings-en="Dismiss getting started">Ocultar Início</button>
+              <button class="cfg-btn" id="btn-ocultar-inicio" type="button" data-settings-en="Hide from sidebar">Ocultar da barra lateral</button>
             </div>
 
             <!-- PANE 1: EQUIPES (MASTER-DETAIL SPLIT VIEW) -->
             <div class="cfg-pane" id="pane-agentes" data-titulo="Equipes" data-settings-title-en="Teams">
+              <div class="cfg-page-head">
+                <h2 data-settings-en="Teams">Equipes</h2>
+                <select class="cfg-select" id="ag-sel-projeto" aria-label="Projeto da equipe" data-settings-aria-en="Team project"></select>
+                <button class="cfg-btn-primary" id="btn-novo-agente" data-busca="criar novo agente new agent" type="button">
+                  <span data-ico="plus" data-sz="16"></span> <span data-settings-en="Add agent">Novo agente</span>
+                </button>
+              </div>
               <div class="ag-mobile-toggle">
-                <span style="font-size:12.5px;font-weight:600;color:var(--cfg-tx)" id="ag-mob-atual-lbl" data-settings-en="Project team">Equipe do projeto</span>
-                <button class="cfg-btn" id="btn-ag-mobile-list" type="button"><span data-ico="users" data-sz="13"></span> Alternar lista</button>
+                <button class="cfg-btn" id="btn-ag-mobile-list" type="button" aria-controls="ag-split-sidebar">
+                  <span data-ico="users" data-sz="16"></span> <span data-settings-en="Team members">Integrantes</span>
+                </button>
+                <span id="ag-mob-atual-lbl"></span>
               </div>
               <div class="ag-split-shell">
                 <aside class="ag-split-sidebar" id="ag-split-sidebar" aria-label="Equipe do projeto" data-settings-aria-en="Project team">
                   <div class="ag-sb-top">
-                    <div class="ag-proj-bar" title="Selecionar projeto da equipe" data-settings-title-tooltip-en="Select the team project">
-                      <span class="ag-proj-dot" id="ag-proj-dot" style="background:#eab308"></span>
-                      <select id="ag-sel-projeto" aria-label="Selecionar projeto da equipe" data-settings-aria-en="Select the team project"></select>
-                    </div>
-                    <div class="ag-sb-head">
-                      <div class="ag-sb-title-wrap">
-                        <h3>Equipe</h3>
-                        <span class="ag-sb-count" id="ag-total-count">0 agentes</span>
-                      </div>
-                      <button class="cfg-btn-primary" id="btn-novo-agente" type="button" style="padding:5px 10px;font-size:12px">
-                        <span data-ico="plus" data-sz="13"></span> Novo agente
-                      </button>
-                    </div>
                     <div class="ag-sb-search">
                       <span data-ico="search" data-sz="13"></span>
-                      <input id="ag-busca-input" type="search" aria-label="Buscar agentes" data-settings-aria-en="Search agents" placeholder="Buscar por nome, função ou setor…" data-settings-placeholder-en="Search by name, role, or team…">
+                      <input id="ag-busca-input" type="search" aria-label="Buscar agentes" data-settings-aria-en="Search agents" placeholder="Buscar agentes…" data-settings-placeholder-en="Search by name, role, or team…">
                     </div>
-                    <div class="ag-sb-chips" id="ag-filtros-chips"></div>
+                    <select class="cfg-select" id="ag-conta-filtro" aria-label="Filtrar por conta" data-settings-aria-en="Filter by account"></select>
                   </div>
                   <div class="ag-sb-list" id="cfg-ag-roster"></div>
                 </aside>
@@ -428,18 +462,19 @@
               </div>
             </div>
 
-            <div class="cfg-pane" id="pane-motores" data-titulo="Provedores &amp; CLIs" data-settings-title-en="Providers &amp; CLIs">
+            <div class="cfg-pane" id="pane-motores" data-busca="Provedores Providers CLIs" data-titulo="Agentes" data-settings-title-en="Agents">
               <div class="cfg-page-head">
                 <div>
-                  <h2 data-settings-en="Providers &amp; CLIs">Provedores &amp; CLIs</h2>
-                  <p data-settings-en="Connect AI accounts, detect local CLIs, and configure code providers and MCP servers.">Conecte contas de IA, detecte CLIs locais e configure provedores de código e servidores MCP.</p>
+                  <h2 data-settings-en="Agents">Agentes</h2>
                 </div>
-                <button class="cfg-btn-primary" id="btn-nova-conta" type="button"><span data-ico="plus" data-sz="13"></span> <span data-settings-en="Connect AI">Conectar IA</span></button>
+                <button class="cfg-btn-primary" id="btn-nova-conta" data-busca="conta api chave modelo local ollama account key provider" type="button"><span data-ico="plus" data-sz="13"></span> <span data-settings-en="Connect AI">Conectar IA</span></button>
               </div>
 
               <div class="cfg-subtabs" data-subtabs="motores">
-                <button type="button" class="cfg-subtab ativa" data-sub="sub-mot-contas" data-settings-en="CLI and accounts">CLIs e contas</button>
+                <button type="button" class="cfg-subtab ativa" data-sub="sub-mot-contas" data-settings-en="Accounts and CLIs">Contas e CLIs</button>
                 <button type="button" class="cfg-subtab" data-sub="pane-mcps" data-settings-en="Integrations">Integrações</button>
+                <button type="button" class="cfg-subtab" data-sub="sub-agentes-padroes" data-settings-en="Preferences">Preferências</button>
+                <button type="button" class="cfg-subtab" data-sub="sub-mot-cota" data-settings-en="Limits">Limites</button>
               </div>
               <div class="cfg-subpane ativa" id="sub-mot-contas">
                 <div class="cfg-sec-wrap" id="sec-contas-api" hidden>
@@ -450,17 +485,21 @@
                   <div class="cfg-sec-head">
                     <h3 class="cfg-sec-title" data-settings-en="AI CLIs">CLIs de IA</h3>
                     <div style="display:flex;gap:8px;align-items:center">
-                      <input class="cfg-input" id="inp-filtro-clis" style="width:190px" aria-label="Filtrar CLIs" data-settings-aria-en="Filter CLIs" placeholder="Filtrar CLIs…" data-settings-placeholder-en="Filter CLIs…">
-                      <button class="cfg-btn" id="btn-rescan-clis" type="button"><span data-ico="refresh" data-sz="13"></span> <span data-settings-en="Scan for CLIs">Buscar CLIs</span></button>
+                      <input class="cfg-input" type="search" id="inp-filtro-clis" style="width:190px" aria-label="Filtrar CLIs" data-settings-aria-en="Filter CLIs" placeholder="Filtrar CLIs…" data-settings-placeholder-en="Filter CLIs…">
+                      <button class="cfg-btn" id="btn-rescan-clis" type="button"><span data-ico="refresh" data-sz="13"></span> <span data-settings-en="Scan again">Verificar novamente</span></button>
                     </div>
                   </div>
                   <div id="cli-ia-group"></div>
+                  <details id="cli-disponiveis" class="cfg-disclosure">
+                    <summary><span data-settings-en="Available to install">Disponíveis para instalar</span> <span id="cli-disponiveis-total"></span></summary>
+                    <div class="cfg-group" id="cli-disp-group"></div>
+                  </details>
                 </div>
 
-                <div class="cfg-sec-wrap">
-                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="System tools">Ferramentas do sistema</h3></div>
+                <details class="cfg-disclosure">
+                  <summary data-settings-en="System tools">Ferramentas do sistema</summary>
                   <div class="cfg-group" id="cli-sys-group"></div>
-                </div>
+                </details>
               </div>
               <div class="cfg-subpane" id="pane-mcps">
                 <div class="cfg-subtabs" id="integ-subtabs">
@@ -495,50 +534,14 @@
                   </div>
                 </div>
               </div>
-            </div>
-
-            <div class="cfg-pane" id="pane-preferencias-agentes" data-titulo="Agentes" data-settings-title-en="Agents">
-              <div class="cfg-page-head">
-                <div>
-                  <h2 data-settings-en="Agents">Agentes</h2>
-                  <p data-settings-en="Configure how agents open, their permissions, and session limits.">Configure o modo de abertura, as permissões e os limites de sessão dos agentes.</p>
-                </div>
-              </div>
-              <div class="cfg-subtabs" data-subtabs="agent-settings">
-                <button type="button" class="cfg-subtab ativa" data-sub="sub-agentes-padroes" data-settings-en="Defaults">Preferências</button>
-                <button type="button" class="cfg-subtab" data-sub="sub-mot-cota" data-settings-en="Limits and protection">Limites e proteção</button>
-              </div>
-              <div class="cfg-subpane ativa" id="sub-agentes-padroes">
-                <div class="cfg-sec-wrap">
-                  <div class="cfg-sec-head">
-                    <h3 class="cfg-sec-title" data-settings-en="Default view">Modo de abertura</h3>
-                  </div>
-                  <div class="ag-open-grid" id="ag-open-mode-grid" role="group" aria-label="Modo de abertura" data-settings-aria-en="Default view">
-                    <button type="button" class="ag-open-card ativo" aria-pressed="true" data-abrir-como="chat">
-                      <div class="ag-open-head">
-                        <b>Chat</b>
-                        <span class="st-tag" aria-hidden="true" data-settings-en="Selected" data-open-tag="chat">Selecionado</span>
-                      </div>
-                      <small>Mensagens formatadas, recursos visuais e imagens</small>
-                    </button>
-                    <button type="button" class="ag-open-card" aria-pressed="false" data-abrir-como="terminal">
-                      <div class="ag-open-head">
-                        <b>Terminal</b>
-                        <span class="st-tag" aria-hidden="true" data-settings-en="Selected" data-open-tag="terminal" style="display:none">Selecionado</span>
-                      </div>
-                      <small>A CLI própria de cada agente</small>
-                    </button>
-                  </div>
-                </div>
-
-                <!-- 2. Novos agentes (Padrão Global) -->
+              <div class="cfg-subpane" id="sub-agentes-padroes">
                 <div class="cfg-sec-wrap">
                   <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="New agents">Novos agentes</h3></div>
                   <div class="cfg-group">
                     <div class="cfg-row">
                       <div class="cfg-row-info">
                         <div class="cfg-row-title" data-settings-en="Permissions">Permissões</div>
-                        <div class="cfg-row-desc">Nível padrão de autonomia aplicado ao iniciar novos agentes de código.</div>
+                        <div class="cfg-row-desc" data-settings-en="Choose when new agents must ask for approval.">Escolha quando novos agentes devem pedir sua aprovação.</div>
                       </div>
                       <div class="cfg-row-ctrl">
                         <div class="perm-dd-wrap" id="ag-perm-padrao-dd"></div>
@@ -547,61 +550,23 @@
                   </div>
                 </div>
 
-                <div class="cfg-sec-wrap">
-                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Local environment">Ambiente local</h3></div>
+                <details class="cfg-disclosure">
+                  <summary data-settings-en="Find tools in other folders">Buscar ferramentas em outras pastas</summary>
                   <div class="cfg-group">
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="amb-extrapath-label">Diretórios extras no PATH</div>
-                        <div class="cfg-row-desc">Caminhos extras (separados por : no macOS/Linux ou ; no Windows) somados à busca automática.</div>
+                        <div class="cfg-row-title" id="amb-extrapath-label" data-busca="diretórios extras path folders" data-settings-en="Additional folders">Pastas adicionais</div>
+                        <div class="cfg-row-desc" data-settings-en="Separate folders with a colon on macOS or Linux and a semicolon on Windows.">Separe as pastas com dois-pontos no macOS ou Linux e ponto e vírgula no Windows.</div>
                       </div>
                       <div class="cfg-row-ctrl">
                         <input class="cfg-input mono-in" id="amb-extrapath" style="width:270px" placeholder="/opt/homebrew/bin:/usr/local/bin" aria-labelledby="amb-extrapath-label">
                       </div>
                     </div>
                   </div>
-                </div>
-
+                </details>
               </div>
               <div class="cfg-subpane" id="sub-mot-cota">
-                <div class="cfg-sec-wrap">
-                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Default agent limits">Limites padrão dos agentes</h3></div>
-                  <div class="cfg-group">
-                    <div class="cfg-row stack">
-                      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;flex-wrap:wrap">
-                        <div class="cfg-row-info">
-                          <div class="cfg-row-title" id="orq-teto-padrao-label">Teto de tokens por ciclo (padrão)</div>
-                          <div class="cfg-row-desc">Teto de segurança para evitar loops infinitos ou gasto excessivo de tokens por ciclo. 0 = sem teto.</div>
-                        </div>
-                        <div class="ag-suffix-wrap" style="width:180px">
-                          <input type="number" class="cfg-input mono-in" min="0" step="5000" id="orq-teto-padrao" aria-labelledby="orq-teto-padrao-label">
-                          <span class="ag-suffix-tag">tok</span>
-                        </div>
-                      </div>
-                      <div class="ag-presets" id="orq-teto-presets">
-                        <button type="button" class="ag-preset-btn" data-gteto="0">Ilimitado (0)</button>
-                        <button type="button" class="ag-preset-btn" data-gteto="25000">25k tok</button>
-                        <button type="button" class="ag-preset-btn" data-gteto="100000">100k tok</button>
-                        <button type="button" class="ag-preset-btn" data-gteto="250000">250k tok</button>
-                      </div>
-                    </div>
-                    <div class="cfg-row stack" id="orq-cooldown-row">
-                      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;flex-wrap:wrap">
-                        <div class="cfg-row-info">
-                          <div class="cfg-row-title" data-settings-en="Rest interval (min)">Intervalo de descanso (min)</div>
-                          <div class="cfg-row-desc" id="orq-cooldown-desc">Sem pausa manual — descansa apenas em caso de rate limit da CLI.</div>
-                        </div>
-                        <div class="ag-suffix-wrap" style="width:140px" id="orq-cooldown-wrap">
-                          <input type="number" class="cfg-input mono-in" min="1" max="1440" id="orq-cooldown-padrao">
-                          <span class="ag-suffix-tag">min</span>
-                        </div>
-                      </div>
-                      <div class="ag-presets" id="orq-cooldown-presets">
-                        <button type="button" class="ag-preset-btn" data-gcool="1">1 min</button>
-                        <button type="button" class="ag-preset-btn" data-gcool="5">5 min</button>
-                        <button type="button" class="ag-preset-btn" data-gcool="15">15 min</button>
-                      </div>
-                    </div>
+                <div class="cfg-group">
                     <div class="cfg-row">
                       <div class="cfg-row-info">
                         <div class="cfg-row-title" id="orq-auto-429-label" data-settings-en="Pause at the rate limit">Pausar ao atingir o limite de requisições</div>
@@ -611,8 +576,47 @@
                         <label class="pill-switch"><input type="checkbox" id="orq-auto-429" checked aria-labelledby="orq-auto-429-label"><i></i></label>
                       </div>
                     </div>
-                  </div>
                 </div>
+                <details class="cfg-disclosure">
+                  <summary data-settings-en="Token budget and rest interval">Limite de tokens e tempo de pausa</summary>
+                  <div class="cfg-group">
+                    <div class="cfg-row stack">
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;flex-wrap:wrap">
+                        <div class="cfg-row-info">
+                          <div class="cfg-row-title" id="orq-teto-padrao-label" data-settings-en="Tokens per cycle">Tokens por ciclo</div>
+                          <div class="cfg-row-desc" data-settings-en="Tokens are small pieces of text. Set a limit to pause the agent after this many tokens, or use 0 for no limit.">Tokens são partes de texto. O agente pausa ao consumir essa quantidade. Use 0 para trabalhar sem limite.</div>
+                        </div>
+                        <div class="ag-suffix-wrap" style="width:180px">
+                          <input type="number" class="cfg-input mono-in" min="0" step="5000" id="orq-teto-padrao" aria-labelledby="orq-teto-padrao-label">
+                          <span class="ag-suffix-tag">tok</span>
+                        </div>
+                      </div>
+                      <div class="ag-presets" id="orq-teto-presets">
+                        <button type="button" class="ag-preset-btn" data-gteto="0" data-settings-en="Unlimited (0)">Ilimitado (0)</button>
+                        <button type="button" class="ag-preset-btn" data-gteto="25000">25k tok</button>
+                        <button type="button" class="ag-preset-btn" data-gteto="100000">100k tok</button>
+                        <button type="button" class="ag-preset-btn" data-gteto="250000">250k tok</button>
+                      </div>
+                    </div>
+                    <div class="cfg-row stack" id="orq-cooldown-row">
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;flex-wrap:wrap">
+                        <div class="cfg-row-info">
+                          <div class="cfg-row-title" id="orq-cooldown-label" data-settings-en="Rest interval (min)">Intervalo de descanso (min)</div>
+                          <div class="cfg-row-desc" id="orq-cooldown-desc">Sem pausa manual — descansa apenas em caso de rate limit da CLI.</div>
+                        </div>
+                        <div class="ag-suffix-wrap" style="width:140px" id="orq-cooldown-wrap">
+                          <input type="number" class="cfg-input mono-in" min="1" max="1440" id="orq-cooldown-padrao" aria-labelledby="orq-cooldown-label">
+                          <span class="ag-suffix-tag">min</span>
+                        </div>
+                      </div>
+                      <div class="ag-presets" id="orq-cooldown-presets">
+                        <button type="button" class="ag-preset-btn" data-gcool="1">1 min</button>
+                        <button type="button" class="ag-preset-btn" data-gcool="5">5 min</button>
+                        <button type="button" class="ag-preset-btn" data-gcool="15">15 min</button>
+                      </div>
+                    </div>
+                  </div>
+                </details>
 
 
               </div>
@@ -623,7 +627,6 @@
               <div class="cfg-page-head">
                 <div>
                   <h2 data-settings-en="Task execution">Execução de tarefas</h2>
-                  <p data-settings-en="Configure how the team reviews, routes, and verifies tasks.">Configure como a equipe revisa, roteia e verifica tarefas.</p>
                 </div>
               </div>
 
@@ -639,15 +642,15 @@
                   </div>
                   <div class="cfg-row">
                     <div class="cfg-row-info">
-                      <div class="cfg-row-title" data-settings-en="Require prompt approval by default" id="orq-revisao-label">Solicitar aprovação do prompt por padrão</div>
-                      <div class="cfg-row-desc" data-settings-en="Enable prompt review for new tasks.">Ativa a revisão do prompt ao iniciar novas tarefas.</div>
+                      <div class="cfg-row-title" data-settings-en="Require prompt approval by default" id="orq-revisao-label">Aprovar o pedido antes de começar</div>
+                      <div class="cfg-row-desc" data-settings-en="Enable prompt review for new tasks.">Permite revisar o texto que será enviado aos agentes em cada nova tarefa.</div>
                     </div>
                     <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="orq-revisao" aria-labelledby="orq-revisao-label"><i></i></label></div>
                   </div>
                   <div class="cfg-row">
                     <div class="cfg-row-info">
-                      <div class="cfg-row-title" data-settings-en="Review by a QA agent" id="orq-qa-label">Revisão por um agente de QA</div>
-                      <div class="cfg-row-desc" data-settings-en="Have a QA agent verify the deliverable before the final response.">Um agente de QA verifica a entrega antes da resposta final.</div>
+                      <div class="cfg-row-title" data-settings-en="Review by a QA agent" id="orq-qa-label">Revisar a entrega</div>
+                      <div class="cfg-row-desc" data-settings-en="Have a QA agent verify the deliverable before the final response.">Um agente de qualidade (QA) confere o resultado antes da resposta final.</div>
                     </div>
                     <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="orq-qa" aria-labelledby="orq-qa-label"><i></i></label></div>
                   </div>
@@ -695,7 +698,7 @@
                     </div>
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" data-settings-en="Agent timeout (seconds)" id="orq-timeout-label">Timeout por agente (segundos)</div>
+                        <div class="cfg-row-title" data-settings-en="Agent timeout (seconds)" id="orq-timeout-label">Tempo máximo por agente (segundos)</div>
                         <div class="cfg-row-desc" data-settings-en="Stop API calls and CLI processes that exceed this limit.">Encerra chamadas de API e processos de CLI que excederem o limite.</div>
                       </div>
                       <div class="cfg-row-ctrl"><input type="number" class="cfg-input num" min="15" max="900" id="orq-timeout" aria-labelledby="orq-timeout-label"></div>
@@ -723,6 +726,9 @@
                     </div>
                   </div>
                 </div>
+                <details class="cfg-disclosure" id="orq-roteamento">
+                  <summary data-settings-en="Assign tasks by keyword">Distribuir tarefas por palavra-chave</summary>
+                  <p class="cfg-row-desc" data-settings-en="Match words in a request to a team. Regex mode accepts regular expressions.">Associe palavras do pedido a cada setor. O modo Regex aceita expressões regulares para buscas mais específicas.</p>
                 <div class="cfg-sec-wrap">
                   <div class="cfg-sec-head">
                     <h3 class="cfg-sec-title" data-settings-en="Routing rules by team">Regras de roteamento por setor</h3>
@@ -735,6 +741,7 @@
                   </div>
                   <div class="cfg-group" id="orq-regras-lista"></div>
                 </div>
+                </details>
               </details>
             </div>
 
@@ -743,40 +750,38 @@
               <div class="cfg-page-head">
                 <div>
                   <h2>Skills</h2>
-                  <p>Instruções reutilizáveis injetadas no prompt dos agentes e atalhos rápidos de comando no painel da cidade.</p>
                 </div>
-                <button class="cfg-btn-primary" id="btn-nova-skill" type="button"><span data-ico="plus" data-sz="13"></span> Nova Skill</button>
+                <button class="cfg-btn-primary" id="btn-nova-skill" type="button" data-busca="criar skill create"><span data-ico="plus" data-sz="13"></span> <span data-settings-en="New skill">Nova skill</span></button>
               </div>
 
               <div class="cfg-subtabs" data-subtabs="skills">
-                <button type="button" class="cfg-subtab ativa" data-sub="sub-sk-lib">Skills</button>
-                <button type="button" class="cfg-subtab" data-sub="sub-sk-macros">Atalhos de Prompt</button>
+                <button type="button" class="cfg-subtab ativa" data-sub="sub-sk-lib" data-settings-en="Library">Biblioteca</button>
+                <button type="button" class="cfg-subtab" data-sub="sub-sk-macros" data-settings-en="Prompt shortcuts">Atalhos de prompt</button>
               </div>
 
               <div class="cfg-subpane ativa" id="sub-sk-lib">
-                <div class="plugin-filter-bar">
-                  <input class="cfg-input" id="inp-busca-skills" style="flex:1;min-width:200px" placeholder="Buscar skill por título, categoria ou gatilho…">
-                  <div class="ag-sb-chips" id="skills-cat-chips"></div>
+                <div class="skill-filters">
+                  <input class="cfg-input" type="search" id="inp-busca-skills" aria-label="Buscar skills" data-settings-aria-en="Search skills" placeholder="Buscar por título, descrição ou conteúdo…" data-settings-placeholder-en="Search titles, descriptions or content…">
+                  <select class="cfg-select" id="skill-categoria" aria-label="Filtrar por categoria" data-settings-aria-en="Filter by category"></select>
                 </div>
+                <div id="skill-count" role="status"></div>
                 <div class="skills-lib-grid" id="skills-lib-grid"></div>
 
                 <div class="cfg-sec-wrap">
                   <div class="cfg-sec-head">
-                    <h3 class="cfg-sec-title">Arquivos AGENTS.md / CLAUDE.md do Projeto</h3>
-                    <button class="cfg-btn" id="btn-criar-agentesmd" type="button"><span data-ico="fileCode" data-sz="13"></span> Gerar AGENTS.md base</button>
+                    <h3 class="cfg-sec-title" data-settings-en="Project instructions">Instruções do projeto</h3>
+                    <button class="cfg-btn" id="btn-criar-agentesmd" type="button"><span data-ico="fileCode" data-sz="13"></span> <span data-settings-en="Create AGENTS.md">Criar AGENTS.md</span></button>
                   </div>
                   <div class="cfg-group">
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="flx-agentesmd-label">Carregar AGENTS.md e CLAUDE.md automaticamente</div>
-                        <div class="cfg-row-desc">Injeta convenções arquiteturais presentes na raiz do projeto em todos os codadores.</div>
+                        <div class="cfg-row-title" id="flx-agentesmd-label" data-settings-en="Load AGENTS.md and CLAUDE.md automatically">Carregar AGENTS.md e CLAUDE.md automaticamente</div>
                       </div>
                       <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="flx-agentesmd" aria-labelledby="flx-agentesmd-label"><i></i></label></div>
                     </div>
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="flx-skillssetor-label">Injetar diretrizes técnicas por setor do escritório</div>
-                        <div class="cfg-row-desc">Adiciona boas práticas conforme a sala do agente (Core, UI, Dados, QA, Releases, Infra).</div>
+                        <div class="cfg-row-title" id="flx-skillssetor-label" data-settings-en="Use instructions specific to each team">Usar instruções específicas de cada setor</div>
                       </div>
                       <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="flx-skillssetor" aria-labelledby="flx-skillssetor-label"><i></i></label></div>
                     </div>
@@ -788,8 +793,8 @@
               <div class="cfg-subpane" id="sub-sk-macros">
                 <div class="cfg-sec-wrap">
                   <div class="cfg-sec-head">
-                    <h3 class="cfg-sec-title">Atalhos de Prompt exibidos no painel de despacho</h3>
-                    <button class="cfg-btn-primary" id="btn-novo-cmd" type="button"><span data-ico="plus" data-sz="13"></span> Novo atalho</button>
+                    <h3 class="cfg-sec-title" data-settings-en="Saved prompts">Prompts salvos</h3>
+                    <button class="cfg-btn-primary" id="btn-novo-cmd" type="button"><span data-ico="plus" data-sz="13"></span> <span data-settings-en="New shortcut">Novo atalho</span></button>
                   </div>
                   <div class="cfg-group" id="cfg-lista-comandos"></div>
                 </div>
@@ -799,14 +804,11 @@
             <!-- Projetos -->
             <div class="cfg-pane" id="pane-workspaces" data-titulo="Projetos" data-settings-title-en="Projects">
               <div class="cfg-page-head">
-                <div>
-                  <h2 data-settings-en="Projects">Projetos</h2>
-                  <p data-settings-en="Manage folders, teams, memory, and Git preferences for each project.">Gerencie pastas, equipes, memória e preferências de Git por projeto.</p>
-                </div>
+                <h2 data-settings-en="Projects">Projetos</h2>
+                <button type="button" id="cfg-novo-projeto" class="cfg-btn-primary" data-busca="adicionar abrir pasta add folder"><span data-ico="plus" data-sz="14"></span> <span data-settings-en="New project">Novo projeto</span></button>
               </div>
 
               <div class="cfg-sec-wrap">
-                <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Configured projects">Projetos configurados</h3></div>
                 <div class="cfg-group" id="cfg-lotes-cidade-group"></div>
               </div>
 
@@ -930,12 +932,11 @@
               </div>
 
               <div class="cfg-sec-wrap">
-                <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Default editor">Editor padrão</h3></div>
                 <div class="cfg-group">
                   <div class="cfg-row">
                     <div class="cfg-row-info">
-                      <div class="cfg-row-title" id="amb-editor-label" data-settings-en="Default external editor">Editor externo padrão</div>
-                      <div class="cfg-row-desc" id="ws-pasta-desc" data-settings-en="Application used to open a project folder.">Aplicativo usado ao abrir a pasta de um projeto.</div>
+                      <div class="cfg-row-title" id="amb-editor-label" data-busca="vscode vs code finder cursor terminal" data-settings-en="Default external editor">Editor externo padrão</div>
+                      <div class="cfg-row-desc" data-settings-en="Opens project folders in this app.">Usado para abrir as pastas dos projetos.</div>
                     </div>
                     <div class="cfg-row-ctrl">
                       <select class="cfg-select" id="amb-editor" aria-labelledby="amb-editor-label">
@@ -948,34 +949,33 @@
                   </div>
                 </div>
               </div>
-            </div>
-
-            <!-- PANE 7: ENTREGAS (Busca ao vivo + Split Viewer Markdown) -->
-            <div class="cfg-pane" id="pane-artefatos" data-titulo="Entregas" data-settings-title-en="Deliverables">
-              <div class="cfg-page-head">
-                <div>
-                  <h2 data-settings-en="Deliverables">Entregas</h2>
-                  <p>Busque em artefatos e logs de toda a cidade e leia entregas formatadas em Markdown.</p>
-                </div>
+              <details id="pane-artefatos" class="cfg-sec-wrap">
+                <summary class="cfg-sec-title" data-settings-en="Task results">Resultados das tarefas</summary>
+                <div class="cfg-row">
+                  <div class="cfg-row-info">
+                    <div class="cfg-row-title" data-settings-en="Save task reports">Salvar relatórios das tarefas</div>
+                    <div class="cfg-row-desc" data-settings-en="Save each delegated request and final reply in .ayllu/artefatos in its project. Applies to all projects.">Guarda o pedido delegado e a resposta final em .ayllu/artefatos na pasta de cada projeto. Vale para todos os projetos.</div>
+                  </div>
                 <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--cfg-sub)">
-                  Arquivar em .ayllu/artefatos
-                  <span class="pill-switch"><input type="checkbox" id="flx-artefatos"><i></i></span>
+
+                  <span class="pill-switch"><input type="checkbox" id="flx-artefatos" aria-label="Salvar relatórios das tarefas"><i></i></span>
                 </label>
               </div>
 
               <div style="display:flex;gap:8px;margin-bottom:14px">
-                <input class="cfg-input" id="inp-busca-sessoes" style="flex:1" placeholder="Filtrar artefatos, arquivos e logs em tempo real…">
-                <button class="cfg-btn-primary" id="btn-buscar-sessoes" type="button"><span data-ico="search" data-sz="13"></span> Buscar na cidade</button>
+                <input class="cfg-input" id="inp-busca-sessoes" style="flex:1" placeholder="Filtrar relatórios do projeto ativo…">
+                <button class="cfg-btn-primary" id="btn-buscar-sessoes" type="button"><span data-ico="search" data-sz="13"></span> Buscar em todos os projetos</button>
               </div>
 
               <div class="ent-split">
                 <div class="ent-list" id="cfg-artefatos-pills"></div>
                 <div class="code-viewer-box" style="display:flex;flex-direction:column">
-                  <div class="code-viewer-head"><span id="cfg-viewer-path">Selecione uma entrega ou arquivo à esquerda</span></div>
+                  <div class="code-viewer-head"><span id="cfg-viewer-path">Prévia</span></div>
                   <div class="md-render" id="cfg-viewer-md"><p style="color:var(--cfg-muted)">Nenhum item selecionado.</p></div>
                 </div>
               </div>
               <div id="res-busca-sessoes" role="status" aria-live="polite"></div>
+              </details>
             </div>
 
             <!-- PANE 8: GIT (Status real + Histórico de Checkpoints + Reverter) -->
@@ -983,7 +983,6 @@
               <div class="cfg-page-head">
                 <div>
                   <h2>Git</h2>
-                  <p data-settings-en="Inspect the active repository, create automatic checkpoints, and revert changes.">Consulte o repositório do projeto ativo, crie checkpoints automáticos e reverta alterações.</p>
                 </div>
                 <div style="display:flex;gap:8px">
                   <button class="cfg-btn" id="btn-git-refresh" type="button"><span data-ico="refresh" data-sz="13"></span> Atualizar</button>
@@ -1050,12 +1049,11 @@
               <div class="cfg-page-head">
                 <div>
                   <h2 data-settings-en="Security">Segurança</h2>
-                  <p>Fronteiras de escrita, bloqueio automático de comandos destrutivos e isolamento local.</p>
                 </div>
               </div>
 
               <div class="cfg-sec-wrap">
-                <div class="cfg-sec-head"><h3 class="cfg-sec-title">Políticas de Proteção Local</h3></div>
+                <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Files and commands">Arquivos e comandos</h3></div>
                 <div class="cfg-group">
                   <div class="cfg-row">
                     <div class="cfg-row-info">
@@ -1065,60 +1063,65 @@
                   </div>
                   <div class="cfg-row">
                     <div class="cfg-row-info">
-                      <div class="cfg-row-title" id="seg-bloquear-destr-label">Bloquear comandos destrutivos automaticamente</div>
-                      <div class="cfg-row-desc">Interrompe antes de executar qualquer comando que contenha um dos padrões bloqueados abaixo.</div>
+                      <div class="cfg-row-title" id="seg-bloquear-destr-label" data-settings-en="Block dangerous commands">Bloquear comandos perigosos</div>
+                      <div class="cfg-row-desc" data-settings-en="Prevent commands that contain text from the blocklist from running.">Impede a execução de comandos que contenham um trecho da lista de bloqueio.</div>
                     </div>
                     <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="seg-bloquear-destr" checked aria-labelledby="seg-bloquear-destr-label"><i></i></label></div>
                   </div>
-                  <div class="cfg-row stack">
-                    <div class="cfg-row-title" style="font-size:12px" id="seg-novo-padrao-label">Padrões bloqueados</div>
-                    <div class="skill-chips-wrap" id="seg-padroes-chips"></div>
-                    <div style="display:flex;gap:8px;width:100%">
-                      <input class="cfg-input mono-in" id="seg-novo-padrao" style="flex:1" placeholder="Adicionar padrão bloqueado (ex.: rm -rf /, git push --force, drop database)…" aria-labelledby="seg-novo-padrao-label">
-                      <button class="cfg-btn" id="btn-seg-add-padrao" type="button"><span data-ico="plus" data-sz="12"></span> Adicionar</button>
-                    </div>
-                  </div>
                   <div class="cfg-row">
                     <div class="cfg-row-info">
-                      <div class="cfg-row-title" id="seg-aprovar-term-label">Solicitar aprovação antes de executar comandos no terminal</div>
-                      <div class="cfg-row-desc">Exige confirmação explícita antes de rodar comandos manuais ou scripts pós-entrega.</div>
+                      <div class="cfg-row-title" id="seg-aprovar-term-label" data-settings-en="Ask before using the terminal">Pedir aprovação para usar o terminal</div>
+                      <div class="cfg-row-desc" data-settings-en="Ask before running manual commands or scripts after delivery.">Pede sua confirmação antes de executar comandos manuais ou scripts após a entrega.</div>
                     </div>
                     <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="seg-aprovar-term" aria-labelledby="seg-aprovar-term-label"><i></i></label></div>
                   </div>
                   <div class="cfg-row">
                     <div class="cfg-row-info">
-                      <div class="cfg-row-title" id="ws-escrita-label">Escrita automática de arquivos por provedores HTTP</div>
-                      <div class="cfg-row-desc">Permite que respostas de Gemini, OpenAI e Ollama gravem blocos restritos à pasta do projeto.</div>
+                      <div class="cfg-row-title" id="ws-escrita-label" data-settings-en="Allow AI to write files">Permitir que a IA grave arquivos</div>
+                      <div class="cfg-row-desc" data-settings-en="Gemini, OpenAI and Ollama can save files in the project folder.">Gemini, OpenAI e Ollama podem salvar arquivos na pasta do projeto.</div>
                     </div>
                     <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="ws-escrita" aria-labelledby="ws-escrita-label"><i></i></label></div>
                   </div>
                 </div>
               </div>
 
-              <div class="cfg-sec-wrap">
-                <div class="cfg-sec-head"><h3 class="cfg-sec-title">Garantias Permanentes do Servidor</h3></div>
+              <details class="cfg-disclosure" id="seg-padroes">
+                <summary data-settings-en="Edit blocked commands">Editar comandos bloqueados</summary>
+                <div class="cfg-group">
+                  <div class="cfg-row stack">
+                    <div class="cfg-row-title" style="font-size:12px" id="seg-novo-padrao-label" data-settings-en="Blocked text">Trechos bloqueados</div>
+                    <div class="skill-chips-wrap" id="seg-padroes-chips"></div>
+                    <div style="display:flex;gap:8px;width:100%">
+                      <input class="cfg-input mono-in" id="seg-novo-padrao" style="flex:1" placeholder="Trecho de comando a bloquear" data-settings-placeholder-en="Command text to block" aria-labelledby="seg-novo-padrao-label">
+                      <button class="cfg-btn" id="btn-seg-add-padrao" type="button"><span data-ico="plus" data-sz="12"></span> <span data-settings-en="Add">Adicionar</span></button>
+                    </div>
+                  </div>
+                </div>
+              </details>
+              <details class="cfg-disclosure">
+                <summary data-settings-en="How local protection works">Como funciona a proteção local</summary>
                 <div class="cfg-group">
                   <div class="cfg-row">
                     <div class="cfg-row-info">
-                      <div class="cfg-row-title">Isolamento de processos CLI sem interpretador shell</div>
-                      <div class="cfg-row-desc">Prompts são passados via spawn (shell: false), bloqueando injeção de comandos.</div>
+                      <div class="cfg-row-title" data-settings-en="Direct tool execution">Execução direta de ferramentas</div>
+                      <div class="cfg-row-desc" data-settings-en="Ayllu sends the request directly to the tool without using a shell.">O Ayllu envia o pedido diretamente à ferramenta, sem passar pelo shell.</div>
                     </div>
-                    <div class="cfg-row-ctrl"><span class="st-tag ok"><i class="st-dot"></i> Ativo permanentemente</span></div>
+                    <div class="cfg-row-ctrl"><span class="st-tag ok"><i class="st-dot"></i> <span data-settings-en="Always on">Sempre ativo</span></span></div>
                   </div>
                   <div class="cfg-row">
                     <div class="cfg-row-info">
-                      <div class="cfg-row-title">Proteção WebSocket Origin & Loopback</div>
-                      <div class="cfg-row-desc">Servidor escuta exclusivamente em 127.0.0.1 e rejeita origens externas.</div>
+                      <div class="cfg-row-title" data-settings-en="Local connections">Conexões locais</div>
+                      <div class="cfg-row-desc" data-settings-en="The server only accepts connections from this computer.">O servidor aceita conexões apenas deste computador.</div>
                     </div>
                     <div class="cfg-row-ctrl"><span class="st-tag ok"><i class="st-dot"></i> 127.0.0.1:<span id="sb-porta-lbl">4760</span></span></div>
                   </div>
                 </div>
-              </div>
+              </details>
             </div>
 
             <div class="cfg-pane" id="pane-prune" data-busca="PRUNE tokens" data-titulo="Otimização" data-settings-title-en="Optimization">
               <div class="cfg-page-head">
-                <div><h2 data-prune-text="titulo">Reduzir tokens e consumo (PRUNE)</h2>
+                <div><h2 data-settings-en="Optimization">Otimização</h2>
                 <p data-prune-text="descricao">Reduz a saída repetitiva dos comandos e preserva o cache das APIs compatíveis.</p></div>
               </div>
               <div class="cfg-sec-wrap">
@@ -1179,7 +1182,7 @@
             <!-- PANE 10: GERAL (3 sub-abas: Interface | Notificações | Atalhos & Backup) -->
             <div class="cfg-pane" id="pane-atualizacoes" data-titulo="Atualizações" data-settings-title-en="Updates">
               <div class="cfg-sec-wrap">
-                <div class="cfg-sec-head"><h2 class="cfg-sec-title" data-update-text="title">Atualizações</h2></div>
+                <div class="cfg-page-head"><h2 data-update-text="title">Atualizações</h2></div>
                 <div class="cfg-group">
                   <div class="cfg-row">
                     <div class="cfg-row-info">
@@ -1210,12 +1213,11 @@
               <div class="cfg-page-head">
                 <div>
                   <h2 data-settings-en="General">Geral</h2>
-                  <p data-settings-en="Configure the interface, system notifications, shortcuts, and backups.">Configure a interface, as notificações do sistema, os atalhos e o backup.</p>
                 </div>
               </div>
 
               <div class="cfg-subtabs" data-subtabs="geral">
-                <button type="button" class="cfg-subtab ativa" data-sub="sub-ger-ui" data-settings-en="Startup">Inicialização</button>
+                <button type="button" class="cfg-subtab ativa" data-sub="sub-ger-ui" data-busca="inicialização startup" data-settings-en="Behavior">Comportamento</button>
                 <button type="button" class="cfg-subtab" data-sub="sub-ger-aparencia" data-settings-en="Appearance">Aparência</button>
                 <button type="button" class="cfg-subtab" data-sub="sub-ger-notif" data-settings-en="Notifications">Notificações</button>
                 <button type="button" class="cfg-subtab" data-sub="sub-ger-atalhos" data-settings-en="Shortcuts">Atalhos</button>
@@ -1225,24 +1227,21 @@
               <!-- Sub-aba 1: Interface -->
               <div class="cfg-subpane ativa" id="sub-ger-ui">
                 <div class="cfg-sec-wrap">
-                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Startup and saving">Inicialização e salvamento</h3></div>
                   <div class="cfg-group">
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" data-settings-en="Startup view" id="amb-aba-inicial-label">Tela inicial</div>
-                        <div class="cfg-row-desc" data-settings-en="Choose the first view after connecting to the local server.">Escolha a primeira tela após conectar ao servidor local.</div>
+                        <label class="cfg-row-title" for="amb-aba-inicial" id="amb-aba-inicial-label" data-busca="tela inicial inicialização startup view" data-settings-en="When Ayllu opens">Ao abrir o Ayllu</label>
                       </div>
                       <div class="cfg-row-ctrl">
                         <select class="cfg-select" id="amb-aba-inicial" aria-labelledby="amb-aba-inicial-label">
-                          <option value="mais-recente" data-settings-en="Last used view">Mais recente</option>
-                          <option value="campus" data-settings-en="Always open the City">Sempre a Cidade</option>
+                          <option value="mais-recente" data-settings-en="Last used view">Última tela usada</option>
+                          <option value="campus" data-settings-en="City">Cidade</option>
                         </select>
                       </div>
                     </div>
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="amb-autosave-label" data-settings-en="Save settings automatically">Salvar configurações automaticamente</div>
-                        <div class="cfg-row-desc" data-settings-en="Save changes automatically after a brief pause.">Salva as alterações automaticamente após uma breve pausa.</div>
+                        <label class="cfg-row-title" for="amb-autosave" id="amb-autosave-label" data-busca="autosave salvar alterações manual" data-settings-en="Save settings automatically">Salvar ajustes automaticamente</label>
                       </div>
                       <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="amb-autosave" aria-labelledby="amb-autosave-label"><i></i></label></div>
                     </div>
@@ -1254,7 +1253,7 @@
                   <div class="cfg-group">
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="conf-parar-label" data-settings-en="Stopping an agent or command">Interromper um agente ou comando em execução</div>
+                        <div class="cfg-row-title" id="conf-parar-label" data-settings-en="Stopping an agent or command">Interromper um agente ou comando</div>
                       </div>
                       <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="conf-parar" aria-labelledby="conf-parar-label"><i></i></label></div>
                     </div>
@@ -1266,8 +1265,7 @@
                     </div>
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="conf-limpar-label" data-settings-en="Clearing project memory">Limpar a memória do projeto</div>
-                        <div class="cfg-row-desc" data-settings-en="Removes .ayllu/estado.md.">Remove o arquivo .ayllu/estado.md.</div>
+                        <div class="cfg-row-title" data-busca="estado.md" id="conf-limpar-label" data-settings-en="Clearing project memory">Limpar a memória do projeto</div>
                       </div>
                       <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="conf-limpar" aria-labelledby="conf-limpar-label"><i></i></label></div>
                     </div>
@@ -1722,48 +1720,62 @@
     </div>
   </div>
 
-  <dialog class="modal-guia" id="modal-onboarding" aria-labelledby="onboarding-title">
-    <div class="modal-head">
-      <h3 id="onboarding-title" tabindex="-1">Seu primeiro projeto</h3>
-      <span id="onboarding-progresso" class="guia-progresso">Passo 1 de 3</span>
-    </div>
+  <dialog class="modal-guia" id="modal-onboarding" aria-labelledby="onboarding-title" aria-describedby="onboarding-progresso">
+    <header class="onboarding-head">
+      <div class="onboarding-marca"><img src="/ayllu-mark.png" width="21" height="21" alt=""> Ayllu</div>
+      <span id="onboarding-progresso">Passo 1 de 3</span>
+      <progress id="onboarding-barra" max="3" value="1" aria-hidden="true"></progress>
+    </header>
+    <h3 id="onboarding-title" tabindex="-1">Abra seu projeto</h3>
     <form id="onboarding-form">
       <section id="onboarding-projeto">
-        <p id="onboarding-pasta-ajuda">Escolha uma pasta no computador onde o Ayllu está rodando ou digite o caminho de uma nova pasta.</p>
-        <label for="onboarding-nome">Nome do projeto</label>
-        <input class="cfg-input" id="onboarding-nome" maxlength="60" required>
-        <label for="onboarding-pasta">Caminho da pasta</label>
+        <p id="onboarding-pasta-ajuda">Escolha uma pasta para começar. Os arquivos ficam onde estão e o Ayllu salva os dados do projeto em <code>.ayllu</code>.</p>
+        <button class="cfg-btn" id="onboarding-usar-projeto" type="button" hidden>
+          <span data-ico="folder" data-sz="18"></span>
+          <span id="onboarding-retomar"></span>
+          <span data-ico="chevronRight"></span>
+        </button>
+        <label for="onboarding-pasta" id="onboarding-pasta-label">Pasta do projeto</label>
         <div class="guia-linha">
-          <input class="cfg-input" id="onboarding-pasta" aria-describedby="onboarding-pasta-ajuda" required>
-          <button class="cfg-btn" id="onboarding-escolher" type="button" hidden>Escolher pasta…</button>
+          <input class="cfg-input" id="onboarding-pasta" placeholder="Cole o caminho da pasta" aria-describedby="onboarding-pasta-ajuda" spellcheck="false" autocomplete="off" required>
+          <button class="cfg-btn" id="onboarding-escolher" type="button" hidden><span data-ico="folder"></span>Escolher pasta…</button>
         </div>
         <label class="guia-opcao"><input type="checkbox" id="onboarding-criar-pasta"> Criar a pasta se ela ainda não existir</label>
-        <button class="cfg-btn" id="onboarding-usar-projeto" type="button" hidden></button>
+        <label for="onboarding-nome">Nome do projeto</label>
+        <input class="cfg-input" id="onboarding-nome" placeholder="Nome da pasta" maxlength="60" required>
       </section>
       <section id="onboarding-cli" hidden>
-        <p>Conecte uma CLI instalada. Se ela pedir login, entre pelo terminal e teste novamente.</p>
-        <label for="onboarding-cli-id"><span id="onboarding-marca"></span> CLI de IA</label>
-        <div class="guia-linha">
-          <select class="cfg-input" id="onboarding-cli-id"></select>
-          <button class="cfg-btn" id="onboarding-scan" type="button">Detectar CLIs</button>
+        <p id="onboarding-cli-ajuda">Use uma IA já instalada para conversar com a equipe. Você também pode conectar depois, em Configurações.</p>
+        <div id="onboarding-cli-escolha">
+          <label for="onboarding-cli-id"><span id="onboarding-marca"></span> IA instalada</label>
+          <div class="guia-linha">
+            <select class="cfg-input" id="onboarding-cli-id" aria-describedby="onboarding-cli-status"></select>
+            <button class="cfg-btn" id="onboarding-scan" type="button"><span data-ico="refresh"></span>Buscar de novo</button>
+          </div>
         </div>
         <p id="onboarding-cli-status" role="status"></p>
       </section>
       <section id="onboarding-pedido" hidden>
-        <p id="onboarding-pedido-ajuda"></p>
-        <label for="onboarding-texto" data-settings-en="First request">Primeiro pedido</label>
-        <textarea id="onboarding-texto" rows="3" maxlength="4000" aria-describedby="onboarding-pedido-ajuda"></textarea>
-        <div class="guia-sugestoes" aria-label="Sugestões de pedido" role="group">
-          <button class="cfg-btn" type="button" data-pedido="Resuma a estrutura do projeto e indique por onde começar.">Explorar a estrutura</button>
-          <button class="cfg-btn" type="button" data-pedido="Leia a documentação e sugira três próximos passos para o projeto.">Planejar próximos passos</button>
+        <div class="onboarding-resumo">
+          <span data-ico="folder" data-sz="19"></span>
+          <div><strong id="onboarding-atual"></strong><span id="onboarding-local"></span></div>
         </div>
+        <p id="onboarding-pedido-ajuda"></p>
+        <details id="onboarding-pergunta">
+          <summary>Fazer uma pergunta agora <span>(opcional)</span></summary>
+          <textarea id="onboarding-texto" rows="3" maxlength="4000" aria-label="Pergunta para a equipe" placeholder="O que você quer saber?" aria-describedby="onboarding-pedido-ajuda"></textarea>
+          <div class="guia-sugestoes" aria-label="Sugestões de perguntas" role="group">
+            <button class="cfg-btn" type="button" data-pedido="O que devo conferir antes de retomar um projeto que ficou parado?">Retomar um projeto</button>
+            <button class="cfg-btn" type="button" data-pedido="Como descrever uma tarefa de programação com critérios de aceite claros?">Descrever uma tarefa</button>
+          </div>
+        </details>
       </section>
       <p id="onboarding-erro" class="guia-erro" role="alert"></p>
       <div class="guia-acoes">
-        <button class="cfg-btn guia-link" id="onboarding-pular" type="button">Pular onboarding</button>
+        <button class="cfg-btn guia-link" id="onboarding-pular" type="button">Pular guia</button>
         <button class="cfg-btn" id="onboarding-voltar" type="button" hidden>Voltar</button>
-        <button class="cfg-btn" id="onboarding-pular-cli" type="button" hidden>Pular esta etapa</button>
-        <button class="cfg-btn-primary" id="onboarding-avancar" type="submit">Criar projeto</button>
+        <button class="cfg-btn" id="onboarding-pular-cli" type="button" hidden>Continuar sem IA</button>
+        <button class="cfg-btn-primary" id="onboarding-avancar" type="submit">Continuar</button>
       </div>
     </form>
   </dialog>
@@ -1782,15 +1794,15 @@
         <div class="guia-item">
           <div class="guia-ico"><span data-ico="crown" data-sz="15"></span></div>
           <div>
-            <b data-settings-en="Chat and tasks">Chat e tarefas</b>
-            <p data-settings-en="Ask questions in Chat or submit a task to the project team. Turn on prompt review and QA in Task execution.">Faça perguntas no Chat ou envie uma tarefa à equipe do projeto. Ative a revisão do prompt e o QA em Execução de tarefas.</p>
+            <b data-settings-en="Chat and tasks">Terminal e tarefas</b>
+            <p data-settings-en="Ask questions in Chat or submit a task to the project team. Turn on prompt review and QA in Task execution.">Use o terminal para falar com a CLI ou delegue uma tarefa na aba Equipe. Ative a revisão do prompt e o QA em Execução de tarefas.</p>
           </div>
         </div>
         <div class="guia-item">
           <div class="guia-ico"><span data-ico="terminal" data-sz="15"></span></div>
           <div>
             <b data-settings-en="AI providers">Provedores de IA</b>
-            <p data-settings-en="Connect an installed CLI, API, or local model in Providers &amp; CLIs.">Em Provedores &amp; CLIs, conecte uma CLI instalada, uma API ou um modelo local.</p>
+            <p data-settings-en="Connect an installed CLI, API, or local model in Agents.">Em Agentes, conecte uma CLI instalada, uma API ou um modelo local.</p>
           </div>
         </div>
         <div class="guia-item">
@@ -2055,68 +2067,62 @@
     </div>
   </div>
 
-  <!-- Modal: Construir Novo Edifício em Terreno Livre -->
-  <div class="modal-bg" id="modal-lote" role="dialog" aria-modal="true" aria-labelledby="lote-title">
-    <div class="modal-card">
+  <dialog id="modal-lote" aria-labelledby="lote-title">
+    <form id="lote-form" novalidate autocomplete="off">
       <div class="modal-head">
-        <h3 id="lote-title"><span data-ico="building" data-sz="16"></span> Fundar Novo Edifício na Cidade</h3>
-        <button class="cfg-close-btn" data-close="modal-lote" type="button" aria-label="Fechar"><span data-ico="close" data-sz="14"></span></button>
-      </div>
-      <p id="lote-end-sub" style="color:var(--cfg-sub);margin:0 0 12px;font-size:12.5px">Escolha o porte arquitetônico e a pasta do projeto para inaugurar este quarteirão.</p>
-
-      <div class="cfg-grid-2" style="margin-bottom:12px">
-        <div class="cfg-field">
-          <label>Nome do projeto</label>
-          <input class="cfg-input" id="lote-nome" placeholder="Ex.: Meu App Web">
-        </div>
-        <div class="cfg-field">
-          <label for="lote-pasta">Pasta local existente no computador</label>
-          <div class="folder-picker-row">
-            <input class="cfg-input mono-in" id="lote-pasta" placeholder="Caminho da pasta" aria-describedby="lote-erro">
-            <button class="cfg-btn folder-picker-btn" id="btn-lote-escolher-pasta" type="button" hidden><span data-ico="folder" data-sz="13"></span> Escolher pasta…</button>
-          </div>
-        </div>
+        <h3 id="lote-title">Adicionar projeto</h3>
+        <button class="cfg-close-btn" type="button" aria-label="Fechar" data-cancelar-lote><span data-ico="close" data-sz="15"></span></button>
       </div>
 
       <div class="cfg-field">
-        <label>Porte Arquitetônico do Edifício</label>
-        <div class="portes-grid" id="lote-portes-grid">
-          <button type="button" class="porte-card" data-porte="estudio">
-            <b>Estúdio Compacto</b>
-            <small>4 ambientes (2×2) · ideal para projetos enxutos</small>
-          </button>
-          <button type="button" class="porte-card ativo" data-porte="agencia">
-            <b>Agência Média</b>
-            <small>6 setores (2×3) · salas de UI, Backend, Core e QA</small>
-          </button>
-          <button type="button" class="porte-card" data-porte="sede">
-            <b>Sede Corporativa</b>
-            <small>10 setores completos (2×5) · estrutura completa</small>
-          </button>
+        <label for="lote-pasta">Pasta do projeto</label>
+        <div class="folder-picker-row">
+          <input class="cfg-input" id="lote-pasta" placeholder="Cole o caminho de uma pasta existente" required spellcheck="false" aria-describedby="lote-ajuda lote-erro">
+          <button class="cfg-btn folder-picker-btn" id="btn-lote-escolher-pasta" type="button" hidden><span data-ico="folder" data-sz="15"></span> Escolher pasta…</button>
         </div>
+        <p id="lote-ajuda">Os arquivos ficam onde estão. O Ayllu salva dados em <code>.ayllu</code>.</p>
       </div>
 
-      <div class="cfg-grid-2" style="margin-bottom:14px">
+      <p id="lote-existente" role="status"></p>
+      <div id="lote-opcoes">
         <div class="cfg-field">
-          <label>Equipe inicial</label>
-          <select class="cfg-select" id="lote-equipe-inicial">
-            <option value="vazia" selected>Equipe em branco (criar agentes um a um)</option>
-            <option value="estrutura">Aplicar estrutura inicial de equipe</option>
-          </select>
+          <label for="lote-nome">Nome do projeto</label>
+          <input class="cfg-input" id="lote-nome" maxlength="60" required placeholder="Mesmo nome da pasta" aria-describedby="lote-erro">
         </div>
-        <div class="cfg-field">
-          <label>Conta Principal (opcional)</label>
-          <select class="cfg-select" id="lote-conta"></select>
-        </div>
+        <details id="lote-equipe">
+          <summary><span data-ico="chevronRight" data-sz="14" aria-hidden="true"></span> Equipe e edifício <span id="lote-resumo"></span></summary>
+          <div class="cfg-grid-2">
+            <div class="cfg-field">
+              <label for="lote-equipe-inicial">Equipe inicial</label>
+              <select class="cfg-select" id="lote-equipe-inicial">
+                <option value="estrutura">Usar equipe padrão</option>
+                <option value="vazia">Começar sem agentes</option>
+              </select>
+            </div>
+            <div class="cfg-field">
+              <label for="lote-porte">Tamanho do edifício</label>
+              <select class="cfg-select" id="lote-porte">
+                <option value="estudio">Estúdio · 4 salas</option>
+                <option value="agencia" selected>Agência · 6 salas</option>
+                <option value="sede">Sede · 10 salas</option>
+              </select>
+            </div>
+          </div>
+          <div class="cfg-field" id="lote-conta-campo">
+            <label for="lote-conta">Conta principal da equipe</label>
+            <select class="cfg-select" id="lote-conta"></select>
+          </div>
+          <p id="lote-end-sub"></p>
+        </details>
       </div>
 
-      <div style="display:flex;justify-content:flex-end;gap:8px;align-items:center;flex-wrap:wrap">
-        <span id="lote-erro" class="project-form-error" role="status"></span>
-        <button class="cfg-btn" data-close="modal-lote" type="button">Cancelar</button>
-        <button class="cfg-btn-primary" id="btn-confirmar-lote" type="button"><span data-ico="check" data-sz="13"></span> Inaugurar Edifício</button>
+      <span id="lote-erro" class="project-form-error" role="alert"></span>
+      <div class="lote-acoes">
+        <button class="cfg-btn" type="button" data-cancelar-lote>Cancelar</button>
+        <button class="cfg-btn-primary" id="btn-confirmar-lote" type="submit">Adicionar projeto</button>
       </div>
-    </div>
-  </div>
+    </form>
+  </dialog>
 
   <script type="module" src="/app.js?v=2.0.0"></script>
 </body>

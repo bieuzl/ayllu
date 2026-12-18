@@ -1,0 +1,96 @@
+#modal-onboarding {
+  --mt: var(--work-sub);
+  --focus-ring: var(--work-text);
+  width: min(504px, calc(100% - 28px));
+  padding: clamp(16px, 4vw, 26px);
+  background: var(--work-bg);
+  color: var(--work-text);
+  border: 1px solid #454649;
+  border-radius: 10px;
+}
+#modal-onboarding::backdrop { background: rgb(6 7 8 / 72%); }
+.onboarding-head, .onboarding-marca, .onboarding-resumo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.onboarding-head { margin-bottom: 22px; }
+.onboarding-marca { font-size: 14px; font-weight: 600; margin-right: auto; }
+.onboarding-marca img { filter: grayscale(1); }
+#onboarding-progresso { color: var(--mt); font-size: 12px; }
+#onboarding-barra {
+  width: 54px;
+  height: 3px;
+  appearance: none;
+  border: 0;
+  background: #454649;
+  color: var(--work-text);
+}
+#onboarding-barra::-webkit-progress-bar { background: #454649; }
+#onboarding-barra::-webkit-progress-value { background: currentColor; }
+#onboarding-barra::-moz-progress-bar { background: currentColor; }
+#onboarding-title {
+  font-size: 22px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -.025em;
+  margin: 0 0 7px;
+  outline: none;
+  box-shadow: none;
+}
+#modal-onboarding p { margin: 0; overflow-wrap: anywhere; }
+#modal-onboarding label:not(.guia-opcao) { margin: 18px 0 6px; font-weight: 500; }
+#modal-onboarding :is(.cfg-input, textarea) {
+  font-size: 14px;
+  background: #121315;
+  border-color: #4b4c4e;
+  border-radius: 5px;
+}
+#modal-onboarding :is(.cfg-input, textarea):focus { border-color: #a1a3a6; }
+#modal-onboarding ::placeholder { color: #96989d; }
+#modal-onboarding .guia-opcao { color: var(--mt); cursor: pointer; }
+#onboarding-criar-pasta { margin: 0 2px 0 0; accent-color: var(--work-text); }
+#modal-onboarding button {
+  min-height: 35px;
+  justify-content: center;
+  border-radius: 5px;
+  font-size: 13px;
+}
+#modal-onboarding .cfg-btn:not(.guia-link, .cfg-btn-primary) {
+  background: #242527;
+  border-color: #454649;
+}
+#modal-onboarding .cfg-btn:not(.cfg-btn-primary):enabled:hover { background: #303133; }
+#modal-onboarding .cfg-btn-primary {
+  background: var(--work-text);
+  border-color: transparent;
+  color: #161719;
+  font-weight: 600;
+}
+#modal-onboarding .cfg-btn-primary:enabled:hover { background: white; }
+#modal-onboarding button:disabled { opacity: .55; }
+#onboarding-usar-projeto:not([hidden]) {
+  width: 100%;
+  text-align: left;
+  padding: 12px;
+  gap: 10px;
+  margin-top: 14px;
+}
+#onboarding-retomar { flex: 1; overflow-wrap: anywhere; }
+#modal-onboarding #onboarding-cli-status, #onboarding-erro:not(:empty) { margin-top: 12px; }
+.onboarding-resumo { gap: 12px; margin: 16px 0; overflow-wrap: anywhere; }
+#onboarding-local { display: block; color: var(--mt); font-size: 12px; user-select: text; }
+#onboarding-pergunta { margin-top: 14px; }
+#onboarding-pergunta summary { cursor: pointer; font-weight: 500; }
+#onboarding-pergunta summary span { color: var(--mt); font-weight: 400; }
+#onboarding-texto { margin: 10px 0 4px; }
+#modal-onboarding .guia-sugestoes button { min-height: 30px; font-size: 12px; }
+#modal-onboarding .guia-acoes {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-color: var(--work-line);
+}
+#modal-onboarding .guia-link { margin-left: -8px; padding-inline: 8px; }
+@media (max-width: 460px) {
+  #modal-onboarding .guia-linha > button, #modal-onboarding .guia-acoes .cfg-btn-primary { width: 100%; }
+}

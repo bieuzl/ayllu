@@ -17,6 +17,7 @@ import {
 } from './project-files.js';
 import { criarFiltroSaidaMemoria, instrucaoCapturaMemoria, separarAprendizadosDaEntrega } from './project-memory-capture.js';
 import type { criarServicoMemoriaProjeto, MemoriaInjetada } from './project-memory.js';
+import { criarContextoConversa } from './chat-context.js';
 import { criarFilaProjeto, type PedidoProjeto } from './project-queue.js';
 import type { AgenteRuntime, ContaRuntime, EstatisticasProjetos, McpConfig, ProjetoRuntime, Skill } from './project-runtime.js';
 
@@ -163,6 +164,7 @@ export function criarOrquestradorProjetos({
       nome: rt.nome,
       cor: rt.cor,
       pasta: rt.pasta,
+      ...(rt.pastaFisica !== rt.pasta && { pastaFisica: rt.pastaFisica }),
       pastaValida: rt.pastaValida,
       porte: rt.porte,
       comandoSetup: rt.comandoSetup || '',
@@ -335,13 +337,15 @@ export function criarOrquestradorProjetos({
   };
 
   async function rodaNoProjeto(rt: ProjetoRuntime, a: AgenteRuntime, p: string, descCurta: string, parentSig: AbortSignal, {
-    exibirResposta = false, conversa = false, ef = cfgEfetiva(a), tarefa, solicitarAprendizados = false
+    exibirResposta = false, conversa = false, ef = cfgEfetiva(a), tarefa, solicitarAprendizados = false, delegadoPor = '', tarefaDelegada = ''
   }: {
     exibirResposta?: boolean;
     conversa?: boolean;
     ef?: ReturnType<typeof cfgEfetiva>;
     tarefa?: MemoriaTarefa;
     solicitarAprendizados?: boolean;
+    delegadoPor?: string;
+    tarefaDelegada?: string;
   } = {}) {
     const ctrl = new AbortController();
     const propaga = () => ctrl.abort(parentSig.reason ?? new Cancelado());
@@ -357,8 +361,14 @@ export function criarOrquestradorProjetos({
     const execucaoId = randomUUID();
     const motor = motorDaConta(ef);
     const chat = { motor, execucaoId };
-    const meta = { t: 'execucaoIa', projetoId: rt.id, execucaoId, agente: conversa ? 'Diretor Geral' : a.nome,
-      motor, inicio, etapa: descCurta, exibirResposta, ...(tarefa && { runId: tarefa.runId }) };
+    const meta = {
+      t: 'execucaoIa', projetoId: rt.id, execucaoId,
+      agenteId: a.id,
+      agente: conversa ? 'Diretor Geral' : a.nome,
+      motor, inicio, etapa: descCurta, exibirResposta,
+      ...(delegadoPor ? { delegado: true, delegadoPor, tarefaDelegada } : {}),
+      ...(tarefa && { runId: tarefa.runId })
+    };
     const contaObj = CONTAS[ef.contaId];
     send({ ...meta, tipo: 'inicio' });
     try {
@@ -414,7 +424,7 @@ export function criarOrquestradorProjetos({
         send({ ...meta, tipo: 'memorias', memorias: memoriasInjetadas });
       }
       const r = await fn(prompt, ctrl.signal, {
-        ...ef, conversa, observar, respostaEstruturadaDecodificada: capturar,
+        ...ef, conversa, observar, respostaEstruturadaDecodificada: capturar || Boolean(delegadoPor),
         promptSistema: injetarPrune?.(ef.promptSistema) ?? ef.promptSistema
       }, rt.WD).finally(() => {
         if (!filtros) return;
@@ -526,6 +536,8 @@ export function criarOrquestradorProjetos({
     }
   }
 
+  const conversaRecente = criarContextoConversa();
+
   async function executarPedidoProjeto(rt: ProjetoRuntime, item: PedidoProjeto, sig: AbortSignal) {
     const { texto, revisarPrompt, salaAlvo, agenteAlvo } = item;
     const lider = Object.values(rt.A).find(x => x.papel === 'lider');
@@ -546,9 +558,12 @@ export function criarOrquestradorProjetos({
           chaveEnv: conta.chaveEnv || base.chaveEnv, url: conta.url || base.url
         })
       };
-      await rodaNoProjeto(rt, agente, texto, 'Respondendo', sig, { exibirResposta: true, conversa: true, ef });
+      const turno = conversaRecente.preparar(rt, ef, texto);
+      const resposta = await rodaNoProjeto(rt, agente, turno.prompt, 'Respondendo', sig, { exibirResposta: true, conversa: true, ef });
+      turno.concluir(resposta.texto);
       return;
     }
+    conversaRecente.limpar(rt);
     const runId = `run_${randomUUID()}`;
     const iniciadoEm = Date.now();
     const memorias: AuditoriaMemoria[] = [];
@@ -769,6 +784,47 @@ export function criarOrquestradorProjetos({
     }
   }
 
+  async function executarDelegacaoAgente(
+    rt: ProjetoRuntime,
+    agente: AgenteRuntime,
+    tarefa: string,
+    remetenteNome: string,
+    remetenteId = ''
+  ) {
+    let baseEf = cfgEfetiva(agente);
+    if (!ad[baseEf.adapter]) {
+      const contaFallback = Object.values(CONTAS).find(c => c.adapter === 'cli')
+        || Object.values(CONTAS).find(c => c.adapter && c.adapter !== 'demo');
+      if (contaFallback) {
+        baseEf = cfgEfetiva({ ...agente, conta: contaFallback.id });
+      }
+    }
+    const ef = {
+      ...baseEf,
+      ...(baseEf.adapter === 'cli' ? { permissoesForcadas: 'approve_for_me' } : {})
+    };
+    const motor = motorDaConta(ef);
+    if (agente.estado === 'dormindo') acorda(rt, agente, true);
+    if (remetenteId && rt.A[remetenteId] && remetenteId !== agente.id) {
+      send({ t: 'passagem', projetoId: rt.id, de: remetenteId, para: agente.id, bastao: true });
+    }
+    const promptDelegado = [
+      `Tarefa delegada por ${remetenteNome} no projeto "${rt.nome}":`,
+      tarefa,
+      '',
+      'Execute apenas o escopo solicitado acima na pasta do projeto e retorne um resumo objetivo do que foi feito.'
+    ].join('\n');
+    const ctrl = new AbortController();
+    const entrega = await rodaNoProjeto(rt, agente, promptDelegado, `Delegado por ${remetenteNome}`, ctrl.signal, {
+      exibirResposta: false,
+      conversa: false,
+      ef,
+      delegadoPor: remetenteNome,
+      tarefaDelegada: tarefa
+    });
+    return { texto: entrega.texto, motor };
+  }
+
   return {
     serializarProjeto,
     registrarAtividade,
@@ -777,6 +833,7 @@ export function criarOrquestradorProjetos({
     descansarAgente,
     ciclarProjetos,
     enfileirarPedidoProjeto,
+    executarDelegacaoAgente,
     resolverRevisao
   };
 }

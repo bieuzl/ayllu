@@ -1,0 +1,277 @@
+/* Per-agent interactive terminals. Each agent gets a dedicated PTY session in the project folder. */
+:root { --project-panel: clamp(370px, 33vw, 600px); }
+#painel-cmd.chat-panel-dir:not(.expandido) { width: min(var(--project-panel), calc(100vw - 24px)); }
+body:not(.chat-recolhido):not(.sem-projeto):not(:has(#btn-visao-cidade.ativa)) :is(#minimapa-card, #dock-inf) {
+  right: calc(var(--project-panel) + 24px);
+}
+
+#painel-cmd .chat-view-bar {
+  min-height: 46px;
+  flex: none;
+  background: rgba(24, 26, 30, 0.56);
+  padding: 0 10px 0 14px;
+  border-color: rgba(255, 255, 255, 0.09);
+  gap: 10px;
+}
+#painel-cmd .chat-view-toggle button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; font-size: 13px; }
+
+/* Desktop mode: pure per-agent terminal panel (no separate "Equipe" tab). */
+body.modo-desktop-terminal #painel-cmd :is(.chat-view-toggle, #chat-titulo, #chat-conversa) { display: none !important; }
+
+.cli-agent-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.cli-agent-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+.cli-agent-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+#cli-agent-nome {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #f3f4f6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#cli-agent-sub {
+  font-size: 11.5px;
+  color: #aeb1b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.cli-agent-head[data-trabalhando="true"] #cli-agent-sub {
+  color: #34d399;
+  font-weight: 500;
+}
+
+.cli-agent-cli, .ins-cli-select {
+  height: 26px;
+  max-width: 138px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: #e6e7ea;
+  font: 500 12px/1 var(--font-sans);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.cli-agent-cli:hover, .ins-cli-select:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+.ins-conta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.ins-cli-select {
+  max-width: 100%;
+  width: 100%;
+  height: 29px;
+}
+
+/* Strip of open agent terminal sessions */
+.cli-sessions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(16, 17, 20, 0.34);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: none;
+}
+.cli-sessions::-webkit-scrollbar { display: none; }
+.cli-session-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 27px;
+  padding: 0 9px 0 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.04);
+  color: #c5c7cc;
+  font: 500 12px/1 var(--font-sans);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.cli-session-pill:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+}
+.cli-session-pill.ativa {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #fff;
+}
+.cli-session-pill img {
+  width: 17px;
+  height: 17px;
+  border-radius: 3px;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+.cli-session-pill span {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cli-session-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #8a8d94;
+  flex-shrink: 0;
+}
+.cli-session-pill[data-estado="trabalhando"] .cli-session-dot {
+  background: #34d399;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.85);
+  animation: cli-pulse 1.3s ease-in-out infinite;
+}
+.cli-session-pill[data-estado="concluiu"] .cli-session-dot {
+  background: #60a5fa;
+  box-shadow: 0 0 6px rgba(96, 165, 250, 0.75);
+}
+@keyframes cli-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+#cli-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: transparent;
+  color: #ededee;
+}
+
+/* Session toolbar — guarantees #cli-close ("Encerrar") is never clipped */
+.cli-tools, .cli-location {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  gap: 8px;
+  min-width: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12.5px;
+}
+#cli-running {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 44%;
+  white-space: nowrap;
+}
+#cli-running span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#cli-cwd {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mt);
+  font-size: 12px;
+}
+#cli-close {
+  margin-left: auto;
+  width: auto;
+  min-width: max-content;
+  flex-shrink: 0;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 11px;
+  height: 27px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #e4e5e8;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 5px;
+}
+#cli-close:hover {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fecaca;
+}
+
+#cli-branch, .cli-row > span { display: flex; align-items: center; gap: 9px; min-width: 0; }
+#cli-welcome { overflow: auto; }
+.cli-location { color: #bdbfc2; font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; user-select: text; padding: 10px 14px; }
+#cli-path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; unicode-bidi: plaintext; }
+#cli-branch { margin-left: auto; max-width: 46%; overflow: hidden; white-space: nowrap; gap: 6px; }
+.cli-location svg { flex: none; }
+.cli-launch { padding: 22px 18px 20px; }
+#cli-title { font-size: 16.5px; line-height: 1.35; font-weight: 580; margin: 0 0 14px; letter-spacing: -.02em; }
+.cli-row { display: flex; align-items: center; gap: 6px; min-height: 50px; }
+.cli-row + .cli-row { border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.cli-row > span { margin-right: auto; font-size: 14px; overflow-wrap: anywhere; }
+#cli-agents button, #abrir-pasta-inicio {
+  cursor: pointer; border-radius: 4px; background: none; color: #d0d1d4; border: 0;
+  font: 500 13px var(--font-sans); padding: 8px 10px;
+}
+#cli-agents button:hover { color: white; background: rgba(255, 255, 255, 0.08); }
+#cli-agents .cli-new, #cli-agents > button, #abrir-pasta-inicio { background: #e8e9eb; color: #151618; }
+#cli-agents .cli-new:hover, #cli-agents > button:hover, #abrir-pasta-inicio:hover { background: white; color: #151618; }
+#cli-note { font-size: 12.5px; line-height: 1.55; color: #b4b7bd; margin: 12px 0 0; overflow-wrap: anywhere; }
+#cli-context { margin: 0 18px; }
+#cli-context button {
+  display: flex; align-items: center; width: 100%; text-align: left; cursor: pointer;
+  color: var(--mt); gap: 12px; padding: 14px 0; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.09);
+  background: transparent; border-radius: 0; font: 13px/1.45 var(--font-sans);
+}
+#cli-context button:hover { color: #fff; }
+#cli-context span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #ededed; }
+#cli-context small { display: block; color: var(--mt); font-size: 11.5px; }
+#cli-screen { flex: 1; min-height: 0; margin: 8px 6px 8px 12px; overflow: hidden; user-select: text; }
+#cli-screen > div, #cli-screen .xterm, #cli-screen .xterm-viewport { height: 100%; background: transparent !important; }
+
+#pane-workspaces .project-meta { color: var(--cfg-muted); font-size: 13px; }
+#pane-workspaces #cfg-lotes-cidade-group .cfg-row-title { display: flex; gap: 9px; flex-wrap: wrap; align-items: center; }
+#pane-artefatos summary { cursor: pointer; padding: 14px 0; border-top: 1px solid var(--cfg-border); }
+#pane-artefatos .ent-split { height: clamp(260px, 46vh, 520px); }
+#pane-artefatos .cfg-row { margin-bottom: 14px; }
+#pane-motores [data-cli-preview][hidden] { display: none; }
+
+@media (max-width: 920px) {
+  body:not(.chat-recolhido, .esq-recolhido):not(:has(#btn-visao-cidade.ativa)) #minimapa-card { display: none; }
+}
+@media (max-width: 740px) {
+  body:not(.chat-recolhido):not(:has(#btn-visao-cidade.ativa)) #minimapa-card { display: none; }
+  body:not(.chat-recolhido):not(.sem-projeto):not(:has(#btn-visao-cidade.ativa)) #dock-inf { right: 12px; }
+  #painel-cmd.chat-panel-dir:not(.expandido) { bottom: 58px; }
+  .cli-row { flex-wrap: wrap; padding-block: 8px; }
+}
+#cli-tab.sessao-aberta[aria-pressed=false]::after { content: ""; width: 5px; height: 5px; background: #d0d1d4; border-radius: 50%; }

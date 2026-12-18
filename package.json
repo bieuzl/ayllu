@@ -13,7 +13,7 @@
   "main": "electron/main.js",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.preload.json",
-    "build:ts": "tsc -p tsconfig.json && tsc -p tsconfig.preload.json && node -e \"import('node:fs').then(fs=>fs.writeFileSync('build-ts/electron/package.json',JSON.stringify({type:'commonjs'})+'\\n'))\"",
+    "build:ts": "node scripts/prepare-pty.mjs && tsc -p tsconfig.json && tsc -p tsconfig.preload.json && node -e \"import('node:fs').then(fs=>fs.writeFileSync('build-ts/electron/package.json',JSON.stringify({type:'commonjs'})+'\\n'))\"",
     "test": "npm run build:ts && node --test tests/*.test.js",
     "start": "npm run build:ts && node server.js",
     "electron:dev": "npm run build:ts && electron .",
@@ -23,6 +23,9 @@
     "build:win": "npm run build:ts && electron-builder --win --x64 --publish never"
   },
   "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "node-pty": "^1.1.0",
     "semver": "^7.8.6",
     "ws": "^8.18.0",
     "zod": "^4.6.7"
@@ -38,6 +41,7 @@
     "appId": "com.ayllu.desktop",
     "productName": "Ayllu",
     "asar": true,
+    "asarUnpack": ["node_modules/node-pty/**/*"],
     "extraResources": [{ "from": "vendor/prune", "to": "prune", "filter": ["**/*", "**/.codex-plugin/**"] }],
     "directories": {
       "buildResources": "build",

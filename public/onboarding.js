@@ -8,11 +8,14 @@ export function criarOnboarding({ $, enviar, vincularSeletorPasta, conectarCli, 
   const seletor = $('onboarding-cli-id');
   const status = $('onboarding-cli-status');
   const texto = $('onboarding-texto');
+  const pergunta = $('onboarding-pergunta');
   const avancar = $('onboarding-avancar');
   const pular = $('onboarding-pular');
+  const pularCli = $('onboarding-pular-cli');
   const etapas = ['projeto', 'cli', 'pedido'];
-  const titulos = ['Seu primeiro projeto', 'Conecte uma CLI de IA', 'Faça seu primeiro pedido'];
+  const titulos = ['Abra seu projeto', 'Conecte uma IA', 'Projeto pronto'];
   let inicializado = false;
+  let nomeEditado = false;
   let etapa = 0;
   let projetoId = '';
   let ctx = { projetos: [], clis: [], contas: [] };
@@ -22,57 +25,78 @@ export function criarOnboarding({ $, enviar, vincularSeletorPasta, conectarCli, 
   let testeId = 0;
 
   vincularSeletorPasta('onboarding-escolher', 'onboarding-pasta', 'onboarding-erro');
+  caminho.addEventListener('input', () => {
+    if (!nomeEditado) {
+      const pasta = caminho.value.trim().replace(/[\\/]+$/, '').split(/[\\/]/).pop();
+      nome.value = pasta.slice(0, nome.maxLength);
+    }
+    renderizar();
+  });
+  nome.addEventListener('input', () => {
+    nomeEditado = !!nome.value.trim();
+    erro.textContent = '';
+    renderizar();
+  });
+
+  function perguntaAtual() {
+    return etapa === 2 && !pergunta.hidden && pergunta.open ? texto.value.trim() : '';
+  }
 
   function renderizar() {
     const projeto = ctx.projetos.find(p => p.id === projetoId);
-    const atual = projeto || ctx.projetos.find(p => p.id === ctx.projetoAtivoId);
     const usarProjeto = $('onboarding-usar-projeto');
-    usarProjeto.hidden = !atual?.pastaValida;
-    usarProjeto.textContent = atual ? `Usar ${atual.nome}` : '';
+    usarProjeto.hidden = !projeto?.pastaValida;
+    $('onboarding-retomar').textContent = projeto ? `Continuar com ${projeto.nome}` : '';
+    $('onboarding-pasta-label').textContent = usarProjeto.hidden ? 'Pasta do projeto' : 'Outra pasta';
     usarProjeto.disabled = Boolean(pendente);
     nome.required = caminho.required = etapa === 0;
     $('onboarding-voltar').hidden = etapa === 0;
     $('onboarding-voltar').disabled = Boolean(pendente);
-    $('onboarding-pular-cli').hidden = etapa !== 1 || ctx.iaConectada;
-    $('onboarding-pular-cli').disabled = Boolean(pendente && pendente !== 'testar');
-    $('onboarding-title').textContent = titulos[etapa];
+    pularCli.hidden = etapa !== 1 || ctx.iaConectada;
+    pularCli.disabled = Boolean(pendente && pendente !== 'testar');
+    $('onboarding-title').textContent = etapa === 1 && ctx.iaConectada ? 'IA conectada' : titulos[etapa];
     $('onboarding-progresso').textContent = `Passo ${etapa + 1} de ${etapas.length}`;
+    $('onboarding-barra').value = etapa + 1;
     etapas.forEach((id, i) => { $(`onboarding-${id}`).hidden = i !== etapa; });
 
     if (etapa === 1) {
       const anterior = seletor.value;
       const instaladas = ctx.clis.filter(cli => cli.instalado);
-      const opcoes = ctx.clis.map(cli => {
-        const sufixo = cli.instalado ? (cli.versao || 'Detectada') : 'Não encontrada';
-        const opcao = new Option(`${cli.nome} · ${sufixo}`, cli.id);
-        opcao.disabled = !cli.instalado;
-        return opcao;
-      });
-      if (!instaladas.length) opcoes.unshift(new Option('Nenhuma CLI disponível', ''));
+      const opcoes = instaladas.map(cli => new Option(cli.nome, cli.id));
+      if (!instaladas.length) opcoes.unshift(new Option('Nenhuma IA encontrada', ''));
       seletor.replaceChildren(...opcoes);
       seletor.value = (instaladas.find(cli => cli.id === anterior) || instaladas[0])?.id || '';
       $('onboarding-marca').innerHTML = seletor.value ? aiIcon(seletor.value) : '';
-      seletor.disabled = Boolean(pendente);
+      $('onboarding-cli-escolha').hidden = $('onboarding-cli-ajuda').hidden = ctx.iaConectada;
+      seletor.disabled = Boolean(pendente) || !instaladas.length;
       $('onboarding-scan').disabled = Boolean(pendente) || escaneando;
       const conectadas = ctx.contas.filter(c => c.pronta).map(c => c.nome);
-      status.textContent = escaneando ? 'Procurando CLIs no computador…'
-        : pendente ? 'Verificando o executável e salvando a conexão…'
-        : conectadas.length ? `Conectada no Ayllu · ${conectadas.join(', ')}`
-        : instaladas.length ? 'Executável detectado. A autenticação depende da sessão da CLI.'
-        : 'Nenhuma CLI encontrada. Você pode continuar e conectar uma depois.';
+      const mensagem = ctx.iaConectada ? conectadas.join(', ')
+        : escaneando ? 'Procurando no computador…'
+        : pendente ? 'Verificando conexão…'
+        : instaladas.length ? 'Se precisar entrar na sua conta, faça login pelo terminal.'
+        : 'Se você acabou de instalar uma CLI, busque de novo.';
+      if (status.textContent !== mensagem) status.textContent = mensagem;
     }
 
-    $('onboarding-pedido-ajuda').textContent = ctx.iaConectada
-      ? `O Diretor Geral vai receber o pedido em ${projeto?.nome || 'seu projeto'}.`
-      : 'Conecte uma IA para enviar o pedido ou termine agora e faça isso depois.';
-    avancar.textContent = etapa === 0 ? 'Criar projeto'
+    $('onboarding-atual').textContent = projeto?.nome || '';
+    $('onboarding-local').textContent = projeto?.pasta || '';
+    pergunta.hidden = !ctx.iaConectada || !projeto?.agentes?.length;
+    $('onboarding-pedido-ajuda').textContent = !ctx.iaConectada
+      ? 'Você já pode explorar o projeto. Para conversar com a equipe, conecte uma IA em Configurações.'
+      : pergunta.hidden ? 'Adicione agentes em Configurações para começar a conversar.'
+      : 'Tire dúvidas aqui. Para analisar arquivos, abra o projeto e escolha “Delegar tarefa”.';
+    const enviarPergunta = Boolean(perguntaAtual());
+    avancar.hidden = etapa === 1 && !ctx.iaConectada && !seletor.value;
+    pularCli.classList.toggle('cfg-btn-primary', avancar.hidden);
+    avancar.textContent = etapa === 0 ? 'Continuar'
       : etapa === 1 ? (ctx.iaConectada ? 'Continuar' : 'Testar e conectar')
-      : 'Enviar pedido';
-    avancar.disabled = Boolean(pendente) ||
-      (etapa === 1 && !ctx.iaConectada && !seletor.value) ||
-      (etapa === 2 && (!ctx.iaConectada || !texto.value.trim()));
+      : enviarPergunta ? 'Enviar pergunta' : 'Abrir projeto';
+    avancar.disabled = Boolean(pendente) || avancar.hidden ||
+      (etapa === 0 && (!nome.value.trim() || !caminho.value.trim()));
+    pular.hidden = etapa === 2 && !enviarPergunta;
     pular.disabled = Boolean(pendente && pendente !== 'testar');
-    pular.textContent = etapa === 2 ? 'Terminar sem enviar' : 'Pular onboarding';
+    pular.textContent = etapa === 2 ? 'Abrir sem enviar' : 'Pular guia';
   }
 
   function mudarEtapa(nova) {
@@ -85,6 +109,8 @@ export function criarOnboarding({ $, enviar, vincularSeletorPasta, conectarCli, 
   function abrir(retomar = false) {
     if (modal.open) return;
     form.reset();
+    pergunta.open = false;
+    nomeEditado = false;
     const ativo = ctx.projetos.find(p => p.id === ctx.projetoAtivoId && p.pastaValida);
     projetoId = ativo?.id || '';
     mudarEtapa(retomar && ativo ? (ctx.iaConectada ? 2 : 1) : 0);
@@ -114,7 +140,6 @@ export function criarOnboarding({ $, enviar, vincularSeletorPasta, conectarCli, 
   pular.addEventListener('click', pularOnboarding);
   $('onboarding-voltar').addEventListener('click', () => mudarEtapa(etapa - 1));
   $('onboarding-usar-projeto').addEventListener('click', () => {
-    projetoId ||= ctx.projetoAtivoId;
     mudarEtapa(1);
   });
   $('onboarding-pular-cli').addEventListener('click', () => {
@@ -122,6 +147,7 @@ export function criarOnboarding({ $, enviar, vincularSeletorPasta, conectarCli, 
     mudarEtapa(2);
   });
   $('onboarding-scan').addEventListener('click', () => {
+    erro.textContent = '';
     escaneando = enviar({ t: 'escanearClis' });
     if (!escaneando) erro.textContent = 'A conexão com o Ayllu caiu. Tente novamente em instantes.';
     renderizar();
@@ -129,11 +155,19 @@ export function criarOnboarding({ $, enviar, vincularSeletorPasta, conectarCli, 
   form.querySelectorAll('[data-pedido]').forEach(btn => {
     btn.addEventListener('click', () => {
       texto.value = btn.dataset.pedido;
+      erro.textContent = '';
       renderizar();
       texto.focus();
     });
   });
-  texto.addEventListener('input', renderizar);
+  texto.addEventListener('input', () => {
+    erro.textContent = '';
+    renderizar();
+  });
+  pergunta.addEventListener('toggle', () => {
+    erro.textContent = '';
+    renderizar();
+  });
   seletor.addEventListener('change', renderizar);
 
   form.addEventListener('submit', e => {
@@ -142,7 +176,7 @@ export function criarOnboarding({ $, enviar, vincularSeletorPasta, conectarCli, 
     if (etapa === 0) {
       pedir('projeto', {
         t: 'criarProjetoLote', onboarding: true, nome: nome.value.trim(), pasta: caminho.value.trim(),
-        criarPasta: $('onboarding-criar-pasta').checked
+        abrirExistente: true, criarPasta: $('onboarding-criar-pasta').checked
       });
     } else if (etapa === 1 && ctx.iaConectada) {
       mudarEtapa(2);
@@ -152,9 +186,14 @@ export function criarOnboarding({ $, enviar, vincularSeletorPasta, conectarCli, 
         t: 'testarConta', onboarding: true,
         conta: { id: `onboarding-${++testeId}`, adapter: 'cli', comando: cliEmTeste.comando }
       });
+    } else if (!perguntaAtual()) {
+      pularOnboarding();
+    } else if (/^\/model(?:\s|$)/i.test(perguntaAtual())) {
+      erro.textContent = 'Abra o projeto e use /model no Terminal da CLI.';
+      texto.focus();
     } else {
       pedir('pedido', {
-        t: 'comando', onboarding: true, projetoId, texto: texto.value.trim(), modo: 'revisar'
+        t: 'comando', onboarding: true, projetoId, texto: perguntaAtual(), modo: 'chat'
       });
     }
   });
@@ -187,7 +226,14 @@ export function criarOnboarding({ $, enviar, vincularSeletorPasta, conectarCli, 
     if (!m.ok) {
       erro.textContent = m.erro || m.detalhe || 'Não foi possível avançar. Tente novamente.';
     } else if (acao === 'projeto') {
+      if (projetoId !== m.projetoId) {
+        pergunta.open = false;
+        texto.value = '';
+      }
       projetoId = m.projetoId;
+      caminho.value = nome.value = '';
+      nomeEditado = false;
+      $('onboarding-criar-pasta').checked = false;
       focarProjeto(projetoId);
       mudarEtapa(1);
     } else if (acao === 'testar') {
@@ -197,7 +243,7 @@ export function criarOnboarding({ $, enviar, vincularSeletorPasta, conectarCli, 
       mudarEtapa(2);
     } else {
       modal.close();
-      if (acao === 'pedido') focarProjeto(projetoId);
+      if (etapa === 2 && projetoId) focarProjeto(projetoId, acao === 'pedido');
     }
     if (modal.open) renderizar();
     return true;

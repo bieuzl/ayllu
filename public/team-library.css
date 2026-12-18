@@ -1,0 +1,121 @@
+/* Team and library remain scoped to the settings surface. */
+#aba-config .modo-split #cfg-container {
+  width: min(calc(100% - 56px), 1200px);
+  padding-block: 30px;
+}
+#aba-config #cfg-container:has(#pane-skills.ativa) {
+  width: min(calc(100% - 56px), 1000px);
+}
+#aba-config :is(#pane-agentes, #pane-skills) {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#aba-config :is(#pane-agentes, #pane-skills) :is(.cfg-btn, .cfg-btn-primary, .cfg-select, .cfg-input, .ag-prompt-area, .ag-sb-search input, .cfg-row-desc, .cfg-field label, .ag-helper, .cfg-subtab, .cfg-page-head p) {
+  font-size: 14px;
+  border-radius: 3px;
+}
+#aba-config :is(#pane-agentes, #pane-skills) :is(.cfg-btn, .cfg-btn-primary, .cfg-select, .cfg-input, .ag-sb-search) {
+  min-height: 36px;
+}
+#aba-config :is(#pane-agentes, #pane-skills) .cfg-page-head {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+#pane-agentes .cfg-page-head h2 { margin-right: auto; }
+#pane-agentes #ag-sel-projeto { width: min(300px, 100%); }
+#pane-agentes .ag-split-shell { border: none; border-radius: 0; }
+#pane-agentes .ag-split-sidebar {
+  width: clamp(236px, 26%, 304px);
+  border-color: var(--cfg-divider);
+  border-radius: 0;
+  background: transparent;
+}
+#pane-agentes .ag-sb-top { padding: 0 18px 16px 0; border: 0; }
+#pane-agentes .ag-sb-search { background: var(--cfg-sidebar); border-radius: 3px; }
+#cfg-ag-roster { padding: 0 16px 20px 0; gap: 20px; }
+#cfg-ag-roster .ag-grp-head { font-size: 13px; text-transform: none; letter-spacing: normal; color: var(--cfg-sub); }
+#cfg-ag-roster .ag-item-btn { padding: 12px 8px; border: 0; border-radius: 3px; }
+#cfg-ag-roster .ag-item-btn:hover { background: var(--cfg-elevated); }
+#cfg-ag-roster .ag-item-btn.ativo { background: var(--cfg-hover); }
+#cfg-ag-roster .ag-item-btn.ativo::before { display: none; }
+#pane-agentes :is(.ag-item-av, .ag-ws-av, .ag-pixel-stage) { border: 0; border-radius: 3px; background: var(--cfg-sidebar); }
+#cfg-ag-roster .ag-item-nome { font-size: 15px; }
+#cfg-ag-roster .ag-item-sub { font-size: 14px; line-height: 1.35; gap: 4px 10px; }
+#cfg-ag-roster .ag-conta-pill, #pane-agentes .ag-save-pill {
+  border: none;
+  background: none;
+  font-size: 13px;
+  padding: 0;
+  min-width: 0;
+}
+#cfg-ag-editor {
+  container-type: inline-size;
+  padding-inline: clamp(20px, 3vw, 44px) 6px;
+  scrollbar-gutter: stable;
+}
+#cfg-ag-editor .ag-ws-header { padding: 0 0 18px; position: static; border-color: var(--cfg-divider); }
+#cfg-ag-editor .ag-ws-name-row h2 { font-size: 22px; }
+#cfg-ag-editor .ag-ws-sub { font-size: 14px; }
+#cfg-ag-editor .ag-ws-actions, #cfg-ag-editor .ag-card-head { flex-wrap: wrap; max-width: 100%; }
+#cfg-ag-editor .ag-save-pill:not(.visivel) { display: none; }
+#cfg-ag-editor .ag-ws-body { padding: 0 0 32px; gap: 0; }
+#cfg-ag-editor .ag-card {
+  border: 0;
+  border-bottom: 1px solid var(--cfg-divider);
+  padding: 22px 0;
+  border-radius: 0;
+  background: transparent;
+  gap: 16px;
+}
+#cfg-ag-editor .ag-card-head { border: 0; padding: 0; }
+#cfg-ag-editor .ag-card-head h4 { font-size: 17px; }
+#cfg-ag-editor .ag-card-head :is(h4 svg, small), #cfg-ag-editor .ag-quota-title { display: none; }
+#cfg-ag-editor summary { cursor: pointer; padding-block: 8px; font-weight: 550; }
+#ag-aparencia summary { font-size: 17px; padding-block: 22px; }
+#ag-limites .ag-quota-box { border: 0; padding: 0; }
+#ag-limites :is(.seg-ctrl, .ag-herdar-bar, .ag-rate-row) { flex-wrap: wrap; font-size: 14px; }
+#ag-limites :is(.seg-btn, .ag-preset-btn) { border-radius: 3px; font-size: 14px; }
+@container (max-width: 490px) {
+  #cfg-ag-editor :is(.ag-grid-2, .ag-pixel-studio) { grid-template-columns: minmax(0, 1fr); }
+}
+
+#pane-skills .skill-filters { display: flex; flex-wrap: wrap; gap: 12px; }
+#inp-busca-skills { flex: 3 1 260px; }
+#skill-categoria { flex: 1 1 210px; }
+#skill-count { margin: 20px 0 8px; color: var(--cfg-sub); }
+#skills-lib-grid { display: block; }
+#skills-lib-grid .skill-card {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  border: 0;
+  border-top: 1px solid var(--cfg-divider);
+  padding: 20px 0;
+  border-radius: 0;
+  background: none;
+  opacity: 1;
+}
+.skill-copy { flex: 1 1 340px; min-width: 0; }
+#skills-lib-grid .skill-card-title { display: block; font-size: 16px; }
+#skills-lib-grid .skill-card-desc { font-size: 14px; margin-block: 5px; line-height: 1.5; }
+.skill-meta { color: var(--cfg-muted); font-size: 13px; }
+.skill-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.skill-controls label:first-child { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.skill-controls input { accent-color: var(--cfg-accent); }
+.skill-controls .pill-switch { margin-inline: 6px 12px; }
+#skills-lib-grid .cfg-btn { padding: 8px; border: 0; }
+@media (max-width: 929px) {
+  #aba-config .modo-split #cfg-container, #aba-config #cfg-container:has(#pane-skills.ativa) {
+    width: calc(100% - 32px);
+    padding-block: 18px 44px;
+  }
+  #pane-agentes .ag-mobile-toggle { background: transparent; padding: 0 0 12px; border: 0; }
+  #pane-agentes .ag-split-sidebar { width: 100%; margin-bottom: 22px; }
+  #pane-agentes .ag-sb-top, #cfg-ag-roster { padding-right: 0; }
+  #cfg-ag-editor { padding-inline: 0; overflow: visible; }
+}
+@media (max-width: 620px) {
+  #pane-agentes #ag-sel-projeto { order: 1; width: 100%; }
+}

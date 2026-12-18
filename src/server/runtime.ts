@@ -1,3 +1,5 @@
+import { resolverTerminal } from '../services/provider-terminal.js';
+import { criarDespachoEquipe } from '../services/team-dispatch.js';
 import { fileURLToPath } from 'node:url';
 import { criarServicoPrune } from '../services/prune.js';
 import { AGENT_PROFILES, MOTORES_SISTEMA_BLOQUEADOS } from '../config/agent-profiles.js';
@@ -173,9 +175,17 @@ export function criarRuntimeServidor({ appVersion, versao, armazenamento, db, se
     return cli.escanearClisSistema();
   }
 
+  const despachoEquipe = criarDespachoEquipe({
+    PROJETOS,
+    CONTAS,
+    dataDir,
+    delegarParaAgente: orquestrador.executarDelegacaoAgente
+  });
+
   async function encerrarProcessos() {
     clearInterval(cicloTimer);
     atualizacoes.encerrar();
+    await despachoEquipe.encerrar();
     for (const rt of PROJETOS.values()) cancelarExecucoesProjeto(rt);
     cli.encerrarInstalacoesCli();
     await prune.encerrar();
@@ -187,6 +197,12 @@ export function criarRuntimeServidor({ appVersion, versao, armazenamento, db, se
     prune, definirPrune, sincronizarPruneConfig, dataDir, atualizacoes,
     listarExecucoesTarefas: db.listarExecucoesTarefas,
     salvarOnboarding: db.salvarOnboarding,
+    resolverTerminal: (projetoId: string, cliId: string, agenteId?: string) =>
+      resolverTerminal({
+        PROJETOS, CONTAS, executorCli, dataDir,
+        obterSkills: () => obterConfig().skills || [],
+        despacho: despachoEquipe.obterInfo()
+      }, projetoId, cliId, agenteId),
     executarTerminal, tratarApiHttp, pararFilhos, snap, atualizarGitInfoCidade,
     atualizarEstadoInicial, lerRecursos, resetarEstadoLimpo, encerrarProcessos,
     recuperarOrfaos: executorCli.recuperarOrfaos,

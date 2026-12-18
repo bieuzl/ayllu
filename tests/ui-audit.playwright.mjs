@@ -108,18 +108,24 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       await expect(loc('#modal-ajuda')).toBeHidden();
       await click('#btn-visao-cidade');
       await expect(loc('#btn-visao-cidade')).toHaveClass(/ativa/);
-      await click('#btn-visao-cidade');
+      await expect(loc('#mapa-projetos button:visible')).toHaveCount(1);
+      const zoomPan = await loc('#mapa-zoom').textContent();
+      await click('#mapa-menos');
+      await expect(loc('#mapa-zoom')).not.toHaveText(zoomPan);
+      await expect(loc('#mapa-projetos button:visible')).toHaveCount(1);
+      await click('#mapa-mais');
+      await click('#mapa-focar');
+      await expect(loc('#btn-visao-cidade')).not.toHaveClass(/ativa/);
+      await expect(loc('#mapa-projetos button:visible')).toHaveCount(1);
       if (await loc('#btn-reabrir-chat').isVisible()) await click('#btn-reabrir-chat');
-      await expect(loc('#sel-projeto-chat, #chat-terminal-ativo')).toHaveCount(0);
+      await expect(loc('#sel-projeto-chat, #chat-terminal-ativo, #chat-modo-terminal')).toHaveCount(0);
       await click('#btn-topbar-ias');
       await expect(loc('#pop-topbar-ias')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(loc('#btn-topbar-ias')).toBeFocused();
       await click('#btn-toggle-chat');
       await click('#btn-reabrir-chat');
-      await click('#chat-modo-terminal');
-      await expect(loc('#chat-terminal')).toBeVisible();
-      await click('#chat-modo-chat');
+      await expect(loc('#chat-terminal')).toBeHidden();
       await expect(loc('#chat-conversa')).toBeVisible();
       await edit('#modo-pedido', control => control.selectOption('tarefa'));
       await expect(loc('#modo-pedido')).toHaveValue('tarefa');
@@ -129,13 +135,7 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       await expect(loc('#modal-arqs')).toBeVisible();
       await click('[data-close="modal-arqs"]');
       await expect(loc('#modal-arqs')).toBeHidden();
-      await click('#btn-cidade-term');
-      await expect(loc('#fw-window')).toHaveAttribute('aria-hidden', 'false');
-      await click('#fw-btn-add');
-      await click('#fw-btn-max');
-      await click('#fw-btn-max');
-      await click('#fw-btn-min');
-      await expect(loc('#fw-window')).toHaveAttribute('aria-hidden', 'true');
+      await expect(loc('#btn-cidade-term')).toHaveCount(0);
 
       await config();
       await expect(loc('#dock-inf')).toBeHidden();
@@ -145,8 +145,8 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
         items.filter(item => item.scrollWidth > item.clientWidth + 1).map(item => item.textContent)
       )), []);
       const panes = await loc('.cfg-nav-item:visible').evaluateAll(items => items.map(item => item.dataset.pane));
-      assert.equal(panes.length, 13);
-      assert.equal(new Set(panes).size, 13);
+      assert.equal(panes.length, 11);
+      assert.equal(new Set(panes).size, 11);
       for (const pane of panes) await nav(pane);
       await nav('pane-checklist');
       await click('#btn-ocultar-inicio');
@@ -154,9 +154,8 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       await expect(loc('#pane-geral')).toBeVisible();
 
       for (const [pane, tabs] of [
-        ['pane-geral', ['sub-ger-notif', 'sub-ger-atalhos', 'sub-ger-ui']],
-        ['pane-motores', ['pane-mcps', 'sub-mot-contas']],
-        ['pane-preferencias-agentes', ['sub-mot-cota', 'sub-agentes-padroes']],
+        ['pane-geral', ['sub-ger-aparencia', 'sub-ger-notif', 'sub-ger-atalhos', 'sub-ger-dados', 'sub-ger-ui']],
+        ['pane-motores', ['pane-mcps', 'sub-mot-contas', 'sub-mot-cota', 'sub-agentes-padroes']],
         ['pane-skills', ['sub-sk-macros', 'sub-sk-lib']]
       ]) {
         await nav(pane);
@@ -173,7 +172,16 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
         }
       }
 
+      await expect(loc('#cfg-busca-input')).toHaveCount(1);
+      await loc('#cfg-busca-input').fill('termo-inexistente-xyz');
+      await expect(loc('#cfg-total-resultados')).toContainText('Nenhuma');
+      await loc('#cfg-busca-input').press('Escape');
+      await expect(loc('#cfg-resultados')).toBeHidden();
+      await expect(loc('#aba-config')).toHaveClass(/aberta/);
+
       for (const [termo, destino] of [
+        ['diretorios extras', '#amb-extrapath'],
+        ['tokens por ciclo', '#orq-teto-padrao'],
         ['volume', '#sub-ger-notif #sim-vol'],
         ['fonte dos logs', '#sub-ger-aparencia #apr-fonte-log'],
         ['limpeza automatica', '#sub-ger-dados #amb-limpeza'],
@@ -181,6 +189,7 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
         ['confirmacao antes', '#sub-ger-ui #conf-parar']
       ]) {
         await loc('#cfg-busca-input').fill(termo);
+        await expect(loc('#cfg-total-resultados')).toContainText(/resultado/);
         await loc('#cfg-busca-input').press('Enter');
         await expect(loc(destino)).toBeVisible();
       }
@@ -200,12 +209,14 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       await click('#btn-criar-agentesmd');
       await expect.poll(() => fs.existsSync(path.join(project, 'AGENTS.md'))).toBe(true);
 
-      await nav('pane-artefatos');
+      await nav('pane-workspaces');
+      await click('#pane-artefatos summary');
       await edit('#inp-busca-sessoes', control => control.fill('AGENTS.md'));
       await click('#btn-buscar-sessoes');
       await expect(loc('#res-busca-sessoes')).toContainText('resultado(s)');
 
       await nav('pane-sandbox');
+      await click('#seg-padroes > summary');
       await edit('#seg-novo-padrao', control => control.fill('auditoria-comando-local'));
       await click('#btn-seg-add-padrao');
       await expect(loc('#seg-padroes-chips')).toContainText('auditoria-comando-local');
@@ -214,6 +225,8 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       await expect(loc('#orq-avancado')).toHaveJSProperty('open', false);
       await click('#orq-avancado > summary');
       await expect(loc('#orq-avancado')).toHaveJSProperty('open', true);
+      await expect(loc('#orq-modo-regex')).toBeHidden();
+      await click('#orq-roteamento > summary');
       await edit('#orq-modo-regex', control => control.check());
       await expect(loc('#orq-modo-regex')).toBeChecked();
       await edit('#orq-modo-regex', control => control.uncheck());
@@ -269,28 +282,8 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       assert.equal(fs.existsSync(hook), false);
 
       await click('#btn-voltar-app');
-      await click('#btn-cidade-term');
-      await edit('#fw-term-input', async control => {
-        await control.fill('node --test --test-reporter=tap audit.test.cjs');
-        await control.press('Enter');
-      });
-      await expect(loc('#fw-term-out')).toContainText(/passing tests omitted/, { timeout: 15_000 });
-      await click('#fw-term-limpar');
-      await expect(loc('#fw-term-out')).not.toContainText(/passing tests omitted/);
-      await click('#fw-btn-add');
-      await click('[data-fw-act="new-md"]');
-      await edit('#fw-md-nome', control => control.fill('audit-note.md'));
-      await edit('#fw-md-textarea', control => control.fill('# Nota real de auditoria'));
-      await click('#fw-md-salvar');
-      const notePath = path.join(project, '.ayllu', 'notas', 'audit-note.md');
-      await expect.poll(() => fs.existsSync(notePath)).toBe(true);
-      assert.match(fs.readFileSync(notePath, 'utf8'), /Nota real de auditoria/);
-      await click('#fw-md-modo');
-      await expect(loc('#fw-body')).toContainText('Nota real de auditoria');
-      await click('#fw-btn-min');
+      await expect(loc('#btn-cidade-term')).toHaveCount(0);
       await config();
-      await nav('pane-prune');
-      await expect(loc('#prune-metricas')).toContainText('1 execução');
 
       await nav('pane-git');
       await click('#btn-git-init');
@@ -388,7 +381,8 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       await click('#confirm-ok');
       await expect(loc('.skill-card:visible')).toHaveCount(1);
       await click('#btn-salvar-manual');
-      await expect(loc('#cfg-save-indicator')).toHaveText('Alterações salvas');
+      await expect(loc('#btn-salvar-manual')).toBeEnabled();
+      await expect(loc('#cfg-save-indicator')).toHaveText('');
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 15_000 });
       await config();
       await nav('pane-skills');
@@ -430,7 +424,7 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
         await en.goto(base, { waitUntil: 'domcontentloaded', timeout: 15_000 });
         await en.locator('#tab-btn-config').click();
         await expect(en.locator('[data-pane="pane-atualizacoes"] .nav-lbl')).toHaveText('Updates');
-        await expect(en.locator('[data-pane="pane-motores"] .nav-lbl')).toHaveText('Providers & CLIs');
+        await expect(en.locator('[data-pane="pane-motores"] .nav-lbl')).toHaveText('Agents');
         await en.locator('[data-pane="pane-orquestracao"]').click();
         await expect(en.locator('#orq-avancado > summary')).toHaveText('Advanced');
         assert.deepEqual(await en.locator('.cfg-nav-item .nav-lbl').evaluateAll(items => (

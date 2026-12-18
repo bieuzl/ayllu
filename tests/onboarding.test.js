@@ -60,6 +60,34 @@ function criarFixture(t) {
   return { banco, abrirBanco, cliente, raiz, runtime };
 }
 
+test('reabrir a mesma pasta pelo seletor ou onboarding preserva o projeto existente', async t => {
+  const { cliente, raiz } = criarFixture(t);
+  const app = cliente();
+  const pasta = path.join(raiz, 'existente');
+  fs.mkdirSync(path.join(pasta, '.ayllu'), { recursive: true });
+  const config = path.join(pasta, '.ayllu', 'mcps.json');
+  fs.writeFileSync(config, '{}');
+  const criar = { t: 'criarProjetoLote', nome: 'Original', pasta, lote: 0, abrirExistente: true };
+  const original = await app.enviar(criar, 'projetoCriado');
+  assert.equal(original.ok, true);
+  assert.equal(fs.readFileSync(config, 'utf8'), '{}');
+  const link = path.join(raiz, 'atalho');
+  fs.symlinkSync(pasta, link, 'junction');
+  for (const dados of [
+    { pasta: link, lote: 1 },
+    { pasta: '~/existente', lote: 0 },
+    { pasta, onboarding: true, criarPasta: true }
+  ]) {
+    const resultado = await app.enviar({ ...criar, nome: 'Outro', ...dados }, 'projetoCriado');
+    assert.equal(resultado.ok, true);
+    assert.equal(resultado.existente, true);
+    assert.equal(resultado.projetoId, original.projetoId);
+    assert.equal(resultado.lote, 0);
+  }
+  assert.equal(fs.readFileSync(config, 'utf8'), '{}');
+  assert.deepEqual(cliente().snapshot().projetos.map(p => p.nome), ['Original']);
+});
+
 test('onboarding valida a pasta, retoma após recarregar e aceita o primeiro pedido pelo Diretor', async t => {
   const { banco, abrirBanco, cliente, raiz, runtime } = criarFixture(t);
   const app = cliente();

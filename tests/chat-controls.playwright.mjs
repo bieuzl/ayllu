@@ -23,13 +23,26 @@ for (const width of [1440, 1024]) {
     t.after(() => fs.rmSync(work, { recursive: true, force: true }));
     const dataDir = path.join(work, 'data');
     const project = path.join(work, 'project');
+    const secondProject = path.join(work, 'beta');
     fs.mkdirSync(project);
+    fs.mkdirSync(secondProject);
     const cfg = criarConfigLimpa();
     cfg.comandosRapidos = [{titulo:'Revisar', prompt:'Verifique o código', salaAlvo:'core'}];
     const script = path.join(project, 'fake.cjs');
-    fs.writeFileSync(script, "setTimeout(()=>console.log('Resposta local'), 15000)");
+    fs.writeFileSync(script, [
+      "const texto = process.argv.slice(2).join(' ');",
+      "if (texto.includes('lento')) {",
+      "  console.log('Iniciando tarefa longa');",
+      "  setTimeout(() => console.log('Resposta tardia'), 15000);",
+      "} else {",
+      "  console.log('Resposta local');",
+      "}"
+    ].join('\n'));
     cfg.contas = [{id:'A',adapter:'cli',nome:'IA local de teste',comando:process.execPath,args:[script]}];
-    cfg.projetos = [{ id: 'atlas', lote: 0, nome: 'Atlas', pasta: project, porte: 'agencia', agentes: gerarEquipePorPorte('agencia','atlas','A','A') }];
+    cfg.projetos = [
+      { id: 'atlas', lote: 0, nome: 'Atlas', pasta: project, porte: 'agencia', agentes: gerarEquipePorPorte('agencia','atlas','A','A') },
+      { id: 'beta', lote: 1, nome: 'Beta', pasta: secondProject, porte: 'estudio', agentes: gerarEquipePorPorte('estudio','beta','A','A') }
+    ];
     const db = abrirBancoAyllu({ dataDir });
     db.salvarConfigCompleta(cfg);
     db.salvarOnboarding('pulado');
@@ -109,14 +122,49 @@ for (const width of [1440, 1024]) {
       await click('#rev');
       await page.keyboard.press('Escape');
       await expect(loc('#chat-opcoes')).toBeHidden();
+      await expect(loc('#chat-modo-terminal')).toHaveCount(0);
+      await page.context().grantPermissions(['clipboard-write'], { origin:base });
       await loc('#modo-pedido').selectOption('chat');
       await loc('#t').fill('Como funciona o Ayllu?');
+      await click('#env');
+
+      await expect(loc('#chat-feed')).toContainText('Resposta local', { timeout: 10_000 });
+      await expect(loc('#chat-detalhes')).toBeHidden();
+      const detalhesResposta = loc('#chat-feed .chat-ver-execucao').first();
+      await expect(detalhesResposta).toBeVisible();
+      await click('#chat-feed .chat-ver-execucao', detalhesResposta);
+      await expect(loc('#chat-terminal')).toBeVisible();
+      await expect(loc('#chat-terminal-status')).toContainText('Concluído');
+      await expect(loc('#chat-terminal-saida')).toContainText('Resposta local');
+      await click('#chat-terminal-copiar');
+      await expect(loc('#chat-terminal-feedback')).toHaveText('Saída copiada');
+      await click('#chat-terminal-voltar');
+      await expect(loc('#chat-terminal')).toBeHidden();
+
+      await loc('#t').fill('Pedido lento em execução');
       await click('#env');
 
       await expect(loc('#env')).toHaveText('Enfileirar');
       await loc('#t').fill('Mais uma pergunta');
       await click('#env');
       await expect(loc('#chat-fila')).toContainText('1 na fila');
+      await expect(loc('#chat-detalhes')).toBeVisible();
+      await click('#chat-detalhes');
+      await expect(loc('#chat-terminal')).toBeVisible();
+      await expect(loc('#chat-terminal-status')).toContainText('Em execução');
+      await expect(loc('#chat-terminal-historico')).toBeVisible();
+
+      await click('#sel-projeto-hud');
+      await click('[data-abrir-projeto="beta"]');
+      await expect(loc('#projeto-hud-nome')).toHaveText('Beta');
+      await expect(loc('#chat-terminal')).toBeHidden();
+      await expect(loc('#chat-detalhes')).toBeHidden();
+      await click('#sel-projeto-hud');
+      await click('[data-abrir-projeto="atlas"]');
+      await expect(loc('#projeto-hud-nome')).toHaveText('Atlas');
+      await expect(loc('#chat-detalhes')).toBeVisible();
+      await expect(loc('#par')).toBeVisible();
+
       await click('#par');
       await expect(loc('#confirm-msg')).toContainText('cancelar todos');
       await click('#confirm-cancel');
@@ -125,13 +173,23 @@ for (const width of [1440, 1024]) {
       await click('#confirm-ok');
       await expect(loc('#par')).toBeHidden();
       await expect(loc('#env')).toHaveText('Enviar');
-      await click('#chat-modo-terminal');
-      await page.context().grantPermissions(['clipboard-write'], { origin:base });
+      await expect(loc('#chat-fila')).toHaveText('Interrompido');
+      await expect(loc('#chat-detalhes')).toBeVisible();
+      await click('#chat-detalhes');
+      await expect(loc('#chat-terminal')).toBeVisible();
+      await expect(loc('#chat-terminal-status')).toContainText('Interrompido');
       await click('#chat-terminal-copiar');
       await expect(loc('#chat-terminal-feedback')).toHaveText('Saída copiada');
       await click('#chat-terminal-limpar');
+      await expect(loc('#chat-terminal')).toBeHidden();
+      await expect(loc('#chat-terminal-feedback')).toHaveText('Saída limpa');
       await expect(loc('#chat-terminal-saida')).toBeEmpty();
-      await click('#chat-modo-chat');
+      await expect(loc('#chat-detalhes')).toBeHidden();
+      await expect(detalhesResposta).toBeVisible();
+      await click('#chat-feed .chat-ver-execucao (reabrir)', detalhesResposta);
+      await expect(loc('#chat-terminal')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(loc('#chat-terminal')).toBeHidden();
       await click('#ativ-toggle');
       await expect(loc('#log .log-row').first()).toBeVisible();
       await click('#btn-ativ-limpar');

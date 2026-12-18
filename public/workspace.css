@@ -65,7 +65,7 @@
   color: #d1d2d3;
   cursor: pointer;
 }
-#topbar :is(button, select):hover, #topbar [aria-expanded=true], #topbar:has(:popover-open) #btn-opcoes {
+#topbar :is(button, select):hover, #topbar [aria-expanded=true], #topbar:has(#opcoes-app:popover-open) #btn-opcoes {
   background: var(--work-hover);
   color: white;
 }
@@ -96,10 +96,44 @@
 #pop-topbar-ias :is(button, .badge-conta, .badge-beta) { border-radius: 4px; }
 #pop-topbar-ias .sb-pop-foot button { white-space: nowrap; }
 #painel-ativ, #btn-reabrir-chat, #btn-reabrir-esq {
-  border-radius: 5px;
-  border-color: var(--work-line);
-  background: var(--work-bg);
-  box-shadow: 0 2px 8px #0003;
+  border-radius: 6px;
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(19, 20, 24, 0.74);
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+}
+#painel-esq, #inspetor {
+  background: rgba(19, 20, 24, 0.74) !important;
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.34);
+}
+#painel-esq .esq-head {
+  background: rgba(24, 26, 30, 0.45);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+#painel-esq .card-agente.selecionado {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+#painel-esq .card-agente[data-terminal="aberto"] .retrato-wrap::after,
+#painel-esq .card-agente[data-terminal="trabalhando"] .retrato-wrap::after {
+  content: "";
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #9ca3af;
+  border: 1.5px solid #16181c;
+}
+#painel-esq .card-agente[data-terminal="trabalhando"] .retrato-wrap::after {
+  background: #34d399;
+  box-shadow: 0 0 7px rgba(52, 211, 153, 0.9);
 }
 #painel-ativ.minimizado { min-width: 154px; }
 #painel-ativ.minimizado #btn-ativ-limpar { display: none; }
@@ -179,3 +213,130 @@ body.chat-recolhido #dock-inf { right: 12px; }
 }
 #pop-topbar-ias .cfg-btn-primary:hover, #modal-conectar-ia .cfg-btn-primary:hover { background: white; }
 #pop-topbar-ias .ag-sb-count { border: 0; background: transparent; }
+
+/* Active project and recently opened folders. */
+#sel-projeto-hud, #menu-projetos button, #abrir-pasta-inicio {
+  display:inline-flex; gap:8px; align-items:center; cursor:pointer;
+}
+#sel-projeto-hud svg, #menu-projetos svg { flex-shrink:0; }
+#projeto-hud-nome, #projetos-recentes :is(strong,small) {
+  display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+}
+#menu-projetos {
+  position:fixed; inset:46px auto auto 10px; margin:0; padding:5px; width:min(378px,calc(100vw - 12px));
+  background:#1c1d1f; color:var(--work-text); border:1px solid #414245;
+  box-shadow:0 10px 32px #0006; border-radius:7px; -webkit-app-region:no-drag;
+}
+#menu-projetos button {
+  width:100%; border:0; padding:10px; text-align:left; background:none; color:inherit;
+  font:13px var(--font-sans); gap:11px; border-radius:4px;
+}
+#menu-projetos button:hover { background:var(--work-hover); }
+#menu-projetos button:focus-visible { outline-offset:-2px; }
+#projetos-recentes { overflow:auto; max-height:min(50vh,420px); }
+#projetos-recentes:not(:empty) { border-bottom:1px solid var(--work-line); padding-bottom:4px; margin-bottom:4px; }
+#projetos-recentes span { flex:1; min-width:0; }
+#projetos-recentes strong { font-weight:550; font-size:14px; margin-bottom:4px; }
+#projetos-recentes small { font-size:12px; color:var(--work-sub); }
+#projetos-recentes button[aria-current=true] { background:#ffffff0b; }
+#buscar-projetos { padding:9px; width:100%; color:inherit; font:14px var(--font-sans); border:0; background:transparent; margin-bottom:4px; }
+#topbar:has(#menu-projetos:popover-open) #sel-projeto-hud { background:var(--work-hover); }
+body.sem-projeto :is(#adicionar-pasta,#painel-esq,#painel-cmd,#btn-reabrir-chat,#btn-reabrir-esq,#dock-inf,#k-resumo-cidade,#minimapa-card,#btn-visao-cidade),
+body.config-aberta #cidade-inicio, body:has(#modal-onboarding[open]) #cidade-inicio { display:none!important; }
+#cidade-inicio {
+  position:fixed; z-index:18; left:50%; top:50%; transform:translate(-50%,-50%);
+  background:#191a1c; border:1px solid var(--work-line); color:var(--work-text);
+  width:min(388px,90vw); padding:28px; border-radius:7px; box-shadow:0 8px 32px #0004;
+}
+#cidade-inicio h2 { font-size:22px; font-weight:600; letter-spacing:-.03em; margin:0; }
+#cidade-inicio p { color:var(--work-sub); font-size:14px; line-height:1.55; margin:10px 0 20px; }
+
+#adicionar-pasta { color: var(--work-sub); padding-inline: 5px; margin-left: -6px; }
+@media(max-width: 760px) { #adicionar-pasta { display:none; } }
+
+/* Controles e nomes usam a mesma escala da interface em todos os níveis de zoom. */
+#c { touch-action: none; }
+#c:focus-visible { outline-offset: -4px; }
+#mapa-projetos { position: absolute; inset: 0; pointer-events: none; }
+#mapa-projetos button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  pointer-events: auto;
+  cursor: pointer;
+  max-width: min(184px, 42vw);
+  height: 28px;
+  padding: 0 9px;
+  background: #191a1c;
+  border: 1px solid #626368;
+  border-radius: 5px;
+  color: #eee;
+  box-shadow: 0 2px 6px #0006;
+  font: 600 13px/1 var(--font-sans);
+}
+#mapa-projetos button[hidden] { visibility: hidden; }
+#mapa-projetos button[aria-current="true"] { border-color: #f2f3f3; }
+#mapa-projetos button:is(:hover, :focus-visible) { background: #343539; }
+#mapa-projetos button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#mapa-projetos button[data-estado="revisao"]::before,
+#mapa-projetos button[data-estado="trabalho"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fbbf24;
+  flex-shrink: 0;
+}
+#mapa-projetos button[data-estado="trabalho"]::before { background: #34d399; }
+
+#mapa-controles {
+  position: absolute;
+  right: calc(var(--project-panel) + 24px);
+  bottom: 12px;
+  z-index: 2;
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  padding: 3px;
+  background: rgba(19, 20, 24, 0.76);
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  color: #ddd;
+}
+#mapa-controles button {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+}
+#mapa-controles button:hover { color: #fff; background: #343539; }
+#mapa-focar { margin-right: 5px; }
+#mapa-zoom { width: 42px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+body:is(.chat-recolhido, :has(#btn-visao-cidade.ativa)) #mapa-controles { right: 12px; }
+body.sem-projeto #mapa-controles { display: none; }
+body:has(#btn-visao-cidade.ativa) #minimapa-card { display: none; }
+#minimapa-card {
+  border-radius: 7px;
+  background: rgba(19, 20, 24, 0.74);
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+#c-mini { border-radius: 3px; }
+#btn-visao-cidade[aria-pressed=true] { color: #fff; background: var(--work-hover); }
+@media (max-width: 740px) {
+  #mapa-controles { right: 12px; }
+  #mapa-projetos button { max-width: min(158px, 48vw); }
+}

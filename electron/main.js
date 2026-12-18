@@ -1,3 +1,4 @@
+import { registrarTerminal } from './terminal.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -89,7 +90,9 @@ function validarEventoIpcLocal(event) {
   }
 }
 
+let encerrarTerminal;
 function registrarIpcSeguranca() {
+  encerrarTerminal = registrarTerminal(ipcMain, validarEventoIpcLocal, serverModule.resolverTerminal);
   ipcMain.removeHandler('ayllu:get-session-token');
   ipcMain.handle('ayllu:get-session-token', (event) => {
     validarEventoIpcLocal(event);
@@ -116,7 +119,8 @@ function registrarIpcSeguranca() {
     if (res.canceled || !Array.isArray(res.filePaths) || !res.filePaths[0]) {
       return { canceled: true, path: null };
     }
-    return { canceled: false, path: res.filePaths[0] };
+    // Use o mesmo caminho físico que o serviço de projetos guarda ao abrir a pasta.
+    return { canceled: false, path: await fs.promises.realpath(res.filePaths[0]) };
   });
 }
 
@@ -191,6 +195,11 @@ function criarJanelaPrincipal(urlLocal) {
     }
   });
 
+  win.webContents.on('did-start-navigation', (detalhes) => {
+    if (detalhes.isMainFrame && !detalhes.isSameDocument) encerrarTerminal();
+  });
+  win.webContents.on('render-process-gone', encerrarTerminal);
+  win.webContents.once('destroyed', encerrarTerminal);
   win.once('ready-to-show', () => win.show());
 
   let recuperandoRenderer = false;
@@ -257,6 +266,7 @@ function criarJanelaPrincipal(urlLocal) {
 
 async function encerrarTudo() {
   encerrando = true;
+  encerrarTerminal?.();
   return encerramento ??= Promise.resolve().then(() => serverModule?.encerrarServidorAyllu())
     .catch(erro => logger.error('Falha ao encerrar backend embarcado', { erro }));
 }

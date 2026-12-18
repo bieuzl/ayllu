@@ -166,6 +166,28 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
       } else if (d.t === 'acordar') {
         const par = localizarAgenteGlobal(String(d.id));
         if (par) acorda(par.rt, par.ag, true);
+      } else if (d.t === 'definirCliAgente') {
+        const agId = String(d.agenteId || '');
+        const cliId = String(d.cliId || '');
+        const par = localizarAgenteGlobal(agId);
+        if (!par || !cliId) return;
+        const contaCli = Object.values(CONTAS).find(c =>
+          c.adapter === 'cli' && (c.cliId === cliId || c.comando === cliId)
+        );
+        if (!contaCli) {
+          responder({ t: 'avisoSistema', tipo: 'cli', mensagem: 'CLI selecionada não está conectada.' });
+          return;
+        }
+        par.ag.conta = contaCli.id;
+        const cfgAtual = config.obterConfig();
+        const prjCfg = cfgAtual.projetos.find(p => p.id === par.rt.id);
+        const agCfg = prjCfg?.agentes?.find(a => a.id === agId);
+        if (agCfg) {
+          agCfg.conta = contaCli.id;
+          persistirConfigDisco();
+        }
+        snap();
+        responder({ t: 'cliAgenteDefinida', ok: true, projetoId: par.rt.id, agenteId: agId, cliId, contaId: contaCli.id });
       } else if (d.t === 'criarProjetoLote') {
         const onboarding = d.onboarding === true;
         try {
@@ -174,9 +196,13 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
             const ocupados = new Set([...PROJETOS.values()].map(rt => rt.lote));
             while (ocupados.has(loteLivre)) loteLivre++;
           }
-          const { id, lote } = criarProjetoLote(onboarding
+          const { id, lote, existente } = criarProjetoLote(onboarding
             ? { ...d, lote: loteLivre, equipeInicial: 'estrutura', criarPasta: d.criarPasta === true }
             : { ...d, criarPasta: false });
+          if (existente) {
+            responder({ t: 'projetoCriado', ok: true, projetoId: id, lote, onboarding, existente });
+            return;
+          }
           try {
             if (onboarding) salvarOnboarding('pendente');
             sincronizarCidade();

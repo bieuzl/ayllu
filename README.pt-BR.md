@@ -9,11 +9,11 @@
 <p align="center"><a href="README.md">English</a> | <strong>Português (BR)</strong></p>
 
 <p align="center">
-  <a href="https://github.com/bieuzl/ayllu/releases/tag/v2.2.1"><img src="https://img.shields.io/badge/Release-v2.2.1-blue" alt="Release v2.2.1"></a>
+  <a href="https://github.com/bieuzl/ayllu/releases/tag/v2.3.0"><img src="https://img.shields.io/badge/Release-v2.3.0-blue" alt="Release v2.3.0"></a>
   <a href="https://github.com/bieuzl/ayllu/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/bieuzl/ayllu/ci.yml?branch=main&amp;label=CI" alt="Status do CI na main"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/bieuzl/ayllu?label=License" alt="Licença MIT"></a>
-  <a href="#macos"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v2.2.1/Ayllu-2.2.1-mac-arm64.dmg?label=macOS%20arm64" alt="Downloads do DMG macOS arm64"></a>
-  <a href="#windows"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v2.2.1/Ayllu-Setup-2.2.1-win-x64.exe?label=Windows%20x64" alt="Downloads do instalador Windows x64"></a>
+  <a href="#macos"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v2.3.0/Ayllu-2.3.0-mac-arm64.dmg?label=macOS%20arm64" alt="Downloads do DMG macOS arm64"></a>
+  <a href="#windows"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v2.3.0/Ayllu-Setup-2.3.0-win-x64.exe?label=Windows%20x64" alt="Downloads do instalador Windows x64"></a>
   <a href="https://github.com/bieuzl/ayllu/releases"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/total?label=Downloads" alt="Total de downloads das releases no GitHub"></a>
 </p>
 
@@ -47,35 +47,35 @@
   - [Executar localmente](#executar-localmente) · [Checagem de tipos e testes](#checagem-de-tipos-e-testes) · [Scripts do pacote](#scripts-do-pacote) · [Empacotar instaladores localmente](#empacotar-instaladores-localmente)
 - [Solução de problemas e perguntas frequentes](#solução-de-problemas-e-perguntas-frequentes)
 - [Roadmap](#roadmap)
-  - [Já entregue até a v2.2.1](#já-entregue-até-a-v221) · [Propostas futuras](#propostas-futuras)
+  - [Já entregue até a v2.3.0](#já-entregue-até-a-v230) · [Propostas futuras](#propostas-futuras)
 - [Contribuição, segurança e licença](#contribuição-segurança-e-licença)
 
 ## Visão geral e por que usar o Ayllu
 
 Quando você executa vários agentes em abas de terminal, dá trabalho lembrar qual pasta cada sessão usa, qual modelo recebeu um pedido e se uma execução ainda está ativa, espera aprovação ou já terminou. Adicionar uma API remota ou um modelo local cria mais um lugar para acompanhar credenciais, configurações e resultados.
 
-O Ayllu representa cada pasta de projeto local como um edifício em uma cidade 2.5D. Dentro do edifício, as salas agrupam agentes por função. O painel do Diretor Geral recebe os pedidos do projeto ativo, e a cidade mostra os agentes encarregados. No mesmo espaço, você pode fazer uma pergunta, encaminhar uma tarefa a um setor ou agente, revisar um prompt e inspecionar a execução de uma CLI.
+O Ayllu representa cada pasta de projeto local como um edifício em uma cidade 2.5D. Dentro do edifício, as salas agrupam agentes por função. A aba **Equipe** recebe os pedidos do projeto ativo, e a cidade mostra os agentes encarregados. No mesmo espaço, você pode fazer uma pergunta, encaminhar uma tarefa a um setor ou agente, revisar um prompt e inspecionar a execução de uma CLI.
 
 Um projeto pode usar motores diferentes por agente. A interface, a orquestração e o armazenamento rodam na sua máquina. Uma CLI instalada pode recorrer ao próprio serviço remoto, uma conexão por API envia pedidos ao endpoint configurado e uma instância local do Ollama pode fazer a inferência na própria máquina.
 
 | Quando você precisa… | Por onde começar |
 | --- | --- |
-| Encontrar a execução que pede sua atenção | Escolha o edifício na **Panorâmica** e veja o minimapa e o painel **Atividade**. Abra o prompt pendente no **Diretor Geral** se a tarefa estiver em revisão. |
-| Passar de uma pergunta para o trabalho no projeto | Pergunte em **Chat**, mude para **Tarefa** no campo de envio e escolha o roteamento automático, uma sala ou um desenvolvedor. |
-| Ver o que o agente executou | Abra **Terminal** no **Diretor Geral** para ver o resumo do comando, a saída e o resultado da execução da CLI. |
+| Encontrar a execução que pede sua atenção | Escolha o edifício na **Panorâmica** e veja o minimapa e o painel **Atividade**. Abra o prompt pendente pelo indicador de revisão se a tarefa estiver em revisão. |
+| Passar de uma pergunta para o trabalho no projeto | Pergunte em **Conversar**, mude para **Delegar tarefa** no campo de envio e escolha o roteamento automático, uma sala ou um desenvolvedor. |
+| Ver o que o agente executou | Abra **Detalhes** pelo andamento ou pela resposta correspondente em **Equipe** para ver o resumo do comando, a saída e o resultado da execução da CLI. |
 | Retomar o trabalho em outro repositório | Troque de projeto pelo seletor da cidade. Cada projeto tem equipe, diretório de trabalho e fila próprios. |
 
 Na captura de abertura, **Atlas Studio** é o edifício selecionado. A barra lateral mostra **Dev Alfa** trabalhando na engenharia de core. O minimapa marca o lote do projeto como ativo e mantém visíveis os projetos vizinhos.
 
 ## Instalação
 
-| Plataforma | Download da v2.2.1 | Para que serve |
+| Plataforma | Download da v2.3.0 | Para que serve |
 | --- | --- | --- |
-| macOS Apple Silicon (arm64) | [DMG](https://github.com/bieuzl/ayllu/releases/download/v2.2.1/Ayllu-2.2.1-mac-arm64.dmg) | Arrastar o Ayllu da imagem de disco para Aplicativos. |
-| macOS Apple Silicon (arm64) | [ZIP](https://github.com/bieuzl/ayllu/releases/download/v2.2.1/Ayllu-2.2.1-mac-arm64.zip) | Extrair o pacote do aplicativo a partir de um arquivo compactado. |
-| Windows (x64) | [Instalador NSIS](https://github.com/bieuzl/ayllu/releases/download/v2.2.1/Ayllu-Setup-2.2.1-win-x64.exe) | Escolher a pasta de instalação e criar um atalho na área de trabalho. |
-| Windows (x64) | [EXE portátil](https://github.com/bieuzl/ayllu/releases/download/v2.2.1/Ayllu-2.2.1-win-x64-portable.exe) | Abrir diretamente, sem executar um instalador. |
-| Ambas as plataformas | [SHA256SUMS.txt](https://github.com/bieuzl/ayllu/releases/download/v2.2.1/SHA256SUMS.txt) | Comparar o hash SHA-256 do download com o valor publicado. |
+| macOS Apple Silicon (arm64) | [DMG](https://github.com/bieuzl/ayllu/releases/download/v2.3.0/Ayllu-2.3.0-mac-arm64.dmg) | Arrastar o Ayllu da imagem de disco para Aplicativos. |
+| macOS Apple Silicon (arm64) | [ZIP](https://github.com/bieuzl/ayllu/releases/download/v2.3.0/Ayllu-2.3.0-mac-arm64.zip) | Extrair o pacote do aplicativo a partir de um arquivo compactado. |
+| Windows (x64) | [Instalador NSIS](https://github.com/bieuzl/ayllu/releases/download/v2.3.0/Ayllu-Setup-2.3.0-win-x64.exe) | Escolher a pasta de instalação e criar um atalho na área de trabalho. |
+| Windows (x64) | [EXE portátil](https://github.com/bieuzl/ayllu/releases/download/v2.3.0/Ayllu-2.3.0-win-x64-portable.exe) | Abrir diretamente, sem executar um instalador. |
+| Ambas as plataformas | [SHA256SUMS.txt](https://github.com/bieuzl/ayllu/releases/download/v2.3.0/SHA256SUMS.txt) | Comparar o hash SHA-256 do download com o valor publicado. |
 
 Use o pacote desktop do seu sistema operacional. Ele inclui o Electron e o servidor embarcado. Baixe um pacote para sua plataforma e o arquivo de checksums da mesma release.
 
@@ -113,17 +113,17 @@ Abra um terminal na pasta do download. Use o comando correspondente ao arquivo b
 **macOS**
 
 ```bash
-shasum -a 256 Ayllu-2.2.1-mac-arm64.dmg
+shasum -a 256 Ayllu-2.3.0-mac-arm64.dmg
 # Ou, se você baixou o ZIP
-shasum -a 256 Ayllu-2.2.1-mac-arm64.zip
+shasum -a 256 Ayllu-2.3.0-mac-arm64.zip
 ```
 
 **Windows**
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Ayllu-Setup-2.2.1-win-x64.exe
+Get-FileHash -Algorithm SHA256 .\Ayllu-Setup-2.3.0-win-x64.exe
 # Ou, se você baixou a versão portátil
-Get-FileHash -Algorithm SHA256 .\Ayllu-2.2.1-win-x64-portable.exe
+Get-FileHash -Algorithm SHA256 .\Ayllu-2.3.0-win-x64-portable.exe
 ```
 
 Prossiga se os hashes coincidirem. Se forem diferentes, baixe o arquivo novamente da página da release.
@@ -136,17 +136,17 @@ Em **Configurações → Geral → Atalhos & Backup → Sobre**, clique em **Ver
 
 ## Primeiros passos
 
-Para os primeiros cinco minutos no Ayllu, tenha à mão uma credencial de provedor, uma CLI autenticada ou o Ollama em execução com um modelo já baixado.
+Você pode abrir uma pasta e explorar o projeto antes de conectar uma IA. O Ayllu trabalha nos arquivos originais e guarda dados locais no diretório `.ayllu` dentro do projeto.
 
-1. **Abra o Ayllu e escolha um workspace.** Em **Seu primeiro projeto**, informe o nome e use **Escolher pasta…** para selecionar uma pasta local. Marque **Criar a pasta se ela ainda não existir** se informar um caminho novo. O fluxo guiado cria uma equipe inicial. Se já estiver na cidade, escolha um projeto no seletor superior ou clique em um lote livre na **Panorâmica** e aponte para uma pasta existente. Se criar um projeto sem equipe inicial, adicione agentes em **Configurações → Equipes**.
-2. **Conecte um motor de IA.** Siga a linha correspondente abaixo. Para usar uma API remota ou Ollama, clique em **Pular esta etapa** na etapa de CLI e depois em **Terminar sem enviar**. De volta à cidade, abra **Configurações → Agentes → Conectar IA**. Em **Equipes**, confira se o desenvolvedor que vai receber a tarefa usa a conta recém-conectada.
-3. **Envie uma mensagem no Chat.** Volte à cidade com o projeto selecionado, abra **Diretor Geral**, escolha **Chat** no campo de envio e pergunte “O que é um critério de aceite? Responda em duas frases.” A resposta mostra qual motor respondeu.
-4. **Envie uma Tarefa.** No mesmo campo, escolha **Tarefa**, mantenha **Roteamento automático** e envie “Proponha três critérios de aceite para este projeto e devolva apenas a proposta em texto.” Marque **Revisar prompt antes de codar** para conferir o prompt. Quando a revisão abrir, leia o conteúdo, edite se precisar e aprove para continuar. O primeiro pedido enviado pelo onboarding sempre passa pela revisão de prompt.
-5. **Acompanhe a execução na cidade.** Localize o agente em trabalho no edifício ou na barra lateral e abra **Atividade** para ver as passagens de bastão. Se a tarefa rodar por CLI, abra **Terminal** no **Diretor Geral** para ver a saída. Em **Configurações → Entregas**, confira o resultado salvo se o arquivamento estiver ativo.
+1. **Abra a pasta.** Use **Escolher pasta…**, confira o nome sugerido e clique em **Continuar**. Ao escolher uma pasta já cadastrada, o Ayllu reabre o projeto.
+2. **Conecte uma IA quando quiser.** Escolha uma CLI instalada e use **Testar e conectar** ou clique em **Continuar sem IA**. Para configurar uma API ou o Ollama depois, abra **Configurações → Agentes → Conectar IA**.
+3. **Escolha como começar.** Clique em **Abrir projeto** para ir direto à cidade. A pergunta do guia é opcional. No desktop, **Terminal → Retomar** abre o seletor de conversas do Codex ou do Claude Code na pasta. **Nova sessão** começa outra conversa na CLI.
+4. **Trabalhe com a equipe.** Na aba **Equipe**, use **Conversar** para perguntas ou **Delegar tarefa** para trabalhar nos arquivos. As sugestões preenchem um rascunho que você pode editar antes de enviar. Abra **Detalhes** pelo andamento ou pela resposta correspondente para ver os registros técnicos e consulte relatórios salvos em **Configurações → Projetos → Resultados das tarefas**.
+5. **Alterne entre projetos.** Clique no nome da pasta para ver os recentes ou em **+** para adicionar outra. Cada projeto mantém seu rascunho e seu terminal enquanto a janela estiver aberta. Ao reiniciar, o Ayllu tenta selecionar o último projeto usado.
 
 | Conexão | O que fazer |
 | --- | --- |
-| CLI instalada | Faça login ou configure as credenciais no terminal do sistema. No onboarding, escolha uma CLI detectada e clique em **Testar e conectar**. Nas configurações, escolha uma CLI em **CLI instalada**. Depois de instalar uma CLI, use **Detectar CLIs** no onboarding ou **Re-escanear** nas configurações. |
+| CLI instalada | Faça login ou configure as credenciais no terminal do sistema. No onboarding, escolha uma CLI detectada e clique em **Testar e conectar**. Nas configurações, escolha uma CLI em **CLI instalada**. Depois de instalar uma CLI, use **Buscar de novo** no onboarding ou **Re-escanear** nas configurações. |
 | API remota | Em **Chave de API**, escolha o provedor, confira o modelo e a URL base e informe uma chave ou o nome da variável de ambiente disponível ao processo do app. Clique em **Conectar**. |
 | Ollama local | Inicie o Ollama e disponibilize um modelo, por exemplo com `ollama pull qwen2.5-coder:7b`. Em **Chave de API**, escolha **Ollama Local**, use `http://localhost:11434` como URL base para uma instância local, informe a tag exata do modelo instalado e clique em **Conectar**. |
 
@@ -193,7 +193,7 @@ A energia de um agente representa a parcela restante do teto de tokens configura
 | **Tarefa** | A fila do projeto distribui o pedido pela equipe. A revisão do prompt, as passagens de bastão, as verificações pós-entrega e o QA dependem da configuração. O estado da execução fica no histórico local. |
 | **Auto** | Uma heurística analisa a formulação do pedido e se há um agente escolhido. Trabalho no projeto pode cair em Tarefa, enquanto perguntas e exemplos avulsos geralmente caem em Chat. Selecione o modo explicitamente para controlar o fluxo. |
 
-A aba **Terminal** do Diretor mostra um resumo do comando, `stdout` e `stderr` em tempo real e o resultado ou código de saída das CLIs. O servidor transmite esses eventos pelo mesmo WebSocket local usado para o estado da cidade. As APIs remotas e o Ollama retornam uma resposta completa, com atualizações do estado da execução em tempo real. O terminal do workspace flutuante é um painel separado para executar comandos no projeto.
+Na aba **Equipe**, a conversa pode usar até duas trocas recentes da mesma pasta, conta e modelo. Esse contexto fica em memória e é descartado ao iniciar uma tarefa ou encerrar o servidor. Os registros técnicos das execuções ficam em **Detalhes**, acessíveis pelo andamento ou pela resposta correspondente em **Equipe**. O **Terminal** interativo usa a autenticação e as permissões da própria CLI. O terminal em **Ferramentas** executa comandos avulsos.
 
 <details>
 <summary>O que acontece do despacho à entrega</summary>
@@ -292,7 +292,7 @@ O Ayllu exporta as entradas ativas em escopo para `.ayllu/mcps.json` em cada pro
 
 **Skills** são instruções de texto reutilizáveis incorporadas ao prompt da tarefa. Use **Configurações → Skills** para gerenciar instruções nativas ou personalizadas, ativar uma Skill globalmente ou atribuí-la a agentes individuais. Uma tarefa pode combinar Skills globais, Skills do agente e diretrizes da sala. Exemplos incluem planejar antes de editar, investigar a causa raiz de um erro e manter mudanças pontuais.
 
-Use **Atalhos de Prompt**, em **Skills**, para guardar pedidos reutilizáveis para o campo de envio da cidade. Esses atalhos preenchem o texto do pedido e podem selecionar uma sala. Revise o pedido e envie pelo **Diretor Geral**.
+Use **Atalhos de Prompt**, em **Skills**, para guardar pedidos reutilizáveis para o campo de envio da cidade. Esses atalhos preenchem o texto do pedido e podem selecionar uma sala. Revise o pedido e envie pela aba **Equipe**.
 
 Em Provedores & CLIs, **Provedores & Git** gerencia conexões com serviços separadamente dos motores de IA e de MCP. Aceita GitHub e GitLab por CLI ou token, Bitbucket por token de acesso ou e-mail e token de API, Azure DevOps por organização e PAT, e Linear por chave de API.
 
@@ -358,7 +358,7 @@ Estes atalhos funcionam com o workspace flutuante aberto e o foco fora de um cam
 
 ![Painel do Diretor no Atlas Studio com uma resposta de Chat e uma Tarefa em execução pelo Codex](docs/images/ayllu-chat.png)
 
-A resposta do Diretor aparece com o rótulo **OpenAI Codex**. Abaixo, o pedido seguinte já está em **Tarefa**, encaminhado ao **Dev Alfa** na sala de engenharia core. A lista de agentes e o minimapa mostram onde o trabalho acontece enquanto o pedido continua visível. Abra a aba **Terminal** para inspecionar a saída da execução via CLI.
+A resposta do Diretor aparece com o rótulo **OpenAI Codex**. Abaixo, o pedido seguinte já está em **Tarefa**, encaminhado ao **Dev Alfa** na sala de engenharia core. A lista de agentes e o minimapa mostram onde o trabalho acontece enquanto o pedido continua visível. Abra **Detalhes** pelo andamento ou pela resposta correspondente em **Equipe** para inspecionar a saída da execução via CLI.
 
 ### Conectar um motor
 
@@ -581,9 +581,9 @@ Use `npm run release:bump -- patch` para preparar a próxima release estável. T
 
 ## Roadmap
 
-### Já entregue até a v2.2.1
+### Já entregue até a v2.3.0
 
-A versão 2.2.1 corrige a assinatura local dos pacotes de macOS e verifica o aplicativo dentro do DMG e do ZIP antes da publicação.
+A versão 2.3.0 traz terminais interativos por agente com identidade interna do Ayllu, delegação seletiva em segundo plano pelo Diretor (`ayllu-equipe`), opção de `Terminal` puro do sistema (com suporte a aliases locais como `codex2`), troca rápida de CLI com o terminal aberto, painéis translúcidos, mapa urbano aprimorado com zoom/rótulos e configurações reorganizadas.
 
 Interface redesenhada, ícones dos modelos de IA, busca nas configurações e correções no chat, nas notas por projeto e na troca de provedores.
 

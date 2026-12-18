@@ -590,7 +590,7 @@ export function criarCacheMapa() {
     ctx.fillRect(17, 10, 4, 6);
     ctx.font = 'bold 11px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText('+ Fundar', 0, 4);
+    ctx.fillText('+ Projeto', 0, 4);
     ctx.restore();
   }
 

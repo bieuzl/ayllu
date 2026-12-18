@@ -290,7 +290,12 @@ test('WebSocket e API autenticados persistem CRUD, preferências e injeção por
   assert.deepEqual((await memoria('listar', { consulta: 'Marcador vindo' })).entradas, []);
   assert.deepEqual((await memoria('execucoes')).execucoes, []);
 
+  await pedir(comando('auto', 'Com base em quê?'), msg => msg.t === 'execucaoIa' && msg.tipo === 'fim' && msg.estado === 'ok');
+  assert.match(pedidosEnviados[1], /Converse sobre o contrato/);
+  assert.match(pedidosEnviados[1], /Contrato verificado/);
+  assert.match(pedidosEnviados[1], /Com base em quê\?/);
   const revisar = await pedir(comando('tarefa', 'Verifique o contrato', true), msg => msg.t === 'revisar');
+  assert.doesNotMatch(pedidosEnviados.at(-1), /Converse sobre o contrato|Com base em quê/);
   assert.deepEqual((await memoria('listar', { consulta: 'Contrato confirmado' })).entradas, []);
   const desdeTarefa = eventos.length;
   await pedir({ t: 'aprovar', id: revisar.id, prompt: revisar.prompt }, msg => msg.t === 'memoriaProjetoAlterada');

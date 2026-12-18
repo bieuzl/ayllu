@@ -41,13 +41,6 @@ const SLOTS_CAMA = [
   { x: 244, y: 565 }, { x: 244, y: 625 }, { x: 244, y: 688 }
 ];
 
-const ARVORES = [
-  [58, 65], [155, 58], [285, 80], [420, 52], [565, 74], [715, 55], [870, 78],
-  [1025, 54], [1185, 72], [1340, 55], [1500, 76], [1660, 56], [1815, 74], [1960, 58], [2040, 82],
-  [55, 220], [72, 360], [52, 520], [70, 675],
-  [2025, 215], [2042, 375], [2022, 535], [2040, 690]
-];
-
 // ============================================================================
 // PRIMITIVAS DE PIXEL ART & ILUMINAÇÃO
 // ============================================================================
@@ -1693,14 +1686,193 @@ export function obterCanvasInteriorPredio(porte = 'sede') {
   return c;
 }
 
+// O jardim continua no mesmo lugar durante a abertura do telhado.
 function desenharJardinsPredio(ctx, sp) {
-  const centro = sp.offsetX + 130 + sp.predioW / 2;
-  for (const dx of [-160, 160]) {
-    desenharCanteiroFlores(ctx, centro + dx - 48, 74, 96, 16);
+  const cx = sp.offsetX + 130 + sp.predioW / 2;
+  const y = sp.offsetY + 766;
+  const meia = sp.predioW / 2;
+  R(ctx, '#a89980', cx - 67, y, 134, LOTE_H - y);
+  desenharPisoPedraQuente(ctx, { x: cx - 62, y, w: 124, h: LOTE_H - y });
+  for (let i = 0; i < 3; i++) {
+    R(ctx, '#948574', cx - 73 + i * 4, y + i * 9, 146 - i * 8, 9);
+    R(ctx, '#f0dec0', cx - 73 + i * 4, y + i * 9, 146 - i * 8, 6);
+  }
+  for (const lado of [-1, 1]) {
+    for (let dx = 176; dx < meia - 78; dx += 252) {
+      const x = cx + lado * dx;
+      desenharCanteiroFlores(ctx, x - 62, y + 28, 124, 19);
+      desenharCanteiroFlores(ctx, x - 62, 46, 124, 19);
+      if (dx + 145 < meia - 80) {
+        desenharArvore(ctx, x + lado * 126, 52);
+        desenharArvore(ctx, x + lado * 126, y + 39);
+      }
+    }
+    for (let sy = 190; sy < 693; sy += 152) {
+      desenharArvore(ctx, cx + lado * (meia + 39), sy);
+    }
   }
 }
 
-// Cache de Telhados Arquitetônicos ("Telhado Inteligente" estilo SimCity / The Sims)
+// Os três prédios usam o mesmo vidro e a mesma direção de luz.
+function desenharClaraboia(ctx, x, y, w, h, paineis) {
+  R(ctx, '#12233780', x + 8, y + 14, w, h);
+  R(ctx, '#1c3247', x, y, w, h);
+  R(ctx, '#c8e8da', x, y, w, 5);
+  const passo = (w - 8) / paineis;
+  for (let i = 0; i < paineis; i++) {
+    const px = x + 6 + i * passo;
+    R(ctx, '#366682', px, y + 9, passo - 5, h - 16);
+    R(ctx, '#57a9bb', px, y + 9, passo - 5, h * .6);
+    R(ctx, '#91d7d9', px + 2, y + 10, passo - 9, h * .19);
+    R(ctx, '#b6e4dd', px + 4, y + 12, 6, h * .39);
+    R(ctx, '#26465f', px, y + h * .44, passo - 5, 4);
+  }
+}
+
+function desenharTelhadoEstudio(ctx, w) {
+  // Duas águas em terracota, com beirais escalonados e uma empena sobre a entrada.
+  const cx = w / 2;
+  for (let i = 0; i < 20; i++) {
+    const dx = (19 - i) * 4, y = 12 + i * 23;
+    R(ctx, '#603736', dx, y, w - dx * 2, 28);
+    R(ctx, i < 7 ? '#d9784b' : '#a54839', dx + 8, y, w - dx * 2 - 16, 24);
+    R(ctx, i < 7 ? '#ef9a61' : '#c75f40', dx + 8, y, w - dx * 2 - 16, 16);
+    for (let x = dx + 19 + (i % 2) * 24; x < w - dx - 16; x += 48)
+      R(ctx, '#8b443533', x, y, 5, 16);
+  }
+  R(ctx, '#753536', 44, 164, w - 88, 23);
+  R(ctx, '#ffbc73', 44, 164, w - 88, 10);
+  for (const x of [125, w - 183]) {
+    R(ctx, '#7d3c35', x, -10, 58, 124);
+    R(ctx, '#a65942', x, -10, 42, 119);
+    R(ctx, '#5d3536', x - 8, -14, 74, 22);
+    R(ctx, '#f4b278', x - 8, -14, 74, 9);
+  }
+  desenharClaraboia(ctx, cx - 116, 40, 232, 95, 5);
+  for (const x of [94, w - 206]) desenharClaraboia(ctx, x, 290, 112, 102, 2);
+  for (let i = 0; i < 17; i++) {
+    const a = 10 + i * 9, y = 242 + i * 14;
+    R(ctx, '#633537', cx - a, y, a * 2, 20);
+    R(ctx, '#f4ab65', cx - a, y, a * 2, 7);
+    if (i > 2) R(ctx, '#edbd84', cx - a + 24, y + 4, a * 2 - 48, 21);
+  }
+  desenharClaraboia(ctx, cx - 50, 365, 100, 90, 2);
+}
+
+function desenharTerraco(ctx, x, y, w, h) {
+  R(ctx, '#182a3b', x, y, w, h);
+  R(ctx, '#ba8759', x + 7, y + 7, w - 14, h - 14);
+  R(ctx, '#356555', x + 15, y + 15, w - 30, h - 30);
+  R(ctx, '#6d9a58', x + 19, y + 19, w - 38, h - 40);
+  for (let ax = x + 48; ax < x + w - 30; ax += 69) desenharArvore(ctx, ax, y + h / 2);
+}
+
+function desenharTelhadoAgencia(ctx, w) {
+  // Em L, combinando terraço em dois níveis, painéis solares e átrio de vidro.
+  R(ctx, '#1a3044', 0, 62, w, 421);
+  R(ctx, '#405975', 9, 71, w - 18, 399);
+  R(ctx, '#a1c6c7', 0, 62, w, 10);
+  for (let x = 28; x < w - 18; x += 48) R(ctx, '#304964', x, 73, 4, 391);
+  for (let x = 52; x < w - 60; x += 272) desenharTerraco(ctx, x, 345, 156, 108);
+  desenharClaraboia(ctx, 54, 175, w - 108, 118, 17);
+
+  R(ctx, '#162b3c', 0, -12, 452, 478);
+  R(ctx, '#2c4660', 9, -4, 434, 462);
+  R(ctx, '#74bdc2', 0, -12, 452, 13);
+  R(ctx, '#203349', 452, 74, 22, 396);
+  for (let y = 31; y < 246; y += 111) {
+    for (let x = 32; x < 392; x += 99) {
+      R(ctx, '#112439', x, y, 93, 103);
+      R(ctx, '#355e94', x + 5, y + 5, 83, 87);
+      R(ctx, '#487cb4', x + 5, y + 5, 83, 43);
+      R(ctx, '#90bbd7', x + 5, y + 5, 83, 5);
+      R(ctx, '#1e375b', x + 5, y + 47, 83, 4);
+      R(ctx, '#1e375b', x + 44, y + 5, 4, 87);
+    }
+  }
+  desenharTerraco(ctx, 29, 283, 394, 146);
+  desenharClaraboia(ctx, 502, 91, 514, 353, 9);
+}
+
+function desenharTelhadoSede(ctx, w) {
+  // Alas laterais de ardósia. A cúpula central é legível mesmo na vista de cidade.
+  const cx = w / 2;
+  R(ctx, '#162031', 0, 65, w, 420);
+  R(ctx, '#34455d', 12, 76, w - 24, 396);
+  R(ctx, '#deaa58', 0, 65, w, 9);
+  for (const x of [40, w - 700]) {
+    desenharTerraco(ctx, x, 104, 660, 113);
+    desenharClaraboia(ctx, x, 260, 660, 154, 11);
+  }
+  R(ctx, '#142132', cx - 198, -10, 396, 498);
+  R(ctx, '#455269', cx - 188, 2, 376, 473);
+  R(ctx, '#b8894a', cx - 178, 9, 356, 459);
+  R(ctx, '#202e46', cx - 169, 18, 338, 442);
+  const octogono = (cor, r, dy) => {
+    for (let i = 0; i < 10; i++) {
+      const a = Math.min(r, (i + 5) * r / 10);
+      R(ctx, cor, cx - a, 237 + dy - r + i * r / 10, 2 * a, 2 * r - i * r / 5);
+    }
+  };
+  octogono('#111c2d', 183, 24);
+  octogono('#926034', 183, 8);
+  octogono('#ffdb82', 183, 0);
+  octogono('#d38e42', 166, 0);
+  octogono('#704339', 139, 0);
+  octogono('#264563', 129, 0);
+  octogono('#4999a7', 102, -13);
+  octogono('#81d6ca', 74, -24);
+  for (const a of [-1, 1]) {
+    R(ctx, '#eeba62', cx + (a < 0 ? -130 : 0), 231, 130, 12);
+    R(ctx, '#eeba62', cx - 6, 237 + (a < 0 ? -130 : 0), 12, 130);
+  }
+  octogono('#965831', 48, 5);
+  octogono('#ffe69c', 45, 0);
+  octogono('#d79237', 30, 0);
+  octogono('#fff1be', 18, 0);
+}
+
+// As mesmas coordenadas alimentam as janelas no cache e a iluminação noturna.
+function paraCadaJanela(w, desenhar) {
+  const quantidade = Math.floor((w / 2 - 98) / 75);
+  const passo = (w / 2 - 110) / quantidade;
+  for (let i = 0; i < quantidade; i++) {
+    const dx = Math.round(95 + (i + .5) * passo);
+    desenhar(w / 2 - dx - 26, i * 2);
+    desenhar(w / 2 + dx - 26, i * 2 + 1);
+  }
+}
+
+function desenharFachada(ctx, w, porte) {
+  const cx = w / 2;
+  const cor = porte === 'estudio' ? '#edb67d' : porte === 'agencia' ? '#70c6c5' : '#ebbd67';
+  R(ctx, '#19273a', 0, 469, w, 155);
+  R(ctx, porte === 'estudio' ? '#a96249' : '#425875', 9, 497, w - 18, 116);
+  R(ctx, cor, -5, 469, w + 10, 12);
+  R(ctx, '#18223773', 9, 497, w - 18, 12);
+  R(ctx, cor, 8, 605, w - 16, 6);
+  paraCadaJanela(w, x => {
+    R(ctx, '#19273a', x - 6, 513, 64, 80);
+    R(ctx, '#295473', x, 520, 52, 65);
+    R(ctx, '#589eb0', x, 520, 52, 26);
+    R(ctx, '#a2dbd1', x + 3, 520, 10, 26);
+    R(ctx, '#233549', x, 546, 52, 5);
+    R(ctx, '#233549', x + 23, 520, 6, 65);
+    R(ctx, '#e1d4b4', x - 8, 593, 68, 5);
+  });
+  R(ctx, '#172638', cx - 94, 462, 188, 162);
+  R(ctx, cor, cx - 83, 473, 166, 150);
+  R(ctx, '#21384f', cx - 73, 474, 146, 150);
+  R(ctx, '#bfe3d9', cx - 103, 491, 206, 12);
+  R(ctx, '#122035', cx - 103, 503, 206, 15);
+  for (const x of [cx - 53, cx + 4]) {
+    R(ctx, '#4c91a6', x, 532, 49, 92);
+    R(ctx, '#94d4d6', x, 532, 49, 28);
+    R(ctx, '#2d6076', x, 592, 49, 24);
+  }
+  R(ctx, '#ffe9a6', cx - 10, 578, 20, 6);
+}
+
 const cacheTelhadoPorte = new Map();
 export function obterCanvasTelhadoPredio(porte = 'sede') {
   const chave = SPECS_PORTE[porte] ? porte : 'sede';
@@ -1709,122 +1881,32 @@ export function obterCanvasTelhadoPredio(porte = 'sede') {
   const sp = SPECS_PORTE[chave];
   const c = criarCanvasAuxiliar(LOTE_W, LOTE_H);
   const ctx = c.getContext('2d');
-
+  const w = sp.predioW + 20;
   desenharJardinsPredio(ctx, sp);
-  ctx.save();
-  ctx.translate(sp.offsetX, sp.offsetY);
-  const bx = 120, by = 144, bw = sp.predioW + 20, bh = 624;
-
-  // Sombra externa profunda do volume arquitetônico
-  R(ctx, 'rgba(10, 20, 12, 0.42)', bx + 10, by + 14, bw, bh);
-
-  if (chave === 'estudio') {
-    // Telhado de telha cerâmica terracota artesanal + claraboia de vidro
-    R(ctx, '#7c2d12', bx, by, bw, bh - 44);
-    R(ctx, '#9a3412', bx + 8, by + 8, bw - 16, bh - 60);
-    for (let ty = by + 12; ty < by + bh - 56; ty += 16) {
-      R(ctx, ty % 32 === 0 ? '#b45309' : '#c2410c', bx + 12, ty, bw - 24, 10);
-      R(ctx, 'rgba(0,0,0,0.18)', bx + 12, ty + 10, bw - 24, 3);
-    }
-    // Cumeeira central e claraboia zenital azul-celeste
-    R(ctx, '#fde68a', bx + 20, by + ((bh - 50) >> 1) - 4, bw - 40, 8);
-    R(ctx, '#1e293b', bx + 370, by + 90, 220, 120);
-    R(ctx, '#38bdf8', bx + 378, by + 98, 204, 104);
-    R(ctx, 'rgba(255,255,255,0.35)', bx + 388, by + 106, 60, 88);
-    // Fachada frontal de tijolinho aparente
-    R(ctx, '#5c2818', bx, by + bh - 48, bw, 48);
-    R(ctx, '#7c3622', bx + 4, by + bh - 44, bw - 8, 40);
-  } else if (chave === 'agencia') {
-    // Telhado contemporâneo em zinco grafite + átrio de vidro longitudinal + painéis solares
-    R(ctx, '#27303f', bx, by, bw, bh - 46);
-    R(ctx, '#334155', bx + 10, by + 10, bw - 20, bh - 66);
-    for (let sx = bx + 18; sx < bx + bw - 18; sx += 26) {
-      R(ctx, '#1e293b', sx, by + 12, 3, bh - 70);
-    }
-    // Grande claraboia longitudinal sobre o corredor e salas
-    R(ctx, '#0f172a', bx + 80, by + 235, bw - 160, 110);
-    R(ctx, '#0284c7', bx + 88, by + 243, bw - 176, 94);
-    for (let gx = bx + 120; gx < bx + bw - 100; gx += 52) R(ctx, '#0f172a', gx, by + 243, 4, 94);
-    // Painéis solares na ala norte
-    for (let px = bx + 520; px < bx + bw - 80; px += 96) {
-      R(ctx, '#0f172a', px, by + 56, 82, 110);
-      R(ctx, '#1d4ed8', px + 4, by + 60, 74, 102);
-      R(ctx, '#60a5fa', px + 4, by + 110, 74, 2);
-    }
-    // Fachada moderna de concreto e vidro
-    R(ctx, '#3f4756', bx, by + bh - 48, bw, 48);
-    R(ctx, '#525c6e', bx + 4, by + bh - 44, bw - 8, 40);
-  } else {
-    // Sede Corporativa Monumental: ardósia imperial, Cúpula Dourada sobre a Presidência + Jardim Suspenso
-    R(ctx, '#1e2433', bx, by, bw, bh - 48);
-    R(ctx, '#2b3448', bx + 12, by + 12, bw - 24, bh - 72);
-    ctx.strokeStyle = '#d4a017';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(bx + 8, by + 8, bw - 16, bh - 64);
-
-    // Átrio envidraçado central
-    R(ctx, '#0f172a', bx + 110, by + 248, bw - 220, 88);
-    R(ctx, '#0369a1', bx + 118, by + 256, bw - 236, 72);
-    for (let gx = bx + 160; gx < bx + bw - 140; gx += 64) R(ctx, '#0f172a', gx, by + 256, 4, 72);
-
-    // Cúpula Dourada Executiva sobre a Sala do Diretor Geral (x ≈ 420..794)
-    const domX = 607, domY = 285;
-    ctx.fillStyle = 'rgba(0,0,0,0.32)';
-    ctx.beginPath(); ctx.arc(domX + 5, domY + 7, 78, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#b45309';
-    ctx.beginPath(); ctx.arc(domX, domY, 76, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#eab308';
-    ctx.beginPath(); ctx.arc(domX, domY, 66, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#38bdf8';
-    ctx.beginPath(); ctx.arc(domX, domY, 44, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath(); ctx.arc(domX, domY, 14, 0, Math.PI * 2); ctx.fill();
-
-    // Terraço verde / Sky-garden na ala leste
-    R(ctx, '#784828', bx + 1320, by + 44, 420, 165);
-    R(ctx, '#4d8c3a', bx + 1332, by + 56, 396, 141);
-    desenharArvore(ctx, bx + 1390, by + 115);
-    desenharArvore(ctx, bx + 1660, by + 115);
-
-    // Fachada frontal nobre
-    R(ctx, '#2a3140', bx, by + bh - 50, bw, 50);
-    R(ctx, '#3c4559', bx + 4, by + bh - 46, bw - 8, 42);
-    R(ctx, '#d4a017', bx, by + bh - 50, bw, 4);
-  }
-
-  // Janelas da fachada frontal (apagadas por padrão; brilham dinamicamente quando há agentes trabalhando!)
-  for (let wx = bx + 38; wx < bx + bw - 56; wx += 64) {
-    if (Math.abs(wx - (bx + (bw >> 1))) < 55) continue; // espaço da porta principal
-    R(ctx, '#111827', wx, by + bh - 36, 38, 22);
-    R(ctx, '#1e293b', wx + 2, by + bh - 34, 34, 18);
-  }
-
-  // Porta dupla principal na fachada
-  const px = bx + (bw >> 1) - 34;
-  R(ctx, '#0f172a', px, by + bh - 40, 68, 40);
-  R(ctx, '#38bdf8', px + 6, by + bh - 34, 26, 34);
-  R(ctx, '#38bdf8', px + 36, by + bh - 34, 26, 34);
-
-  ctx.restore();
+  ctx.translate(sp.offsetX + 120, sp.offsetY + 144);
+  R(ctx, 'rgba(10, 20, 12, 0.35)', 10, 85, w, 553);
+  if (chave === 'estudio') desenharTelhadoEstudio(ctx, w);
+  else if (chave === 'agencia') desenharTelhadoAgencia(ctx, w);
+  else desenharTelhadoSede(ctx, w);
+  desenharFachada(ctx, w, chave);
   cacheTelhadoPorte.set(chave, c);
   return c;
 }
-
 
 export function desenharJanelasAcesasFachada(ctx, geom, trabalhandoQtd, solar) {
   if (solar.night < .04) return;
   const { lote, offsetX, offsetY, porte } = geom;
   const sp = SPECS_PORTE[porte] || SPECS_PORTE.sede;
-  const bx = lote.x + offsetX + 120, by = lote.y + offsetY + 144, bw = sp.predioW + 20, bh = 624;
-  let k = 0;
-  for (let wx = bx + 38; wx < bx + bw - 56; wx += 64, k++) {
-    if (Math.abs(wx - (bx + (bw >> 1))) < 55) continue;
-    const acesa = (k + lote.idx) % Math.max(2, 5 - Math.min(3, trabalhandoQtd)) === 0;
-    if (acesa) {
-      R(ctx, solar.corLuz, wx + 2, by + bh - 34, 34, 18);
-      R(ctx, '#fff2cd', wx + 5, by + bh - 31, 14, 12);
-    }
-  }
+  const x = lote.x + offsetX + 120, y = lote.y + offsetY + 144;
+  const w = sp.predioW + 20;
+  const intervalo = Math.max(2, 5 - Math.min(3, trabalhandoQtd));
+  paraCadaJanela(w, (dx, i) => {
+    if ((i + lote.idx) % intervalo !== 0) return;
+    R(ctx, solar.corLuz, x + dx, y + 551, 23, 34);
+    R(ctx, '#fff2cd', x + dx + 29, y + 551, 23, 34);
+    R(ctx, solar.corLuz, x + dx, y + 520, 23, 26);
+  });
+  R(ctx, '#ffdf95', x + w / 2 - 103, y + 491, 206, 12);
 }
 
 // ============================================================================

@@ -76,7 +76,7 @@ export function anelProgressoSVG(feitos, total = 5, tamanho = 15) {
   const circ = +(2 * Math.PI * r).toFixed(2);
   const pct = Math.max(0, Math.min(1, total > 0 ? feitos / total : 0));
   const offset = +(circ * (1 - pct)).toFixed(2);
-  const corAtiva = feitos >= total ? '#34d399' : '#e4e4e7';
+  const corAtiva = 'currentColor';
   return `<svg class="ico ring-ico" width="${tamanho}" height="${tamanho}" viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <circle cx="8" cy="8" r="${r}" stroke="#323238" stroke-width="1.7"/>
     <circle cx="8" cy="8" r="${r}" stroke="${corAtiva}" stroke-width="1.7" stroke-linecap="round"

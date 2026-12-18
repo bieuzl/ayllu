@@ -1,0 +1,60 @@
+#modal-lote {
+  --focus-ring: var(--work-sub);
+  --cfg-elevated: #252628;
+  --cfg-hover: #2b2c2e;
+  --cfg-border: #48494b;
+  --cfg-accent: #b6b8bb;
+  --cfg-sub: var(--work-sub);
+  --cfg-tx: var(--work-text);
+  color-scheme: dark;
+  background: #1c1d1f;
+  color: var(--work-text);
+  width: min(520px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100% - 32px);
+  padding: clamp(16px, 4vw, 24px);
+  border: 1px solid var(--work-line);
+  border-radius: 9px;
+  box-shadow: 0 14px 48px #0006;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+#modal-lote::backdrop { background: var(--glass-scrim); }
+#modal-lote [hidden], #modal-lote :is(#lote-erro, #lote-existente):empty { display: none; }
+#lote-form, #lote-opcoes { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); margin: 0; }
+#modal-lote .modal-head { margin: 0; }
+#lote-title { font-size: 18px; }
+#modal-lote .cfg-field { gap: 7px; min-width: 0; }
+#modal-lote label { color: var(--work-text); font-size: 13px; }
+#modal-lote :is(.cfg-input, .cfg-select, .cfg-btn, .cfg-btn-primary) {
+  min-height: 36px;
+  border-radius: 5px;
+  font-size: 13px;
+  justify-content: center;
+}
+#modal-lote :is(.cfg-input, .cfg-select) { min-width: 0; background-color: var(--work-bg); }
+#modal-lote p { color: var(--work-sub); margin: 0; line-height: 1.5; font-size: 13px; }
+#modal-lote #lote-existente { color: var(--work-text); }
+#modal-lote code { color: var(--work-text); font: 12px var(--font-mono); }
+#lote-equipe { border-block: 1px solid var(--work-line); }
+#lote-equipe summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-block: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-wrap: wrap;
+}
+#lote-equipe summary::-webkit-details-marker { display: none; }
+#lote-equipe[open] summary [data-ico] { transform: rotate(90deg); }
+#lote-resumo { margin-left: auto; color: var(--work-sub); font-weight: 400; }
+#lote-equipe > :not(summary) { margin-bottom: 15px; }
+#lote-equipe .cfg-grid-2 { grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); }
+.lote-acoes { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+#btn-confirmar-lote { background: var(--work-text); color: #18191b; border-color: transparent; }
+#btn-confirmar-lote:hover { background: #fff; }
+#modal-lote :disabled { opacity: .6; cursor: default; }
+@media (max-width: 450px) {
+  #modal-lote .folder-picker-btn { width: 100%; }
+}

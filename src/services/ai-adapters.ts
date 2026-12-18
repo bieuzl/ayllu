@@ -20,6 +20,7 @@ interface ConfiguracaoAdaptador {
   args?: readonly string[];
   mcpsAtivos?: readonly object[];
   conversa?: boolean;
+  permissoesForcadas?: string;
   respostaEstruturadaDecodificada?: boolean;
   proxyPrune?: Awaited<ReturnType<ReturnType<typeof criarServicoPrune>['rotear']>>;
   observar?: (evento: EventoCli) => void;
@@ -257,7 +258,8 @@ export function criarAdaptadoresIa({
 
   function montarComandoFinalCli(ef: ConfiguracaoAdaptador, promptFull: string, cli: ReturnType<typeof resolverCli>) {
     const { bin, profile, pref, ac } = cli;
-    const permEfetiva = (pref.permissoes && pref.permissoes !== 'herdar') ? pref.permissoes : (ac.permissoesPadrao || 'ask');
+    const permConfig = (pref.permissoes && pref.permissoes !== 'herdar') ? pref.permissoes : (ac.permissoesPadrao || 'ask');
+    const permEfetiva = ef.permissoesForcadas || permConfig;
     const codex = profile?.id === 'codex';
     const codexChat = codex && ef.conversa === true;
     const agy = profile?.id === 'agy';

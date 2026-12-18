@@ -18,6 +18,10 @@
   border-radius: 4px;
 }
 #aba-config :is(.cfg-back-btn, .cfg-topbar) { height: 48px; }
+#aba-config .cfg-topbar .cfg-search-field { width: min(380px, 100%); flex: 0 1 380px; }
+#aba-config .cfg-search-field input:focus { outline: none; }
+#aba-config .cfg-search-field:has(input:focus-visible) { border-color: var(--cfg-accent); box-shadow: 0 0 0 1px var(--cfg-accent); }
+#aba-config .cfg-search-field:has(input:not(:placeholder-shown)) .cfg-kbd-pair { display: none; }
 #aba-config .cfg-nav-scroll { padding-inline: 10px; }
 #aba-config .cfg-nav-group-title { font-size: 10px; letter-spacing: .085em; padding-block: 17px 6px; }
 #aba-config .cfg-nav-item { min-height: 33px; font-weight: 450; }
@@ -59,6 +63,7 @@
 #aba-config .pill-switch input:checked + i { background: var(--cfg-accent); }
 #aba-config .pill-switch input:checked + i::after { background: var(--cfg-bg); }
 #aba-config .pill-switch:has(input:focus-visible) { outline: 2px solid currentColor; outline-offset: 3px; }
+#cfg-total-resultados { margin: 0 0 12px; color: var(--cfg-sub); font-size: 12.5px; }
 #cfg-resultados button {
   display: block;
   width: 100%;

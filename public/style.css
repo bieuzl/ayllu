@@ -997,21 +997,7 @@ button.log-row:hover {
   border-color: rgba(255, 255, 255, 0.16);
   box-shadow: var(--glass-shadow-raised);
 }
-#painel-cmd.expandido .chat-feed { display: none; }
-#painel-cmd.expandido .chat-composer {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  padding: 14px 16px;
-}
-#painel-cmd.expandido #t {
-  flex: 1;
-  min-height: 0;
-  max-height: none;
-  height: auto !important;
-  font-size: 13.5px;
-  line-height: 1.55;
-}
+#painel-cmd.expandido #t { max-height: 30vh; }
 .chat-panel-head {
   padding: 9px 10px 9px 12px;
   display: flex;
@@ -2466,7 +2452,7 @@ input::placeholder, textarea::placeholder {
 
 @media (max-width: 760px) {
   .kpis { display: none; }
-  .cfg-upper { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .cfg-upper { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .cfg-sidebar { max-height: 210px; border-right: 0; border-bottom: 1px solid var(--cfg-divider); }
   .cfg-container { width: min(calc(100% - 28px), 720px); }
   .cfg-page-head { flex-wrap: wrap; }
@@ -4205,50 +4191,39 @@ body.config-aberta #cfg-term-drawer { bottom: 32px; }
 
 /* v1.0.0 — Início Premium, Popovers Refinados & Command Palette (Cmd+K) */
 .inicio-hero {
-  background: linear-gradient(135deg, #131317 0%, #0d0d10 100%);
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 13px;
-  padding: 18px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-.inicio-hero-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 16px;
+  color: var(--cfg-sub);
+  font-size: 12px;
 }
 .inicio-bar {
-  height: 7px;
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
+  flex: 1;
+  height: 3px;
+  background: var(--cfg-border);
 }
 .inicio-bar > i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #34d399, #60a5fa);
-  border-radius: 99px;
-  transition: width 260ms ease;
+  background: var(--cfg-sub);
 }
-.inicio-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
+.inicio-grid { margin: 12px 0 20px; }
 .inicio-card {
-  background: #0e0e11;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--cfg-border);
+}
+.inicio-card-ico {
+  display: grid;
+  place-items: center;
+  height: 24px;
   border: 1px solid var(--cfg-border);
-  border-radius: 11px;
-  padding: 15px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  border-radius: 50%;
+  font-size: 12px;
+  color: var(--cfg-sub);
 }
 .cli-sub-label {
   font-size: 11px;
@@ -4273,35 +4248,6 @@ body.config-aberta #cfg-term-drawer { bottom: 32px; }
   justify-content: space-between;
   gap: 10px;
 }
-.inicio-card:hover {
-  border-color: rgba(255, 255, 255, 0.18);
-  background: #131317;
-}
-.inicio-card.done {
-  border-color: rgba(52, 211, 153, 0.22);
-}
-.inicio-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.inicio-card-ico {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: #17171c;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  display: grid;
-  place-items: center;
-  color: #e4e4e7;
-}
-.inicio-card.done .inicio-card-ico {
-  background: rgba(52, 211, 153, 0.12);
-  border-color: rgba(52, 211, 153, 0.28);
-  color: #34d399;
-}
-
 /* Popover Uso & CLIs & Recursos */
 .pop-kpi-3 {
   display: grid;
@@ -4417,41 +4363,8 @@ body.config-aberta #cfg-term-drawer { bottom: 32px; }
 }
 
 /* ============================================================================
-   v1.4.0 — AGENTES (CHAT/TERMINAL + CATÁLOGO 24+ CLIS) & INTEGRAÇÕES + MODAL
+   v1.4.0 — AGENTES & INTEGRAÇÕES + MODAL
    ============================================================================ */
-.ag-open-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.ag-open-card {
-  background: var(--cfg-group);
-  border: 1px solid var(--cfg-border);
-  border-radius: 11px;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  text-align: left;
-  cursor: pointer;
-  color: var(--cfg-tx);
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-.ag-open-card:hover {
-  background: var(--cfg-hover);
-}
-.ag-open-card.ativo {
-  border-color: var(--cfg-accent);
-  background: var(--cfg-elevated);
-}
-.ag-open-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.ag-open-head b { font-size: 13.5px; color: var(--cfg-tx); }
-.ag-open-card small { font-size: 12px; color: var(--cfg-sub); line-height: 1.4; }
 .ag-open-link {
   background: none;
   border: 0;
@@ -4713,8 +4626,8 @@ body.config-aberta #cfg-term-drawer { bottom: 32px; }
 }
 
 @media (max-width: 720px) {
-  .inicio-grid { grid-template-columns: 1fr; }
-  .ag-open-grid { grid-template-columns: 1fr; }
+  .inicio-card { grid-template-columns: 24px minmax(0, 1fr); }
+  .inicio-card .cfg-btn { grid-column: 2; justify-self: start; }
 }
 
 /* ===================================================================
