@@ -16,7 +16,7 @@
 }
 .onboarding-head { margin-bottom: 22px; }
 .onboarding-marca { font-size: 14px; font-weight: 600; margin-right: auto; }
-.onboarding-marca img { filter: grayscale(1); }
+.onboarding-marca img { border-radius: 5px; }
 #onboarding-progresso { color: var(--mt); font-size: 12px; }
 #onboarding-barra {
   width: 54px;

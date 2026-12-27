@@ -1,3 +1,4 @@
+import { instalarGrokMac } from './grok-install.js';
 import { AGENT_PROFILES, CATALOGO_CLIS } from '../config/agent-profiles.js';
 import type { criarEstadoConfig } from '../config/settings.js';
 import type { criarExecutorCli } from './cli-runner.js';
@@ -19,19 +20,30 @@ interface DependenciasCli {
   executorCli: ReturnType<typeof criarExecutorCli>;
   config: Pick<ReturnType<typeof criarEstadoConfig>, 'perfis' | 'agCfg'>;
   dataDir: string;
+  instalarGrok?: ((signal: AbortSignal, progresso: (bytes: number) => void) => Promise<void>) | null;
 }
 
 function mensagemErro(erro: unknown) {
   return erro instanceof Error ? erro.message : String(erro);
 }
 
-export function criarFerramentasCli({ executorCli, config, dataDir }: DependenciasCli) {
+export function criarFerramentasCli({
+  executorCli, config, dataDir,
+  instalarGrok = process.platform === 'darwin' && process.arch === 'arm64' ? (signal, progresso) => instalarGrokMac(signal, undefined, undefined, progresso) : null
+}: DependenciasCli) {
   const { perfis, agCfg } = config;
   const {
     montarEnvCli, procurarBinarioNoSistema, procurarBinarioComAliases, extrairVersaoBinario,
     spawnSeguro, execFileSeguro, pararProcesso, executarCliTextoEstrito
   } = executorCli;
-  const instalacoesAtivas = new Map<string, { proc: ReturnType<typeof spawnSeguro>; cancelado: boolean }>();
+  const instalacoesAtivas = new Map<string, { parar: () => void }>();
+
+  function comandoInstalacao(item: typeof CATALOGO_CLIS[number]) {
+    if (item.id === 'grok' && instalarGrok && !procurarBinarioNoSistema('bun')) {
+      return 'Download do GitHub · superagent-ai/grok-cli · SHA-256 verificado antes de instalar em ~/.grok/bin';
+    }
+    return item.installCmd || '';
+  }
 
   let clisDetectadas = CATALOGO_CLIS.map(item => {
     const pf = perfis()[item.id];
@@ -39,7 +51,7 @@ export function criarFerramentasCli({ executorCli, config, dataDir }: Dependenci
     const caminho = procurarBinarioNoSistema(cmdAlvo);
     return {
       id: item.id, nome: item.nome, comando: cmdAlvo, categoria: item.categoria,
-      instalado: Boolean(caminho), caminho, versao: '',
+      installCmd: comandoInstalacao(item), instalado: Boolean(caminho), caminho, versao: '',
       presetArgs: Array.isArray(pf?.args) ? [...pf.args] : [...item.presetArgs],
       descricao: pf?.descricao || item.descricao
     };
@@ -56,7 +68,7 @@ export function criarFerramentasCli({ executorCli, config, dataDir }: Dependenci
       const instalado = Boolean(found.caminho);
       return {
         id: item.id, nome: item.nome, comando: found.comando || cmdAlvo, categoria: item.categoria,
-        installCmd: item.installCmd || '',
+        installCmd: comandoInstalacao(item),
         instalado, caminho: found.caminho, versao: found.caminho ? await extrairVersaoBinario(found.caminho) : '',
         presetArgs: Array.isArray(pf?.args) ? [...pf.args] : [...item.presetArgs],
         descricao: pf?.descricao || item.descricao
@@ -125,47 +137,103 @@ export function criarFerramentasCli({ executorCli, config, dataDir }: Dependenci
 
   function instalarAgenteCli(id: string, publicar: (status: StatusInstalacao) => void, notificarAtualizacao: () => void) {
     const profile = AGENT_PROFILES[id];
-    if (!profile) return;
-    if (instalacoesAtivas.has(id)) return;
+    if (!profile || !Object.hasOwn(AGENT_PROFILES, id)) {
+      publicar({ id, estado: 'erro', detalhe: 'Agente desconhecido.' });
+      return;
+    }
+    if (instalacoesAtivas.has(id)) {
+      publicar({ id, estado: 'instalando', detalhe: 'Instalação já em andamento…' });
+      return;
+    }
     if (!profile.installSpec) {
       publicar({ id, estado: 'erro', detalhe: profile.installCmd || 'Instalação manual necessária.' });
       return;
     }
     const bin = procurarBinarioNoSistema(profile.installSpec.cmd);
-    if (!bin) {
-      publicar({ id, estado: 'erro', detalhe: `Gerenciador "${profile.installSpec.cmd}" não encontrado no PATH.` });
+    const baixarGrok = !bin && id === 'grok' ? instalarGrok : null;
+    if (!bin && !baixarGrok) {
+      publicar({ id, estado: 'erro', detalhe: id === 'grok'
+        ? 'Bun ausente. Instale o Bun (bun.sh) ou o Grok CLI pelo guia do Superagent e busque as CLIs novamente.'
+        : `Gerenciador "${profile.installSpec.cmd}" não encontrado no PATH.` });
       return;
     }
-    publicar({ id, estado: 'instalando', detalhe: `Instalando ${profile.nome}…` });
+    publicar({ id, estado: 'instalando', detalhe: baixarGrok
+      ? 'Conectando ao GitHub para baixar o Grok…'
+      : `Instalando ${profile.nome}… Limite de 3 minutos.` });
     try {
-      const proc = spawnSeguro(bin, profile.installSpec.args, { cwd: dataDir, env: montarEnvCli() });
-      const rec = { proc, cancelado: false };
-      instalacoesAtivas.set(id, rec);
-      let out = '', err = '';
-      proc.stdout.on('data', chunk => { out += chunk.toString(); });
-      proc.stderr.on('data', chunk => { err += chunk.toString(); });
-      const removerInstalacao = () => {
-        if (instalacoesAtivas.get(id) === rec) instalacoesAtivas.delete(id);
+      const controller = new AbortController();
+      const proc = baixarGrok ? null : spawnSeguro(bin, profile.installSpec.args, { cwd: dataDir, env: montarEnvCli(), entrada: '' });
+      let avisoEm = 0;
+      let inativo: ReturnType<typeof setTimeout> | undefined;
+      const rec = {
+        parar() {
+          clearTimeout(timer);
+          clearTimeout(inativo);
+          instalacoesAtivas.delete(id);
+          if (proc) void pararProcesso(proc);
+          else controller.abort();
+        }
       };
-      proc.on('error', e => {
-        removerInstalacao();
-        if (rec.cancelado) publicar({ id, estado: 'cancelado', detalhe: 'Cancelado' });
-        else publicar({ id, estado: 'erro', detalhe: e.message });
-      });
+      // Em redes lentas o binário pode levar mais de dez minutos. Cada bloco
+      // recebido renova o prazo de inatividade, sem perder o limite absoluto.
+      const minutos = baixarGrok ? 120 : 3;
+      const timer = setTimeout(() => {
+        rec.parar();
+        publicar({ id, estado: 'erro', detalhe: `A instalação excedeu ${minutos} minutos. Verifique a conexão e busque as CLIs antes de tentar novamente.` });
+      }, minutos * 60_000);
+      instalacoesAtivas.set(id, rec);
+      const finalizar = (estado: StatusInstalacao['estado'], detalhe: string) => {
+        if (instalacoesAtivas.get(id) !== rec) return;
+        clearTimeout(timer);
+        clearTimeout(inativo);
+        instalacoesAtivas.delete(id);
+        publicar({ id, estado, detalhe });
+      };
+      const verificar = async () => {
+        clearTimeout(inativo);
+        if (instalacoesAtivas.get(id) !== rec) return;
+        publicar({ id, estado: 'instalando', detalhe: `Verificando ${profile.bin} no PATH…` });
+        try {
+          const lista = await escanearClisSistema();
+          if (instalacoesAtivas.get(id) !== rec) return;
+          notificarAtualizacao();
+          if (lista.some(item => item.id === id && item.instalado)) finalizar('concluido', 'Instalado');
+          else finalizar('erro', `O instalador terminou, mas “${profile.bin}” não foi encontrado. Informe o caminho em Comando e busque novamente.`);
+        } catch (e) {
+          finalizar('erro', `Falha na verificação: ${mensagemErro(e)}`);
+        }
+      };
+      if (baixarGrok) {
+        const semDados = () => {
+          rec.parar();
+          publicar({ id, estado: 'erro', detalhe: 'Sem dados do GitHub há 45 segundos. Confira a conexão e tente novamente.' });
+        };
+        inativo = setTimeout(semDados, 45_000);
+        void baixarGrok(controller.signal, bytes => {
+          if (instalacoesAtivas.get(id) !== rec) return;
+          clearTimeout(inativo);
+          inativo = setTimeout(semDados, 45_000);
+          const agora = Date.now();
+          if (agora < avisoEm) return;
+          avisoEm = agora + 1500;
+          publicar({ id, estado: 'instalando', detalhe: `Baixando Grok do GitHub · ${(bytes / 1e6).toFixed(1)} MB recebidos` });
+        }).then(verificar).catch(e => finalizar('erro', mensagemErro(e)));
+        return;
+      }
+      if (!proc) return;
+      let out = '', err = '';
+      proc.stdout.on('data', chunk => { out = (out + chunk).slice(-4096); });
+      proc.stderr.on('data', chunk => { err = (err + chunk).slice(-4096); });
+      proc.on('error', e => finalizar('erro', e.message));
       proc.on('close', async (code, signal) => {
-        removerInstalacao();
-        if (rec.cancelado || signal) {
-          publicar({ id, estado: 'cancelado', detalhe: 'Cancelado' });
+        if (instalacoesAtivas.get(id) !== rec) return;
+        if (code !== 0) {
+          const linhas = (err || out).trim().split(/\r?\n/).filter(Boolean);
+          const motivo = linhas.find(l => /EACCES|ENOTFOUND|ETIMEDOUT|E404|permission denied|error:/i.test(l)) || linhas.pop();
+          finalizar('erro', motivo?.slice(0, 180) || `Falha na instalação (${signal || code})`);
           return;
         }
-        if (code === 0) {
-          await escanearClisSistema();
-          notificarAtualizacao();
-          publicar({ id, estado: 'concluido', detalhe: 'Instalado' });
-        } else {
-          const ultLinha = (err || out || '').trim().split(/\r?\n/).filter(Boolean).pop() || `Falha na instalação (código ${code})`;
-          publicar({ id, estado: 'erro', detalhe: ultLinha.slice(0, 140) });
-        }
+        await verificar();
       });
     } catch (e) {
       instalacoesAtivas.delete(id);
@@ -176,19 +244,13 @@ export function criarFerramentasCli({ executorCli, config, dataDir }: Dependenci
   function cancelarInstalacaoCli(id: string, publicar: (status: StatusInstalacao) => void) {
     const rec = instalacoesAtivas.get(id);
     if (rec) {
-      rec.cancelado = true;
-      void pararProcesso(rec.proc);
-      instalacoesAtivas.delete(id);
+      rec.parar();
       publicar({ id, estado: 'cancelado', detalhe: 'Cancelado' });
     }
   }
 
   function encerrarInstalacoesCli() {
-    for (const rec of instalacoesAtivas.values()) {
-      rec.cancelado = true;
-      void pararProcesso(rec.proc);
-    }
-    instalacoesAtivas.clear();
+    for (const rec of instalacoesAtivas.values()) rec.parar();
   }
 
   function obterClisDetectadas() { return clisDetectadas; }

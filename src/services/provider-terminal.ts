@@ -4,12 +4,22 @@ import path from 'node:path';
 import { AGENT_PROFILES } from '../config/agent-profiles.js';
 import { validarCwdProjetoSeguro } from '../security/pathGuard.js';
 import type { criarExecutorCli } from './cli-runner.js';
+import { instrucoesComunicacao } from './project-comms.js';
 import type { AgenteRuntime, ContaRuntime, ProjetoRuntime, Skill } from './project-runtime.js';
+import type { criarServicoPrune } from './prune.js';
 
 interface InfoDespacho {
   url: string;
   token: string;
   binDir: string;
+  credencialComunicacao?: (projetoId: string, agenteId: string) => string;
+}
+
+interface MemoriaTerminal {
+  categoria: string;
+  titulo: string;
+  conteudo: string;
+  fixada?: boolean;
 }
 
 interface Contexto {
@@ -18,7 +28,9 @@ interface Contexto {
   executorCli: Pick<ReturnType<typeof criarExecutorCli>, 'procurarBinarioComAliases' | 'montarEnvCli'>;
   dataDir: string;
   obterSkills?: () => Skill[];
+  obterMemorias?: (projetoId: string) => MemoriaTerminal[];
   despacho?: InfoDespacho;
+  prune?: Pick<ReturnType<typeof criarServicoPrune>, 'ambienteAgente' | 'injetar'>;
 }
 
 const PAPEIS_LEGIVEIS: Record<string, string> = {
@@ -40,7 +52,8 @@ function construirContextoTerminalAgente(
   projeto: ProjetoRuntime,
   agente: AgenteRuntime,
   skillsCatalogo: Skill[] = [],
-  temDespacho = false
+  temDespacho = false,
+  memoriasProjeto: MemoriaTerminal[] = []
 ) {
   const nomeProjeto = projeto.nome || projeto.id || 'Projeto local';
   const papel = rotuloPapel(agente.papel);
@@ -86,6 +99,8 @@ function construirContextoTerminalAgente(
     }
   }
 
+  if (temDespacho && colegas.length > 1) linhas.push('', instrucoesComunicacao);
+
   if (temDespacho && agente.papel === 'lider' && colegas.length > 1) {
     linhas.push(
       '',
@@ -98,6 +113,26 @@ function construirContextoTerminalAgente(
       '1. **Seja cirúrgico e seletivo:** acione **somente** o(s) agente(s) cuja especialidade é necessária para o pedido. Exemplo: se o pedido for apenas de frontend/UI, delegue somente para o agente de Frontend — **não** acione Designer, Backend ou QA sem necessidade.',
       '2. **Perguntas simples ou conversa:** responda diretamente sem rodar `ayllu-equipe`.',
       '3. **Quando o usuário pedir para um especialista fazer algo (ou pedir uma entrega da equipe):** use `ayllu-equipe delegar <id> "<tarefa>"` pelo seu terminal/shell, aguarde o retorno do especialista e apresente a síntese ao usuário. Se precisar de dois especialistas independentes ao mesmo tempo, você pode disparar os comandos em paralelo.'
+    );
+  }
+
+  if (memoriasProjeto.length) {
+    linhas.push('', '## Memória Persistente do Projeto no Ayllu');
+    for (const m of memoriasProjeto.slice(0, 8)) {
+      const tag = m.fixada ? `${m.categoria} · fixada` : m.categoria;
+      linhas.push(`- **[${tag}] ${m.titulo}:** ${String(m.conteudo || '').replace(/\s+/g, ' ').trim().slice(0, 260)}`);
+    }
+  }
+
+  if (temDespacho) {
+    linhas.push(
+      '',
+      '## Auto-Aprendizado Contínuo e Automações (`ayllu-equipe`)',
+      'Você possui memória persistente e biblioteca de skills vivas no Ayllu via comando `ayllu-equipe`:',
+      '- Salvar uma decisão, regra do usuário ou solução de bug para futuras sessões: `ayllu-equipe aprender "<titulo>" "<conteudo>" [rules|architecture|bugs|context]`',
+      '- Sintetizar ou refinar uma skill reutilizável após resolver um fluxo complexo: `ayllu-equipe skill "<titulo>" "<conteudo>" [categoria]`',
+      '- Consultar memórias salvas do projeto: `ayllu-equipe memoria [termo]`',
+      '- Agendar uma tarefa recorrente (cron 5 campos): `ayllu-equipe agendar "<cron>" "<agente>" "<tarefa>" [titulo]`'
     );
   }
 
@@ -149,10 +184,11 @@ function resolverShellSistema(): { caminho: string; args: string[] } {
 }
 
 export function resolverTerminal(
-  { PROJETOS, CONTAS, executorCli, dataDir, obterSkills, despacho }: Contexto,
+  { PROJETOS, CONTAS, executorCli, dataDir, obterSkills, obterMemorias, despacho, prune }: Contexto,
   projetoId: string,
   cliId: string,
-  agenteId?: string
+  agenteId?: string,
+  sessaoId?: string
 ) {
   const projeto = PROJETOS.get(projetoId);
   const pasta = validarCwdProjetoSeguro(projeto?.pastaValida ? projeto.WD : '', dataDir);
@@ -193,7 +229,18 @@ export function resolverTerminal(
 
   if (projeto && agente) {
     const sala = nomeSala(projeto, agente.sala);
-    const contexto = construirContextoTerminalAgente(projeto, agente, obterSkills?.() || [], Boolean(despacho));
+    const memoriasProjeto = obterMemorias ? obterMemorias(projetoId) : [];
+    let contexto = construirContextoTerminalAgente(projeto, agente, obterSkills?.() || [], Boolean(despacho), memoriasProjeto);
+    if (!ehShell && prune) contexto = prune.injetar(contexto);
+    const pruneEnv = prune?.ambienteAgente({ projetoId, agenteId: agente.id });
+    if (pruneEnv) {
+      env.AYLLU_PRUNE_CLI = pruneEnv.AYLLU_PRUNE_CLI;
+      env.AYLLU_PRUNE_PYTHON = pruneEnv.AYLLU_PRUNE_PYTHON;
+      env.PRUNE_STATS = pruneEnv.PRUNE_STATS;
+      env.PRUNE_STATS_PATH = pruneEnv.PRUNE_STATS_PATH;
+      env.AYLLU_PRUNE_ACTIVE_FILE = pruneEnv.AYLLU_PRUNE_ACTIVE_FILE;
+      env.AYLLU_PRUNE_HOOKS = pruneEnv.AYLLU_PRUNE_HOOKS;
+    }
     const arquivos = gravarPerfilTerminal(dataDir, projetoId, agente.id, contexto);
 
     env.AYLLU_PROJECT_ID = projetoId;
@@ -209,11 +256,21 @@ export function resolverTerminal(
       env.EQUIPE_AYLLU_TOKEN = despacho.token;
       env.EQUIPE_AYLLU_PROJECT_ID = projetoId;
       env.EQUIPE_AYLLU_AGENT_ID = agente.id;
+      env.EQUIPE_AYLLU_COM_TOKEN = despacho.credencialComunicacao?.(projetoId, agente.id);
     }
 
     if (!ehShell && perfil) {
       if (cliId === 'agy' && arquivos) {
         args.push('--add-dir', arquivos.dir);
+        if (despacho && sessaoId) {
+          const settingsPath = path.join(arquivos.dir, 'antigravity-settings.json');
+          fs.writeFileSync(settingsPath, JSON.stringify({
+            usageIndicators: ['context', 'quota', 'reset'],
+            statusLine: { type: 'command', command: 'ayllu-equipe telemetria', stack_with_default: true }
+          }), { encoding: 'utf8', mode: 0o600 });
+          args.push('--settings', settingsPath);
+          env.AYLLU_TERMINAL_SESSION_ID = sessaoId;
+        }
       } else if (cliId === 'claude') {
         if (arquivos) args.push('--append-system-prompt-file', arquivos.arqAgents);
         else args.push('--append-system-prompt', contexto);

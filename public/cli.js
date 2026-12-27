@@ -278,20 +278,28 @@ export function criarTerminal({
       btn.onclick = () => configurar('pane-workspaces');
       lista.append(btn);
     } else {
-      for (const [i, id] of ordenadas.entries()) {
-        const nome = perfis[id].nome;
+      for (const [i, id] of [...ordenadas, 'shell'].entries()) {
+        const shell = id === 'shell';
+        const nome = shell ? 'Terminal' : perfis[id].nome;
         const row = document.createElement('div');
         row.className = 'cli-row';
         row.dataset.cliOpcao = id;
-        row.innerHTML = '<span>' + aiIcon(id, 19) + esc(nome) + '</span>';
+        // O nome e a marca acionam o mesmo botão, sem criar outra parada de teclado.
+        const rotulo = document.createElement('label');
+        rotulo.htmlFor = i ? 'cli-start-' + id : 'cli-start';
+        rotulo.innerHTML = (shell ? icone('terminal', 18) : aiIcon(id, 19)) + esc(nome);
+        row.append(rotulo);
         const acao = (label, retomar) => {
           const btn = document.createElement('button');
+          btn.type = 'button';
           btn.textContent = label;
           btn.setAttribute('aria-label', label + ' · ' + nome);
-          btn.title = retomar ? 'Escolher uma conversa anterior no ' + nome : 'Iniciar ' + nome + ' como ' + (agObj?.nome || 'agente');
+          btn.title = retomar ? 'Escolher uma conversa anterior no ' + nome
+            : shell ? 'Abrir shell do sistema nesta pasta (suporta seus aliases como codex2)'
+            : 'Iniciar ' + nome + ' como ' + (agObj?.nome || 'agente');
           btn.disabled = abrindo.has(slot);
           btn.onclick = () => {
-            if (agObj && cliPreferidaAgente(agObj) !== id) aoDefinirCliAgente?.(agObj.id, id);
+            if (!shell && agObj && cliPreferidaAgente(agObj) !== id) aoDefinirCliAgente?.(agObj.id, id);
             void abrir(id, retomar, agObj?.id);
           };
           row.append(btn);
@@ -300,24 +308,10 @@ export function criarTerminal({
         if (id === 'codex' || id === 'claude') acao('Retomar', true);
         const nova = acao('Iniciar terminal', false);
         nova.className = 'cli-new';
-        if (!i) nova.id = 'cli-start';
+        nova.id = rotulo.htmlFor;
+        rotulo.title = nova.title;
         lista.append(row);
       }
-      // Opção "Terminal" puro (shell do sistema com aliases locais como codex2, zshrc, etc.)
-      const rowShell = document.createElement('div');
-      rowShell.className = 'cli-row';
-      rowShell.dataset.cliOpcao = 'shell';
-      rowShell.innerHTML = '<span>' + icone('terminal', 18) + 'Terminal</span>';
-      const btnShell = document.createElement('button');
-      btnShell.textContent = 'Iniciar terminal';
-      btnShell.className = 'cli-new';
-      btnShell.setAttribute('aria-label', 'Iniciar terminal · Terminal');
-      btnShell.title = 'Abrir shell do sistema nesta pasta (suporta seus aliases como codex2)';
-      btnShell.disabled = abrindo.has(slot);
-      if (!ordenadas.length) btnShell.id = 'cli-start';
-      btnShell.onclick = () => void abrir('shell', false, agObj?.id);
-      rowShell.append(btnShell);
-      lista.append(rowShell);
     }
     const sala = nomeSalaAgente(agObj);
     const textoPrompt = agObj?.promptSistema || agObj?.prompt || '';
@@ -327,7 +321,7 @@ export function criarTerminal({
       : agObj?.papel === 'lider'
         ? `Diretor conectado à equipe do Ayllu: ele só aciona os especialistas necessários em segundo plano. Use “Terminal” para rodar comandos ou aliases próprios (ex.: codex2).${resumoPrompt}`
         : agObj
-          ? `Perfil de ${agObj.nome}${sala ? ' (' + sala + ')' : ''}. Escolha uma CLI ou “Terminal” abaixo; o terminal só abre quando você iniciar ou quando o Diretor delegar.${resumoPrompt}`
+          ? `Perfil de ${agObj.nome}${sala ? ' (' + sala + ')' : ''}. Clique no nome da IA para iniciar o terminal ou em “Terminal” para abrir o shell do sistema.${resumoPrompt}`
           : 'Escolha uma CLI conectada ou abra o Terminal do sistema nesta pasta.');
   }
 

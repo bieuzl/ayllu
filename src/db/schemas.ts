@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { memoriasExecucaoSchema } from '../services/project-memory.js';
+import { fichaEntregaSchema } from '../services/delivery-schema.js';
 
 const texto = z.string();
 const numero = z.number();
@@ -57,7 +58,7 @@ export const taskInput = z.object({
   id: texto.min(1), projectId: texto.optional(), prompt: texto.optional(), status: texto.optional(),
   agenteId: texto.optional(), agenteNome: texto.optional(), duracaoMs: numero.optional(),
   tokens: numero.optional(), arquivos: z.array(texto).optional(), entregaArquivo: texto.optional(),
-  createdAt: numero.optional(), finishedAt: numero.nullish(), memorias: memoriasExecucaoSchema.optional()
+  createdAt: numero.optional(), finishedAt: numero.nullish(), memorias: memoriasExecucaoSchema.optional(), fichaEntrega: fichaEntregaSchema.optional()
 });
 
 export const limiteConsulta = z.number().int().nonnegative();

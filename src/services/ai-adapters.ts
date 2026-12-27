@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { criarServicoPrune } from './prune.js';
+import type { criarServicoPrune, EscopoPrune } from './prune.js';
 import { stripVTControlCharacters } from 'node:util';
 import { sanitizarTexto } from '../logging/logger.js';
 import { validarCwdProjetoSeguro } from '../security/pathGuard.js';
@@ -20,9 +20,12 @@ interface ConfiguracaoAdaptador {
   args?: readonly string[];
   mcpsAtivos?: readonly object[];
   conversa?: boolean;
+  parecer?: boolean;
   permissoesForcadas?: string;
   respostaEstruturadaDecodificada?: boolean;
   proxyPrune?: Awaited<ReturnType<ReturnType<typeof criarServicoPrune>['rotear']>>;
+  escopoPrune?: EscopoPrune;
+  ambienteEquipe?: { binDir: string; vars: NodeJS.ProcessEnv };
   observar?: (evento: EventoCli) => void;
 }
 
@@ -31,7 +34,7 @@ type Adaptador = (
   signal: AbortSignal | undefined,
   config: ConfiguracaoAdaptador,
   cwd?: string
-) => Promise<{ texto: string; tokens: number }>;
+) => Promise<{ texto: string; tokens: number; estimado?: boolean }>;
 
 interface PerfilCli {
   id: string;
@@ -146,13 +149,44 @@ export function descreverFalhaCli(motivo: string, stderr: string, stdout = '') {
   return trecho ? `${motivo}\n${stderr.trim() ? 'stderr' : 'stdout'}\n${trecho.slice(0, 900)}` : motivo;
 }
 
-function extrairCooldownMinDeErro(texto: string) {
-  const s = String(texto || '');
-  const mMin = s.match(/(\d+)\s*(?:min|minute)/i);
-  if (mMin) return Math.max(1, Math.min(60, Number(mMin[1])));
-  const mSeg = s.match(/(?:retry[- ]after|try again in|wait|in)\s*:?\s*(\d+)\s*s/i);
-  if (mSeg) return Math.max(1, Math.min(60, Math.ceil(Number(mSeg[1]) / 60)));
+export function extrairCooldownMinDeErro(texto: string) {
+  const iso = texto.match(/(?:reset|retry|renew|refresh)[^\n]{0,100}?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d))/i)?.[1];
+  if (iso) return Math.max(1, (Date.parse(iso) - Date.now()) / 60000);
+  const duracao = texto.match(/(?:retry[- _]?after|try again in|wait|resets?(?: in| after)?|refresh(?:es)? in)[\s:"']*((?:\d+(?:\.\d+)?\s*(?:days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|[dhms])\s*(?:,\s*|and\s+)?)+)/i)?.[1];
+  if (duracao) {
+    const unidades = { d: 1440, h: 60, m: 1, s: 1 / 60 };
+    let minutos = 0;
+    for (const [, valor, unidade] of duracao.matchAll(/(\d+(?:\.\d+)?)\s*([dhms])/gi)) {
+      minutos += Number(valor) * unidades[unidade!.toLowerCase() as keyof typeof unidades];
+    }
+    if (Number.isFinite(minutos) && minutos > 0) return Math.max(1, minutos);
+  }
   return null;
+}
+
+function limiteHttp(r: Response) {
+  const retry = r.headers.get('retry-after')?.trim();
+  const segundos = retry && /^\d+$/.test(retry) ? Number(retry) : (Date.parse(retry || '') - Date.now()) / 1000;
+  return new Limite(Number.isFinite(segundos) ? Math.max(1, segundos / 60) : null, undefined, 429);
+}
+
+function totalTokens(uso: { total_tokens?: number; input_tokens?: number; output_tokens?: number } | undefined) {
+  const total = uso?.total_tokens ?? (uso?.input_tokens != null && uso.output_tokens != null
+    ? uso.input_tokens + uso.output_tokens : undefined);
+  return Number.isSafeInteger(total) && total! >= 0 ? total : undefined;
+}
+
+function registrarConsumo(texto: string, tokens: number | undefined, estimativa: number) {
+  return tokens == null ? { texto, tokens: estimativa, estimado: true } : { texto, tokens };
+}
+
+function headersPrune(proxy: ConfiguracaoAdaptador['proxyPrune']) {
+  const headers: Record<string, string> = {};
+  if (proxy) {
+    headers['x-ayllu-prune-key'] = proxy.chave;
+    if (proxy.escopo) headers['x-ayllu-prune-scope'] = proxy.escopo;
+  }
+  return headers;
 }
 
 const adaptadoresHttp: Record<'gemini' | 'openai' | 'anthropic' | 'ollama', Adaptador> = {
@@ -173,27 +207,26 @@ const adaptadoresHttp: Record<'gemini' | 'openai' | 'anthropic' | 'ollama', Adap
       method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave },
       body: JSON.stringify(body), signal: sig
     });
-    if (r.status === 429) throw new Limite();
+    if (r.status === 429) throw limiteHttp(r);
     const j = await r.json().catch(() => ({})) as RespostaGemini;
     if (!r.ok) throw new Error(j?.error?.message ? `Gemini (${r.status}): ${j.error.message}` : `Gemini HTTP ${r.status}`);
-    return { texto: j.candidates?.[0]?.content?.parts?.map(x => x.text).join('') ?? '', tokens: j.usageMetadata?.totalTokenCount ?? Math.ceil(p.length / 4) };
+    return registrarConsumo(j.candidates?.[0]?.content?.parts?.map(x => x.text).join('') ?? '', j.usageMetadata?.totalTokenCount, Math.ceil(p.length / 4));
   },
   async openai(p, sig, ef) {
     const chave = String(ef.apiKey || (ef.chaveEnv ? process.env[ef.chaveEnv] : '') || '').trim();
     const base = ef.proxyPrune?.base ?? baseApiCompativel('openai', ef.url);
     const msgs = ef.promptSistema ? [{ role: 'system', content: ef.promptSistema }, { role: 'user', content: p }] : [{ role: 'user', content: p }];
-    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    const headers: Record<string, string> = { 'content-type': 'application/json', ...headersPrune(ef.proxyPrune) };
     if (chave) headers.authorization = `Bearer ${chave}`;
-    if (ef.proxyPrune) headers['x-ayllu-prune-key'] = ef.proxyPrune.chave;
     const r = await fetch(`${base}/chat/completions`, {
       method: 'POST', headers, ...(ef.proxyPrune && { redirect: 'error' }),
       body: JSON.stringify({ model: ef.modelo || 'gpt-4o-mini', messages: msgs, temperature: Number(ef.temperatura ?? 0.3), max_tokens: Number(ef.maxTokens ?? 4096) }),
       signal: sig
     });
-    if (r.status === 429) throw new Limite();
+    if (r.status === 429) throw limiteHttp(r);
     const j = await r.json().catch(() => ({})) as RespostaOpenAI;
     if (!r.ok) throw new Error(j?.error?.message ? `OpenAI (${r.status}): ${j.error.message}` : `OpenAI HTTP ${r.status}`);
-    return { texto: j.choices?.[0]?.message?.content ?? '', tokens: j.usage?.total_tokens ?? Math.ceil(p.length / 4) };
+    return registrarConsumo(j.choices?.[0]?.message?.content ?? '', j.usage?.total_tokens, Math.ceil(p.length / 4));
   },
   async anthropic(p, sig, ef) {
     const chave = String(ef.apiKey || (ef.chaveEnv ? process.env[ef.chaveEnv] : '') || '').trim();
@@ -210,14 +243,14 @@ const adaptadoresHttp: Record<'gemini' | 'openai' | 'anthropic' | 'ollama', Adap
       method: 'POST',
       ...(ef.proxyPrune && { redirect: 'error' }),
       headers: { 'content-type': 'application/json', 'x-api-key': chave, 'anthropic-version': '2023-06-01',
-        ...(ef.proxyPrune && { 'x-ayllu-prune-key': ef.proxyPrune.chave }) },
+        ...headersPrune(ef.proxyPrune) },
       body: JSON.stringify(body), signal: sig
     });
-    if (r.status === 429) throw new Limite();
+    if (r.status === 429) throw limiteHttp(r);
     const j = await r.json().catch(() => ({})) as RespostaAnthropic;
     if (!r.ok) throw new Error(j?.error?.message ? `Anthropic (${r.status}): ${j.error.message}` : `Anthropic HTTP ${r.status}`);
     const txt = (j.content || []).map(x => x.text || '').join('');
-    return { texto: txt, tokens: (j.usage?.input_tokens || 0) + (j.usage?.output_tokens || 0) || Math.ceil(p.length / 4) };
+    return registrarConsumo(txt, totalTokens(j.usage), Math.ceil(p.length / 4));
   },
   async ollama(p, sig, ef) {
     const body = {
@@ -228,7 +261,7 @@ const adaptadoresHttp: Record<'gemini' | 'openai' | 'anthropic' | 'ollama', Adap
     const r = await fetch((ef.url || 'http://localhost:11434').replace(/\/+$/, '') + '/api/generate', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: sig
     });
-    if (r.status === 429) throw new Limite();
+    if (r.status === 429) throw limiteHttp(r);
     if (!r.ok) throw new Error('Ollama HTTP ' + r.status);
     const j = await r.json() as RespostaOllama;
     return { texto: j.response ?? '', tokens: (j.eval_count || 0) + (j.prompt_eval_count || 0) };
@@ -272,7 +305,7 @@ export function criarAdaptadoresIa({
     const effortFlags = codex
       ? (effortVal ? ['-c', `model_reasoning_effort=${JSON.stringify(effortVal)}`] : [])
       : (profile?.supportsEffort && profile.effortFlag && effortVal) ? [profile.effortFlag, effortVal] : [];
-    const argsConfigurados = Array.isArray(pref.extraArgs) ? pref.extraArgs : [];
+    const argsConfigurados = !ef.parecer && Array.isArray(pref.extraArgs) ? pref.extraArgs : [];
     const extraArgs = codex ? filtrarOpcoesCodex(argsConfigurados, codexChat) : argsConfigurados;
     const chatFlags = codexChat ? CODEX_CHAT_FLAGS : [];
     const promptFlags = Array.isArray(profile?.promptFlag) && profile.promptFlag.length
@@ -286,12 +319,25 @@ export function criarAdaptadoresIa({
 
     const permEnv = profile?.permissionEnv?.[permEfetiva] || {};
     const finalEnv = { ...executorCli.montarEnvCli(), ...permEnv, ...(pref.env || {}) };
+    if (ef.ambienteEquipe) {
+      finalEnv.PATH = `${ef.ambienteEquipe.binDir}${path.delimiter}${finalEnv.PATH || ''}`;
+      Object.assign(finalEnv, ef.ambienteEquipe.vars);
+      delete finalEnv.EQUIPE_AYLLU_TOKEN;
+    } else if (ef.parecer) {
+      for (const chave of Object.keys(finalEnv)) {
+        if (chave.startsWith('EQUIPE_AYLLU_')) delete finalEnv[chave];
+      }
+    }
+    delete finalEnv.AYLLU_PRUNE_CLI;
+    delete finalEnv.AYLLU_PRUNE_PYTHON;
     delete finalEnv.AYLLU_PRUNE_HOOKS;
     delete finalEnv.AYLLU_PRUNE_ACTIVE_FILE;
-    const pruneEnv = !ef.conversa && prune?.ambienteAgente();
+    const pruneEnv = !ef.conversa && prune?.ambienteAgente(ef.escopoPrune);
     if (pruneEnv) {
       finalEnv.AYLLU_PRUNE_HOOKS = pruneEnv.AYLLU_PRUNE_HOOKS;
       finalEnv.AYLLU_PRUNE_ACTIVE_FILE = pruneEnv.AYLLU_PRUNE_ACTIVE_FILE;
+      finalEnv.AYLLU_PRUNE_CLI = pruneEnv.AYLLU_PRUNE_CLI;
+      finalEnv.AYLLU_PRUNE_PYTHON = pruneEnv.AYLLU_PRUNE_PYTHON;
       finalEnv.PRUNE_STATS = pruneEnv.PRUNE_STATS;
       finalEnv.PRUNE_STATS_PATH = pruneEnv.PRUNE_STATS_PATH;
     }
@@ -335,6 +381,7 @@ export function criarAdaptadoresIa({
       const decodificarStdout = estruturado && ef.respostaEstruturadaDecodificada;
       const limiteResposta = 512 * 1024;
       let resposta = '', respostaFinal = '', stderr = '', stdout = '', pendente = '', erroProtocolo = '';
+      let tokens: number | undefined;
       let erroSpawn: Error | undefined;
       const acrescentarResposta = (texto: string) => {
         const parte = texto.slice(0, limiteResposta - resposta.length);
@@ -360,7 +407,11 @@ export function criarAdaptadoresIa({
         } else if (evento?.event === 'step_update' && evento.step_update?.step_type === 'agent_response' && typeof evento.step_update.text_delta === 'string') {
           acrescentarResposta(evento.step_update.text_delta);
         } else if (evento?.event === 'result') {
-          if (evento.result?.status === 'ERROR') erroProtocolo = String(evento.result.error || 'Falha reportada pelo Antigravity.');
+          tokens = totalTokens(evento.result?.usage) ?? tokens;
+          if (evento.result?.status === 'ERROR') {
+            const erro = evento.result.error;
+            erroProtocolo = (typeof erro === 'object' ? erro?.message : erro) || evento.result.response || 'Falha reportada pelo Antigravity.';
+          }
           else if (typeof evento.result?.response === 'string') {
             respostaFinal = evento.result.response.slice(0, limiteResposta);
             if (!resposta) acrescentarResposta(respostaFinal);
@@ -368,6 +419,7 @@ export function criarAdaptadoresIa({
         } else if (evento?.type === 'turn.failed' || evento?.type === 'error') {
           erroProtocolo = String(evento.error?.message || evento.message || 'Falha reportada pelo Codex.');
         } else if (evento?.type === 'turn.completed') {
+          tokens = totalTokens(evento.usage) ?? tokens;
           erroProtocolo = ''; // O Codex pode reportar erros transitórios durante reconexões.
         }
       };
@@ -410,7 +462,7 @@ export function criarAdaptadoresIa({
         const texto = stripVTControlCharacters(respostaFinal || resposta);
         if (!texto.trim()) return no(new Error(descreverFalhaCli('A CLI terminou sem enviar uma resposta.', stderr, stdout)));
         if (decodificarStdout) ef.observar?.({ tipo: 'stdout', texto: '\n' + sanitizarTexto(texto) + '\n' });
-        ok({ texto, tokens: Math.ceil((promptFull.length + resposta.length) / 4) });
+        ok(registrarConsumo(texto, tokens, Math.ceil((promptFull.length + resposta.length) / 4)));
       });
     });
   };
@@ -419,7 +471,7 @@ export function criarAdaptadoresIa({
   if (prune) {
     for (const tipo of ['openai', 'anthropic'] as const) {
       adaptadores[tipo] = async (prompt, sig, ef) => {
-        const proxyPrune = await prune.rotear(baseApiCompativel(tipo, ef.url));
+        const proxyPrune = await prune.rotear(baseApiCompativel(tipo, ef.url), ef.escopoPrune);
         sig?.throwIfAborted();
         return adaptadoresHttp[tipo](prompt, sig, { ...ef, proxyPrune });
       };

@@ -1,17 +1,23 @@
+import { estilos, estiloProjeto, escolherEstilo } from './project-identity.js';
+import { criarEncontros, desenharEncontro } from './project-meetings.js';
 import { criarTerminal, caminhoCurto } from './cli.js';
 import { aiIcon, aiGroup } from './ai-icons.js';
 import {
-  MAP_PAD_X, MAP_PAD_Y, obterLotesCidade,
+  MAP_PAD_Y, obterLotesCidade,
   obterCanvasInteriorPredio, obterCanvasTelhadoPredio,
   obterGeometriaPredio, desenharJanelasAcesasFachada,
   desenharDetalhesDinamicosPredio, calcularRotaNoPredio, atribuirPosicoesAgentesCidade,
   desenharSpritePersonagem, gerarRetratoDataURL,
   obterEstadoSolar, desenharSombrasDinamicasCidade, desenharIluminacaoEAnimacoesCidade
 } from './world.js?v=2.0.0';
+import { criarPlanta } from './map-rooms.js';
 import { criarRotulosMapa } from './map-labels.js';
+import { animarArquipelago, pintarMiniArquipelago } from './archipelago.js';
 import { criarCacheMapa, desenharCamadaMapa } from './map-cache.js';
 import { icone, anelProgressoSVG, injetarIcones } from './icons.js?v=2.0.0';
 import { criarPainelPrune } from './prune.js';
+import { criarPainelEntregas } from './delivery-cards.js';
+import { criarPainelComunicacao } from './project-comms.js';
 import { criarOnboarding } from './onboarding.js';
 import { criarPainelMemoriaProjeto, rotuloMemoriasUsadas } from './project-memory.js';
 import { criarInterfaceAtualizacoes } from './updates.js';
@@ -53,6 +59,7 @@ let geometriasPorLote = new Map();
 
 // Estado vivo da Cidade Multi-Projeto (v0.5.0)
 const ag = {};
+const encontros = criarEncontros(ag, lote => geometriasPorLote.get(lote));
 const alphaTelhado = {}; // projId -> 0..1
 let projetos = [], projetoAtivoId = '', modoVisaoCidade = false;
 let recebeuCidade = false;
@@ -62,8 +69,9 @@ let permDdAbertoId = ''; // 'global' | cliId
 let configServidor = { orquestracao: {}, simulacao: {}, ambiente: {}, confirmacoes: {}, fluxos: {}, perfisCli: {}, notificacoes: {}, aparencia: {}, sistema: {}, comandosRapidos: [] };
 let dbInfoServidor = null;
 let estatisticas = { tarefasConcluidas: 0, tempoTotalMs: 0, tokensTotais: 0, passagensBastao: 0, iniciadoEm: Date.now() };
+let cotasProvedores = {};
 let ipLan = '127.0.0.1', recursosSistema = null;
-let projetoDetalheId = '', popUsoModo = 'detalhado', popRecTab = 'recursos';
+let projetoDetalheId = '', popRecTab = 'recursos';
 let ws = null, revId = 0, revisaoPendente = null, promptOriginalRevisao = '';
 let selecionadoId = null, agenteAlvoDireto = '';
 const execucoesChat = new Map();
@@ -137,8 +145,8 @@ function obterMinZoom() {
 
 function limitarCamera(vista = cam) {
   vista.z = Math.max(obterMinZoom(), Math.min(ZOOM_MAX, vista.z));
-  const minX = telaMapa.width - (cidade.largura + MAP_PAD_X) * vista.z;
-  const maxX = MAP_PAD_X * vista.z;
+  const maxX = (cidade.larguraTotal - cidade.largura) / 2 * vista.z;
+  const minX = telaMapa.width - cidade.largura * vista.z - maxX;
   const minY = telaMapa.height - (cidade.altura + MAP_PAD_Y) * vista.z;
   const maxY = MAP_PAD_Y * vista.z;
   vista.x = minX > maxX ? (minX + maxX) / 2 : Math.max(minX, Math.min(maxX, vista.x));
@@ -165,7 +173,7 @@ function caixaCidade() {
 function caixaProjetosNoMapa() {
   const parcelas = [...cidade.parcelas.values()];
   if (!projetos.length || !parcelas.length) return caixaCidade();
-  const margem = 280;
+  const margem = 870;
   const x = Math.min(...parcelas.map(p => p.x)) - margem;
   const y = Math.min(...parcelas.map(p => p.y)) - margem;
   const fimX = Math.max(...parcelas.map(p => p.x + p.w)) + margem;
@@ -306,6 +314,7 @@ function pedirConfirmacao(titulo, mensagem) {
     $('confirm-title').textContent = titulo;
     $('confirm-msg').textContent = mensagem;
     $('modal-confirm').style.display = 'grid';
+    $('confirm-cancel').focus();
   });
 }
 $('confirm-cancel').onclick = () => { $('modal-confirm').style.display = 'none'; resolverConfirm?.(false); resolverConfirm = null; };
@@ -318,8 +327,8 @@ function alternarSuperficie(qual, subPane = null, focarAgId = null) {
   document.body.classList.toggle('config-aberta', ehCfg);
   $('tab-btn-config').classList.toggle('ativa', ehCfg);
   $('tab-btn-config').setAttribute('aria-expanded', String(ehCfg));
+  fecharTodosPopovers();
   if (ehCfg) {
-    fecharTodosPopovers();
     if (!rascunho || (!configAlterada && !configSalvando)) inicializarRascunhoConfig();
     if (focarAgId && rascunho) {
       const idx = rascunho.agentes.findIndex(x => x.id === focarAgId);
@@ -337,9 +346,28 @@ $('btn-voltar-app').onclick = () => {
   $('tab-btn-config').focus();
 };
 
-// Ciclo solar sempre automático acompanhando o relógio real do sistema
-const modoIluminacao = 'auto';
-let ultimoSegundoSolar, estadoSolar;
+// O modo automático acompanha o relógio. A prévia manual dura só nesta janela.
+const iluminacoes = [
+  ['auto', 'clock', 'Auto'],
+  ['manha', 'sun', msgConfig('Manhã', 'Morning')],
+  ['tarde', 'sun', msgConfig('Tarde', 'Afternoon')],
+  ['noite', 'moon', msgConfig('Noite', 'Night')]
+];
+let modoIluminacao = 'auto', ultimoSegundoSolar, estadoSolar;
+function mostrarModoSolar(indice) {
+  const botao = $('mapa-luz');
+  const [modo, desenho, nome] = iluminacoes[indice];
+  modoIluminacao = modo;
+  ultimoSegundoSolar = undefined;
+  botao.dataset.modo = modo;
+  botao.innerHTML = icone(desenho, 15) + '<span>' + nome + '</span>';
+  const proximo = (indice + 1) % iluminacoes.length;
+  botao.title = msgConfig('Iluminação do mapa', 'Map lighting') + ' · ' + nome +
+    msgConfig(' · Mudar para ', ' · Switch to ') + iluminacoes[proximo][2];
+  botao.setAttribute('aria-label', botao.title);
+  botao.onclick = () => mostrarModoSolar(proximo);
+}
+mostrarModoSolar(0);
 
 function ativarPaneConfig(paneId) {
   const integracoes = paneId === 'pane-mcps';
@@ -395,6 +423,25 @@ document.querySelectorAll('.cfg-nav-item').forEach(btn => {
   };
 });
 
+// As setas movem o foco sem trocar de página nem fechar uma busca em andamento.
+document.querySelectorAll('.cfg-nav-scroll, .cfg-subtabs').forEach(barra => {
+  barra.addEventListener('keydown', e => {
+    const lateral = barra.classList.contains('cfg-nav-scroll');
+    const vertical = lateral && !window.matchMedia('(max-width: 760px)').matches;
+    const anterior = vertical ? 'ArrowUp' : 'ArrowLeft';
+    const proxima = vertical ? 'ArrowDown' : 'ArrowRight';
+    if (![anterior, proxima, 'Home', 'End'].includes(e.key) || e.altKey || e.metaKey || e.ctrlKey) return;
+    const botoes = [...barra.querySelectorAll(lateral ? '.cfg-nav-item' : '.cfg-subtab')]
+      .filter(btn => !btn.disabled && btn.getClientRects().length);
+    const atual = botoes.indexOf(e.target);
+    if (atual === -1) return;
+    e.preventDefault();
+    const ultimo = botoes.length - 1;
+    const indice = e.key === 'Home' ? 0 : e.key === 'End' ? ultimo : atual + (e.key === proxima ? 1 : -1);
+    botoes[Math.max(0, Math.min(indice, ultimo))].focus();
+  });
+});
+
 // Buscar por rótulo e navegar até o controle real, inclusive em abas inativas.
 function aplicarFiltroBuscaConfig(termo) {
   const normalizar = texto => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -410,13 +457,21 @@ function aplicarFiltroBuscaConfig(termo) {
   const area = document.querySelector('.cfg-body-scroll');
   area.classList.toggle('modo-split', !q && painel?.id === 'pane-agentes');
   area.scrollTop = 0;
-  if (!q) return;
+  const local = $('cfg-busca-local');
+  if (!q) {
+    local.checked = false;
+    return;
+  }
+  const secao = painel?.dataset.titulo;
+  local.parentElement.hidden = !secao;
+  $('cfg-busca-escopo').textContent = msgConfig(`Somente em ${secao}`, `Only in ${secao}`);
 
   const palavras = q.split(/\s+/);
   const secundarios = document.createDocumentFragment();
-  const itens = document.querySelectorAll('.cfg-pane, .cfg-pane .cfg-subtab[data-sub], .cfg-pane details > summary, .cfg-sec-title, .cfg-pane .cfg-row-title, .cfg-pane [data-prj-tab], .cfg-pane .cfg-field > label[for]');
+  const itens = document.querySelectorAll('.cfg-pane, .cfg-pane button[data-busca], .cfg-pane .cfg-subtab[data-sub], .cfg-pane details > summary, .cfg-sec-title, .cfg-pane .cfg-row-title, .cfg-pane [data-prj-tab], .cfg-pane .cfg-field > label[for]');
   for (const item of itens) {
     const pane = item.closest('.cfg-pane');
+    if (local.checked && pane !== painel) continue;
     if (!pane || item.closest('.cfg-sec-wrap[hidden]') || (pane.id === 'pane-checklist' && $('chk-nav-wrap').hidden)) continue;
     if (item.closest('#prj-inline-editor')?.style.display === 'none' || item.closest('.cfg-row[hidden]')) continue;
     const sub = item.dataset.sub || item.closest('.cfg-subpane')?.id;
@@ -426,10 +481,19 @@ function aplicarFiltroBuscaConfig(termo) {
     const linha = item.closest('.cfg-row');
     const descricao = linha?.querySelector('.cfg-row-desc')?.textContent || '';
     const texto = normalizar([nome, descricao, item.dataset.settingsEn, item.dataset.busca].join(' '));
-    if (!nome || !palavras.every(p => texto.includes(p))) continue;
+    const contexto = normalizar(caminho);
+    if (!nome || !palavras.some(p => texto.includes(p)) ||
+      !palavras.every(p => texto.includes(p) || contexto.includes(p))) continue;
     const botao = document.createElement('button');
     botao.type = 'button';
-    botao.textContent = nome;
+    for (const parte of nome.split(/([\p{L}\p{N}\p{M}]+)/u)) {
+      if (!parte) continue;
+      if (palavras.some(p => normalizar(parte).includes(p))) {
+        const destaque = document.createElement('mark');
+        destaque.textContent = parte;
+        botao.append(destaque);
+      } else botao.append(parte);
+    }
     if (caminho) {
       const legenda = document.createElement('small');
       legenda.textContent = caminho;
@@ -462,6 +526,11 @@ function aplicarFiltroBuscaConfig(termo) {
       : msgConfig(`${qtd} resultados encontrados`, `${qtd} results found`);
 }
 $('cfg-busca-input').addEventListener('keydown', e => {
+  if (e.isComposing) return;
+  if (e.key === 'ArrowDown' && $('cfg-lista-resultados').firstElementChild) {
+    e.preventDefault();
+    $('cfg-lista-resultados').firstElementChild.focus();
+  }
   if (e.key === 'Enter') $('cfg-lista-resultados').querySelector('button')?.click();
   else if (e.key === 'Escape' && $('cfg-busca-input').value) {
     e.preventDefault();
@@ -469,6 +538,14 @@ $('cfg-busca-input').addEventListener('keydown', e => {
     aplicarFiltroBuscaConfig('');
   }
 });
+$('cfg-lista-resultados').addEventListener('keydown', e => {
+  const atual = e.target.closest('button');
+  if (!atual || !['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  e.preventDefault();
+  if (e.key === 'ArrowDown') atual.nextElementSibling?.focus();
+  else (atual.previousElementSibling || $('cfg-busca-input')).focus();
+});
+$('cfg-busca-local').onchange = () => aplicarFiltroBuscaConfig($('cfg-busca-input').value);
 $('cfg-busca-input').oninput = e => aplicarFiltroBuscaConfig(e.target.value);
 
 function beep(freq = 520, dur = 0.08, tipo = 'triangle', forcar = false) {
@@ -543,7 +620,33 @@ function enviar(mensagem) {
   return false;
 }
 
-const painelPrune = criarPainelPrune({ $, enviar });
+const painelPrune = criarPainelPrune({ $, enviar, pedirConfirmacao, agenteInspecionado: () =>
+  !document.body.classList.contains('config-aberta') && $('inspetor').style.display === 'block' ? ag[selecionadoId] : null });
+const painelEntregas = criarPainelEntregas({ $, esc, enviar, projetoAtivo });
+const painelComunicacao = criarPainelComunicacao({ $, esc, enviar, msgConfig, icone,
+  rever(raiz, projetoId) {
+    if (projetoAtivoId !== projetoId) return false;
+    const r = encontros.solicitar({ projetoId, de: raiz.de, para: raiz.para }, true);
+    if (!r) return false;
+    if ($('painel-cmd').classList.contains('expandido')) alternarExpandirPrompt(false);
+    definirPanoramica(false);
+    medirAreaMapa();
+    if (areaMapa.w < 350) definirChatDirRecolhido(true);
+    enquadramento = null;
+    enquadrarMapa({ x: r.x - 195, y: r.y - 160, w: 390, h: 260 }, 1.65, true);
+    return true;
+  },
+  localizar(id, projetoId) {
+    if (ag[id]?.projetoId !== projetoId || projetoAtivoId !== projetoId) return false;
+    if ($('painel-cmd').classList.contains('expandido')) alternarExpandirPrompt(false);
+    focarAgente(id, { abrirTerminal: false });
+    return true;
+  },
+  retrato: (id, projetoId) => {
+    const agente = ag[id];
+    return agente?.projetoId === projetoId ? gerarRetratoDataURL(id, agente.visual) : '';
+  }
+});
 
 function atualizarIndicadorSave(txt, cls = '', persistir = false) {
   clearTimeout(saveFadeTimer);
@@ -650,13 +753,24 @@ async function conecta() {
   ws.onopen = () => {
     void interfaceAtualizacoes.carregar();
     painelMemoriaProjeto.reconectar();
+    painelEntregas.reconectar();
+    painelComunicacao.reconectar();
     if (document.querySelector('#aba-config.aberta #pane-prune.ativa')) painelPrune.abrir();
+    painelPrune.atualizarMetricas();
   };
   ws.onclose = () => {
     onboarding.desconectar();
     definirEnvioProjeto(false);
     painelMemoriaProjeto.desconectar();
     painelPrune.desconectar();
+    painelEntregas.desconectar();
+    painelComunicacao.desconectar();
+    for (const [id, status] of Object.entries(instalacaoCliEstado)) {
+      if (status.estado === 'instalando') {
+        instalacaoCliEstado[id] = { estado: 'erro', detalhe: 'Conexão interrompida. Busque as CLIs para confirmar a instalação.' };
+        renderizarClisDetectadas();
+      }
+    }
     if (configSalvando) {
       configSalvando = null;
       configAlterada = true;
@@ -680,6 +794,14 @@ async function conecta() {
     const m = JSON.parse(e.data);
     if (m.t === 'update-status') {
       interfaceAtualizacoes.receber(m.status);
+      return;
+    }
+    if (m.t === 'fichaEntregaResultado' || m.t === 'fichaEntregaAlterada') {
+      painelEntregas.receber(m);
+      return;
+    }
+    if (m.t === 'comunicacaoLista' || m.t === 'comunicacaoAlterada') {
+      painelComunicacao.receber(m);
       return;
     }
     if (onboarding.receber(m)) return;
@@ -706,7 +828,7 @@ async function conecta() {
       contas = {};
       (m.contas || []).forEach(c => { contas[c.id] = c; });
       if (rascunho) {
-        rascunho.contas = Object.values(contas).map(({ tokensUsados, chaveDefinida, ...c }) => structuredClone(c));
+        rascunho.contas = Object.values(contas).map(({ tokensUsados, tokensEstimados, chaveDefinida, ...c }) => structuredClone(c));
       }
       configServidor = m.configCompleta || configServidor;
       $('rev').checked = Boolean(configServidor.orquestracao?.revisaoPadrao);
@@ -717,6 +839,7 @@ async function conecta() {
       if (m.agentProfiles) agentProfiles = m.agentProfiles;
       integracoesStatus = m.integracoesStatus || {};
       if (m.estatisticas) estatisticas = m.estatisticas;
+      cotasProvedores = m.cotasProvedores || {};
       if (m.dbInfo) { dbInfoServidor = m.dbInfo; renderizarInfoBancoLocal(); }
       if (m.ipLan) ipLan = m.ipLan;
 
@@ -764,6 +887,7 @@ async function conecta() {
         renderizarMcps();
         renderizarArtefatosPills();
         renderizarGitStatus();
+        renderizarAutomacoesConfig();
       }
       if (selecionadoId && ag[selecionadoId]) atualizarDadosInspetor(ag[selecionadoId]);
     } else if (m.t === 'log') {
@@ -786,19 +910,38 @@ async function conecta() {
         if (configServidor.notificacoes?.passagemBastao) dispararNotificacao(`Passagem de Bastão · ${p?.nome || 'Ayllu'}`, m.msg);
         else { beep(440, 0.07, 'square'); setTimeout(() => beep(660, 0.11, 'triangle'), 85); }
       }
+    } else if (m.t === 'cotasProvedores') {
+      cotasProvedores = m.cotas || {};
+      if ($('pop-uso').classList.contains('aberto')) renderizarPopoverUso();
     } else if (m.t === 'execucaoIa') {
       receberExecucaoChat(m);
       void painelCli.receberExecucaoDelegada(m, projetos);
+    } else if (m.t === 'automacoesAtualizadas') {
+      automacoesLista = Array.isArray(m.lista) ? m.lista : [];
+      renderizarAutomacoesConfig();
+    } else if (m.t === 'automacaoResultado') {
+      const errEl = $('auto-erro');
+      if (m.ok) {
+        if (errEl) errEl.textContent = '';
+        if (m.acao === 'criar' && $('auto-form')) {
+          $('auto-form').hidden = true;
+          $('auto-form').reset();
+          if ($('auto-cron')) $('auto-cron').value = $('auto-preset')?.value || '0 9 * * 1-5';
+        }
+      } else if (errEl) {
+        errEl.textContent = m.erro || 'Não foi possível concluir a ação.';
+      }
     } else if (['memoriaProjetoResultado', 'memoriaProjetoAlterada', 'memoriaProjetoExecucaoAtualizada'].includes(m.t)) {
       painelMemoriaProjeto.receber(m);
     } else if (m.t === 'passagem') {
+      if (m.consulta) {
+        encontros.solicitar(m);
+        return;
+      }
       const a = ag[m.de], b = ag[m.para];
-      if (a && b) {
-        const proj = projetos.find(x => x.id === (m.projetoId || a.projetoId));
-        const geom = proj ? obterGeometriaPredio(proj.lote, proj.porte) : null;
-        const pDest = b.pontoVisita || [b.mesa[0] + (a.x < b.mesa[0] ? -24 : 24), b.mesa[1] + 4];
-        a.q = [...calcularRotaNoPredio(a.x, a.y, pDest[0], pDest[1], geom), { w: 750 }];
-        a.carry = m.bastao ? 2 : 1;
+      if (a && b && a !== b && a.projetoId === m.projetoId && b.projetoId === m.projetoId) {
+        if (!a.encontro && !a.carry && !a.wait && !a.visitas?.length) a.q = [];
+        (a.visitas ??= []).push({ agenteId: b.id, bastao: m.bastao });
       }
     } else if (m.t === 'revisar') {
       revId = m.id;
@@ -914,12 +1057,14 @@ async function conecta() {
         el.textContent = m.ok ? `OK (${m.ms}ms): ${m.detalhe}` : `Falha (${m.ms}ms): ${m.detalhe}`;
       }
     } else if (m.t === 'resultadoTesteIntegracao') {
+      if (m.provedor !== integModalAtual?.id || m.metodo !== integModalMetodo) return;
       const box = $('integ-modal-teste-res');
       if (box) {
         box.style.display = 'block';
         box.innerHTML = `<span class="st-tag ${m.ok ? 'ok' : 'warn'}">${m.ok ? `Conectado (${m.ms}ms): ` : `Falha (${m.ms}ms): `}${esc(m.detalhe || '')}</span>`;
       }
     } else if (m.t === 'integracaoSalva') {
+      if (m.provedor !== integModalAtual?.id) return;
       if (m.ok) {
         if ($('modal-integracao')) $('modal-integracao').style.display = 'none';
       } else {
@@ -927,7 +1072,13 @@ async function conecta() {
         if (box) { box.style.display = 'block'; box.innerHTML = `<span class="st-tag warn">Erro: ${esc(m.erro || '')}</span>`; }
       }
     } else if (m.t === 'statusInstalacaoCli' && m.id) {
+      const atualizando = m.estado === 'instalando' && instalacaoCliEstado[m.id]?.estado === 'instalando';
       instalacaoCliEstado[m.id] = { estado: m.estado || 'idle', detalhe: m.detalhe || '' };
+      if (atualizando) {
+        const progresso = document.querySelector('[data-inst-progresso]');
+        if (progresso?.dataset.instProgresso === m.id) progresso.textContent = m.detalhe || 'Instalando…';
+        return;
+      }
       if (m.estado === 'concluido') delete instalacaoCliEstado[m.id];
       renderizarClisDetectadas();
     } else if (m.t === 'clisEscaneadas') {
@@ -1394,14 +1545,18 @@ function aplicarEstadoTerminaisNaCidade(renderizar = true) {
     const baseEstado = a.estadoServidor ?? a.estado;
     const baseTexto = a.statusTextoServidor ?? a.statusTexto;
     const baseTipo = a.statusTipoServidor ?? a.statusTipo;
-    if (painelCli.trabalhandoAgente(a.id)) {
+    if (baseEstado === 'dormindo') {
+      a.estado = baseEstado;
+      a.statusTipo = baseTipo;
+      a.statusTexto = baseTexto;
+    } else if (painelCli.trabalhandoAgente(a.id)) {
       a.estado = 'trabalhando';
       a.statusTipo = 'work';
       a.statusTexto = 'Trabalhando no terminal';
-    } else if (painelCli.temSessaoAgente(a.id)) {
-      a.estado = baseEstado === 'trabalhando' ? 'trabalhando' : 'ocioso';
-      a.statusTipo = baseEstado === 'trabalhando' ? 'work' : '';
-      a.statusTexto = baseEstado === 'trabalhando' ? baseTexto : 'Terminal ativo';
+    } else if (painelCli.temSessaoAgente(a.id) && baseEstado === 'ocioso') {
+      a.estado = baseEstado;
+      a.statusTipo = '';
+      a.statusTexto = 'Terminal ativo';
     } else {
       a.estado = baseEstado;
       a.statusTipo = baseTipo;
@@ -1409,9 +1564,9 @@ function aplicarEstadoTerminaisNaCidade(renderizar = true) {
     }
   }
   for (const p of projetos) {
-    p.trabalhandoServidor ??= p.trabalhandoQtd || 0;
-    const ativosTerm = (p.agentes || []).filter(a => painelCli.trabalhandoAgente(a.id)).length;
-    p.trabalhandoQtd = Math.max(p.trabalhandoServidor, ativosTerm);
+    const trabalhando = (p.agentes || []).filter(a => ag[a.id]?.estado === 'trabalhando').length;
+    if (trabalhando !== p.trabalhandoQtd) rotulosMapa.invalidar();
+    p.trabalhandoQtd = trabalhando;
   }
   if (renderizar) {
     atualizarTopbarCidade();
@@ -1433,7 +1588,10 @@ const painelCli = criarTerminal({
     enviar({ t: 'definirCliAgente', projetoId: projetoAtivoId, agenteId, cliId });
   }
 });
-if (painelCli.ativo()) document.body.classList.add('modo-desktop-terminal');
+if (painelCli.ativo()) {
+  document.body.classList.add('modo-desktop-terminal');
+  $('ins-pedir').hidden = true;
+}
 $('cli-tab').onclick = () => abrirModoChat('cli');
 $('cli-agent-info')?.addEventListener('click', () => {
   const id = painelCli.agenteAtivoId() || selecionadoId;
@@ -1528,8 +1686,27 @@ setInterval(atualizarIndicadorChat, 1000);
 // Os textos ainda não enviados só existem na memória desta janela.
 const mensagensPendentes = new Map();
 let projetoDoCompositor;
+const botoesEstilo = [...document.querySelectorAll('.mini-estilos button')];
+function mostrarEstilo(p) {
+  if (!p) return;
+  const tipo = estiloProjeto(p);
+  $('mini-estilo').textContent = estilos[tipo].nome;
+  botoesEstilo.forEach((b, i) => b.setAttribute('aria-pressed', String(i === tipo)));
+}
+botoesEstilo.forEach((b, i) => {
+  b.style.setProperty('--tinta', estilos[i].cor);
+  b.onclick = () => {
+    const p = projetoAtivo();
+    escolherEstilo(p, i);
+    mostrarEstilo(p);
+  };
+});
+
 function sincronizarContextoProjetoUI() {
   const p = projetoAtivo();
+  mostrarEstilo(p);
+  painelEntregas.sincronizar(p);
+  painelComunicacao.sincronizar(p);
   const tinhaCli = painelCli.disponivel();
   painelCli.sincronizar(p, contas, agentProfiles, projetos);
   const mudou = projetoDoCompositor?.id !== p?.id || projetoDoCompositor?.pasta !== p?.pasta;
@@ -1788,7 +1965,7 @@ function contaCorrespondeCli(c, item, prefComando = '') {
 }
 
 function persistirContasIaImediato(novaLista, agentePadrao = '', onboarding = false) {
-  const payloadContas = (novaLista || []).map(({ tokensUsados, chaveDefinida, pronta, ...c }) => structuredClone(c));
+  const payloadContas = (novaLista || []).map(({ tokensUsados, tokensEstimados, chaveDefinida, pronta, ...c }) => structuredClone(c));
   if (rascunho) {
     rascunho.contas = structuredClone(payloadContas);
     if (agentePadrao) (rascunho.agentesConfig ||= {}).agentePadrao = agentePadrao;
@@ -1946,11 +2123,18 @@ function atualizarFiltrosAgentes() {
   }
 }
 
+function formatarContagemAte(instante) {
+  const segundos = Math.max(0, Math.ceil((instante - Date.now()) / 1000));
+  const minutos = Math.floor(segundos / 60);
+  const horas = Math.floor(minutos / 60);
+  const mmss = `${String(minutos % 60).padStart(2, '0')}:${String(segundos % 60).padStart(2, '0')}`;
+  return horas ? `${horas}:${mmss}` : mmss;
+}
+
 function formatarTempoRelativo(a) {
   if (a.estado === 'trabalhando') return 'trabalhando';
   if (a.estado === 'dormindo' && a.acordaEm) {
-    const rest = Math.max(0, Math.ceil((a.acordaEm - Date.now()) / 1000));
-    return `dormindo ${String((rest / 60) | 0).padStart(2, '0')}:${String(rest % 60).padStart(2, '0')}`;
+    return `dormindo ${formatarContagemAte(a.acordaEm)}`;
   }
   const seg = Math.max(0, Math.floor((Date.now() - (a.mudancaEm || Date.now())) / 1000));
   if (seg < 60) return `${a.estado} ${seg}s`;
@@ -2029,7 +2213,7 @@ function renderizarSidebar() {
       img.alt = '';
       rw.append(img);
 
-      if (a.limite > 0) {
+      if ((a.limiteEfetivo ?? a.limite) > 0) {
         const me = document.createElement('span');
         me.className = 'mini-energia';
         const bar = document.createElement('i');
@@ -2088,6 +2272,10 @@ setInterval(() => {
     if (a) el.textContent = formatarTempoRelativo(a);
   });
   if (selecionadoId && ag[selecionadoId]) atualizarDadosInspetor(ag[selecionadoId]);
+  document.querySelectorAll('#pop-uso [data-renova-em]').forEach(el => {
+    const texto = textoRenovacaoCota(Number(el.dataset.renovaEm));
+    if (el.textContent !== texto) el.textContent = texto;
+  });
 }, 1000);
 
 // Limpeza local do painel. A conversa e as entregas compartilham p.logs.
@@ -2165,38 +2353,21 @@ function abrirInspetor(id) {
   const a = ag[id];
   if (!a) return;
   exibirAcoesAgente(false);
+  $('ins-entrega').open = false;
   $('inspetor').style.display = 'block';
   atualizarDadosInspetor(a);
+  painelPrune.abrirAgente();
 }
 
 function atualizarDadosInspetor(a) {
   $('ins-img').src = gerarRetratoDataURL(a.id, a.visual);
   $('ins-nome').textContent = a.nome;
   const contaAgente = contas[a.conta];
-  const clisDisp = painelCli.ativo() ? painelCli.clisDisponiveis() : [];
-  const selIns = $('ins-cli-select');
-  if (selIns && clisDisp.length) {
-    selIns.hidden = false;
-    $('ins-conta').hidden = true;
-    const assinatura = clisDisp.map(c => `${c.id}:${c.nome}`).join('|');
-    if (selIns.dataset.assinatura !== assinatura) {
-      selIns.dataset.assinatura = assinatura;
-      selIns.replaceChildren(...clisDisp.map(c => new Option(c.nome, c.id)));
-    }
-    const cliAtual = painelCli.cliPreferidaAgente(a);
-    if (cliAtual) selIns.value = cliAtual;
-  } else {
-    if (selIns) selIns.hidden = true;
-    $('ins-conta').hidden = false;
-    const rotulo = contaAgente?.nome || a.conta || 'Sem conta';
-    const modelo = a.modeloProprio || contaAgente?.modelo || '';
-    if ($('ins-conta').textContent !== rotulo || $('ins-conta').dataset.modelo !== modelo) {
-      $('ins-conta').dataset.modelo = modelo;
-      $('ins-conta').innerHTML = (contaAgente ? aiIcon(contaAgente, 15, a.modeloProprio) : '') + esc(rotulo);
-    }
-  }
-  if (painelCli.ativo()) {
-    $('ins-pedir').textContent = painelCli.temSessaoAgente(a.id) ? 'Ver terminal' : 'Abrir terminal';
+  const rotulo = contaAgente?.nome || a.conta || 'Sem conta';
+  const assinatura = JSON.stringify([a.conta, rotulo, a.modeloProprio || contaAgente?.modelo]);
+  if ($('ins-conta').dataset.assinatura !== assinatura) {
+    $('ins-conta').dataset.assinatura = assinatura;
+    $('ins-conta').innerHTML = (contaAgente ? aiIcon(contaAgente, 15, a.modeloProprio) : '') + esc(rotulo);
   }
   const papeis = { 'lider': 'Diretor Geral · Presidência', 'engenheiro-de-prompt': 'Engenheiro de Prompt', 'codador': 'Engenheiro de Software', 'revisor': 'Engenheiro de Qualidade' };
   $('ins-papel').textContent = `${papeis[a.papel] || a.papel} · ${formatarTempoRelativo(a)}`;
@@ -2204,12 +2375,16 @@ function atualizarDadosInspetor(a) {
   const sNome = proj?.salas?.find(s => s.id === a.sala)?.nome || a.sala;
   $('ins-sala').textContent = `${proj?.nome || ''} · ${sNome}`;
   const limEf = a.limiteEfetivo ?? a.limite ?? 0;
-  $('ins-energia-lbl').textContent = limEf ? `Energia: ${a.energia}%` : 'Sem limite fixo';
-  $('ins-tokens').textContent = limEf ? `${a.usados} / ${limEf} tok` : `${a.usados} tok`;
+  $('ins-energia-lbl').textContent = limEf ? `Tokens usados · ${a.energia}% de energia` : 'Tokens usados';
+  $('ins-tokens').textContent = `${formatarTokensUsados(a.usados, a.tokensEstimados)}${limEf ? ` / ${limEf.toLocaleString('pt-BR')}` : ''}`;
+  const usoTerminal = $('ins-uso-terminal');
+  usoTerminal.hidden = a.tokensConversa == null;
+  if (!usoTerminal.hidden) usoTerminal.textContent = `${a.tokensConversa.toLocaleString('pt-BR')} tokens na conversa do Antigravity`;
   $('ins-barra').parentElement.hidden = !limEf;
   $('ins-barra').style.width = `${a.energia}%`;
   $('ins-barra').style.background = a.energia > 20 ? '#a9b4af' : '#ce9967';
-  $('ins-prev').textContent = a.ultimaEntrega || a.statusTexto || 'Nenhuma entrega registrada até o momento.';
+  $('ins-entrega').hidden = !a.ultimaEntrega;
+  $('ins-prev').textContent = a.ultimaEntrega || '';
   $('ins-dormir').style.display = a.papel === 'lider' || a.estado === 'dormindo' ? 'none' : 'inline-flex';
   $('ins-acordar').style.display = (a.estado === 'dormindo' || a.usados > 0) && a.papel !== 'lider' ? 'inline-flex' : 'none';
 }
@@ -2230,10 +2405,6 @@ $('ins-fechar').onclick = () => { selecionadoId = null; $('inspetor').style.disp
 $('ins-dormir').onclick = () => { if (selecionadoId) enviar({ t: 'dormir', id: selecionadoId }); };
 $('ins-acordar').onclick = () => { if (selecionadoId) enviar({ t: 'acordar', id: selecionadoId }); };
 $('ins-editar').onclick = () => { if (selecionadoId) alternarSuperficie('config', 'pane-agentes', selecionadoId); };
-$('ins-cli-select')?.addEventListener('change', e => {
-  if (!selecionadoId || !ag[selecionadoId]) return;
-  enviar({ t: 'definirCliAgente', projetoId: ag[selecionadoId].projetoId || projetoAtivoId, agenteId: selecionadoId, cliId: e.target.value });
-});
 $('ins-pedir').onclick = () => {
   if (!selecionadoId || !ag[selecionadoId]) return;
   const a = ag[selecionadoId];
@@ -2241,19 +2412,101 @@ $('ins-pedir').onclick = () => {
     projetoAtivoId = a.projetoId;
     sincronizarContextoProjetoUI();
   }
-  if (painelCli.ativo()) {
-    $('inspetor').style.display = 'none';
-    if ($('painel-cmd').classList.contains('recolhido')) definirChatDirRecolhido(false);
-    abrirModoChat('cli', false);
-    painelCli.selecionarAgente(a.id, { autoAbrir: true });
-    return;
-  }
   agenteAlvoDireto = a.papel === 'codador' ? a.id : '';
   if ([...$('sala-alvo').options].some(o => o.value === a.sala)) $('sala-alvo').value = a.sala;
   $('modo-pedido').value = 'tarefa';
   atualizarModoPedido();
   focarCompositorChat();
 };
+
+let automacoesLista = [];
+
+function preencherAgentesFormAutomacao(projetoId) {
+  const selAg = $('auto-agente');
+  if (!selAg) return;
+  const p = projetos.find(x => x.id === projetoId) || projetos[0];
+  const ags = p?.agentes || [];
+  selAg.replaceChildren(...ags.map(a => new Option(a.nome, a.id)));
+}
+
+function renderizarAutomacoesConfig() {
+  const listaEl = $('auto-lista');
+  if (!listaEl) return;
+  const selPrj = $('auto-projeto');
+  if (selPrj) {
+    const atualPrj = selPrj.value || projetoAtivoId || projetos[0]?.id || '';
+    selPrj.replaceChildren(...projetos.map(p => new Option(p.nome, p.id)));
+    if (atualPrj && projetos.some(p => p.id === atualPrj)) selPrj.value = atualPrj;
+    preencherAgentesFormAutomacao(selPrj.value);
+  }
+  listaEl.replaceChildren();
+  if (!automacoesLista.length) {
+    const row = document.createElement('div');
+    row.className = 'cfg-row';
+    row.innerHTML = '<div class="cfg-row-info"><div class="cfg-row-desc">Nenhuma automação agendada ainda. Clique em <b>Nova automação</b> ou peça ao Diretor no terminal.</div></div>';
+    listaEl.append(row);
+    return;
+  }
+  for (const item of automacoesLista) {
+    const p = projetos.find(x => x.id === item.projetoId);
+    const a = p?.agentes?.find(x => x.id === item.agenteId);
+    const row = document.createElement('div');
+    row.className = 'cfg-row';
+    row.dataset.automacaoId = item.id;
+    const statusTxt = item.ultimoStatus === 'executando' ? ' · Executando…'
+      : item.ultimaExecucaoEm ? ` · Última: ${new Date(item.ultimaExecucaoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} (${item.ultimoStatus || 'ok'})` : '';
+    const resumo = item.ultimoResumo ? `<div class="cfg-row-desc" style="margin-top:4px;opacity:.85">${esc(item.ultimoResumo)}</div>` : '';
+    row.innerHTML = `
+      <div class="cfg-row-info">
+        <div class="cfg-row-title">${esc(item.titulo)} <span class="st-tag mono">${esc(item.cron)}</span></div>
+        <div class="cfg-row-desc">${esc(p?.nome || item.projetoId)} · ${esc(a?.nome || item.agenteId)}${esc(statusTxt)}</div>
+        ${resumo}
+      </div>
+      <div class="cfg-row-ctrl" style="display:flex;align-items:center;gap:8px">
+        <button class="cfg-btn" type="button" data-auto-run="${esc(item.id)}" ${item.ultimoStatus === 'executando' ? 'disabled' : ''}>Executar agora</button>
+        <label class="pill-switch"><input type="checkbox" data-auto-toggle="${esc(item.id)}" ${item.ativa ? 'checked' : ''} aria-label="Ativar automação"><i></i></label>
+        <button class="cfg-btn ghost-danger" type="button" data-auto-del="${esc(item.id)}" aria-label="Excluir automação"><span data-ico="trash" data-sz="13"></span></button>
+      </div>`;
+    injetarIcones(row);
+    row.querySelector('[data-auto-run]').onclick = () => enviar({ t: 'automacao', acao: 'executar', id: item.id });
+    row.querySelector('[data-auto-toggle]').onchange = e => enviar({ t: 'automacao', acao: 'alternar', id: item.id, ativa: e.target.checked });
+    row.querySelector('[data-auto-del]').onclick = () => enviar({ t: 'automacao', acao: 'remover', id: item.id });
+    listaEl.append(row);
+  }
+}
+
+$('btn-nova-automacao')?.addEventListener('click', () => {
+  const form = $('auto-form');
+  if (!form) return;
+  form.hidden = !form.hidden;
+  if (!form.hidden) {
+    renderizarAutomacoesConfig();
+    $('auto-erro').textContent = '';
+    $('auto-titulo')?.focus();
+  }
+});
+$('btn-auto-cancelar')?.addEventListener('click', () => {
+  if ($('auto-form')) $('auto-form').hidden = true;
+});
+$('auto-projeto')?.addEventListener('change', e => preencherAgentesFormAutomacao(e.target.value));
+$('auto-preset')?.addEventListener('change', e => {
+  if (e.target.value !== 'custom' && $('auto-cron')) $('auto-cron').value = e.target.value;
+});
+$('auto-form')?.addEventListener('submit', e => {
+  e.preventDefault();
+  $('auto-erro').textContent = '';
+  enviar({
+    t: 'automacao',
+    acao: 'criar',
+    dados: {
+      titulo: $('auto-titulo').value.trim(),
+      projetoId: $('auto-projeto').value,
+      agenteId: $('auto-agente').value,
+      cron: $('auto-cron').value.trim(),
+      tarefa: $('auto-tarefa').value.trim()
+    }
+  });
+});
 
 // =========================================================================
 // MOTOR DE CONFIGURAÇÕES OBSIDIANA + GESTÃO DOS LOTES DA CIDADE
@@ -2281,7 +2534,7 @@ function inicializarRascunhoConfig() {
     mcps: structuredClone(configServidor.mcps || []),
     agentesConfig: structuredClone(configServidor.agentesConfig || { abrirComo: 'chat', permissoesPadrao: 'ask', hooksStatus: true, confiarPastaAuto: true, gerarTitulosAuto: true, cronometroCachePrompt: false, agentePadrao: '', preferencias: {} }),
     seguranca: structuredClone(configServidor.seguranca || { restringirPastaProjeto: true, bloquearDestrutivos: true, padroesBloqueados: ['rm -rf /', 'git push --force', 'drop database'], aprovarComandosTerminal: false }),
-    contas: Object.values(contas).map(({ tokensUsados, chaveDefinida, ...c }) => structuredClone(c)),
+    contas: Object.values(contas).map(({ tokensUsados, tokensEstimados, chaveDefinida, ...c }) => structuredClone(c)),
     agentes: (p?.agentes || []).map(a => ({
       id: a.id,
       nome: a.nome,
@@ -2648,13 +2901,6 @@ $('orq-cooldown-presets')?.addEventListener('click', e => {
 let cliDispExpandidaId = '';
 let cliMenuAbertoId = '';
 
-const LABELS_PERM_AGENTE = {
-  ask: 'Pedir aprovação',
-  approve_for_me: 'Aprovar por mim',
-  full_access: 'Acesso total',
-  agent_own: 'Configurações próprias'
-};
-
 function obterPerfilAgente(id) {
   return agentProfiles[id] || {
     id, nome: id, bin: id, promptFlag: ['-p'],
@@ -2841,7 +3087,7 @@ function alternarCliComoConta(item, ativar, { onboarding = false } = {}) {
   const pref = obterPrefAgenteCli(item);
   if (onboarding) pref.comando = item.comando;
   const calc = calcularComandoPreviewAgente(item, pref);
-  const novaLista = obterContasOficiais().map(({ tokensUsados, chaveDefinida, pronta, ...c }) => structuredClone(c));
+  const novaLista = obterContasOficiais().map(({ tokensUsados, tokensEstimados, chaveDefinida, pronta, ...c }) => structuredClone(c));
   const idx = novaLista.findIndex(c => contaCorrespondeCli(c, item, pref.comando));
   let agentePadrao = '';
 
@@ -2873,17 +3119,14 @@ function alternarCliComoConta(item, ativar, { onboarding = false } = {}) {
   return persistirContasIaImediato(novaLista, agentePadrao, onboarding);
 }
 
-function conectarCliComoConta(item) {
-  alternarCliComoConta(item, true);
-}
-
 function iniciarInstalacaoCli(item) {
   cliDispExpandidaId = item.id;
   cliMenuAbertoId = '';
   permDdAbertoId = '';
-  instalacaoCliEstado[item.id] = { estado: 'instalando', detalhe: `Instalando ${item.nome}…` };
+  instalacaoCliEstado[item.id] = enviar({ t: 'instalarAgenteCli', id: item.id })
+    ? { estado: 'instalando', detalhe: `Instalando ${item.nome}…` }
+    : { estado: 'erro', detalhe: 'Sem conexão com o Ayllu. Instalação não iniciada.' };
   renderizarClisDetectadas();
-  enviar({ t: 'instalarAgenteCli', id: item.id });
 }
 
 function renderizarClisDetectadas() {
@@ -3137,15 +3380,16 @@ function renderizarClisDetectadas() {
     const menuAb = cliMenuAbertoId === item.id;
     const stInst = instalacaoCliEstado[item.id] || { estado: 'idle', detalhe: '' };
 
-    let rtLeftHtml = `<span>Runtime de chat</span><small>${esc(profile.installCmd ? `Instala a CLI oficial (${profile.installCmd})` : 'Instala a CLI oficial')}</small>`;
+    const tituloCli = item.id === 'grok' ? 'Grok CLI · Superagent · requer chave da xAI' : 'Instalação da CLI';
+    let rtLeftHtml = `<span>${tituloCli}</span><small>${esc(item.installCmd || profile.installCmd || item.comando)}</small>`;
     let rtRightHtml = `<button class="cfg-btn-primary" type="button" data-inst-go style="padding:5px 12px;font-size:12px">Instalar</button>`;
 
     if (stInst.estado === 'instalando') {
-      rtLeftHtml = `<span>Runtime de chat</span><small style="display:inline-flex;align-items:center;gap:7px;color:#e4e4e7"><i class="spin-mini"></i> ${esc(stInst.detalhe || 'Instalando…')}</small>`;
+      rtLeftHtml = `<span>${tituloCli}</span><small role="status" style="overflow-wrap:anywhere;display:inline-flex;align-items:center;gap:7px;color:#e4e4e7"><i class="spin-mini"></i> <span data-inst-progresso="${esc(item.id)}">${esc(stInst.detalhe || 'Instalando…')}</span></small>`;
       rtRightHtml = `<button class="cfg-btn" type="button" data-inst-cancel style="padding:5px 12px;font-size:12px">Cancelar</button>`;
     } else if (stInst.estado === 'cancelado' || stInst.estado === 'erro') {
       const msg = stInst.estado === 'cancelado' ? 'Cancelado' : (stInst.detalhe || 'Erro na instalação');
-      rtLeftHtml = `<span>Runtime de chat</span><small style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="color:${stInst.estado === 'erro' ? '#f87171' : '#a1a1aa'}">${esc(msg)}</span><button type="button" class="ag-open-link" data-inst-retry style="color:#fafafa;text-decoration:underline;font-size:11.5px">Tentar novamente</button></small>`;
+      rtLeftHtml = `<span>${tituloCli}</span><small role="status" style="overflow-wrap:anywhere;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="color:${stInst.estado === 'erro' ? '#f87171' : '#a1a1aa'}">${esc(msg)}</span><button type="button" class="ag-open-link" data-inst-retry style="color:#fafafa;text-decoration:underline;font-size:11.5px">Tentar novamente</button></small>`;
       rtRightHtml = '';
     }
 
@@ -3179,7 +3423,10 @@ function renderizarClisDetectadas() {
         <!-- 1. Runtime de chat (Instalar / Cancelar / Tentar novamente) -->
         <div class="ag-exp-row">
           <div class="ag-exp-lbl">${rtLeftHtml}</div>
-          <div class="ag-exp-ctrl">${rtRightHtml}</div>
+          <div class="ag-exp-ctrl">
+            ${profile.docsUrl ? '<button type="button" class="ag-open-link" data-inst-doc>Guia</button>' : ''}
+            ${rtRightHtml}
+          </div>
         </div>
 
         <!-- 2. Permissões -->
@@ -3215,6 +3462,7 @@ function renderizarClisDetectadas() {
     });
 
     if (aberto) {
+      r.querySelector('[data-inst-doc]')?.addEventListener('click', () => window.open(profile.docsUrl, '_blank', 'noopener,noreferrer'));
       r.querySelector('[data-inst-go]')?.addEventListener('click', () => iniciarInstalacaoCli(item));
       r.querySelector('[data-inst-retry]')?.addEventListener('click', () => iniciarInstalacaoCli(item));
       r.querySelector('[data-inst-cancel]')?.addEventListener('click', () => {
@@ -3412,7 +3660,7 @@ $('btn-con-api-confirmar')?.addEventListener('click', () => {
     if ($('con-api-erro')) $('con-api-erro').textContent = 'Selecione um provedor antes de continuar.';
     return;
   }
-  const novaLista = obterContasOficiais().map(({ tokensUsados, chaveDefinida, pronta, ...c }) => structuredClone(c));
+  const novaLista = obterContasOficiais().map(({ tokensUsados, tokensEstimados, chaveDefinida, pronta, ...c }) => structuredClone(c));
   const idNovo = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find(l => !novaLista.some(c => c.id === l)) || ('X' + novaLista.length);
   const cor = CORES_CONTAS_IA[novaLista.length % CORES_CONTAS_IA.length];
   const nome = $('con-api-nome')?.value.trim() || pr.nome;
@@ -4193,7 +4441,7 @@ const PRESETS_ESPECIALIZACOES = [
   }
 ];
 
-let naModoAtual = 'catalogo', naPresetSelId = '', naSkillsSel = new Set(), naVisualSel = null;
+let naPresetSelId = '', naSkillsSel = new Set(), naVisualSel = null;
 
 function resolverSalaCompativel(salaPreferida) {
   const trab = salasAtivas().filter(s => s.tipo === 'trabalho');
@@ -4301,7 +4549,6 @@ function detectarLacunaEquipeAtual() {
 }
 
 function alternarModoModalNovoAgente(modo) {
-  naModoAtual = modo;
   $('na-modo-tabs')?.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('ativo', b.dataset.modo === modo));
   if ($('na-sec-catalogo')) $('na-sec-catalogo').style.display = modo === 'catalogo' ? 'flex' : 'none';
   if ($('na-sec-auto')) $('na-sec-auto').style.display = modo === 'auto' ? 'flex' : 'none';
@@ -4996,12 +5243,6 @@ $('inp-import-json')?.addEventListener('change', async e => {
 // =========================================================================
 const CORES_PROJETO = ['#3b82f6', '#10b981', '#f59e0b', '#a855f7', '#ec4899', '#ef4444', '#14b8a6', '#eab308'];
 
-function atualizarSegmentedUI(id, valor) {
-  const el = $(id);
-  if (!el) return;
-  el.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('ativo', b.dataset.val === valor));
-}
-
 function aplicarAparenciaGlobal() {
   const ap = (rascunho?.aparencia) || configServidor.aparencia || {};
   const px = Math.min(18, Math.max(10, Number(ap.tamanhoFonteLog ?? 12)));
@@ -5305,7 +5546,7 @@ const CATALOGO_PROVEDORES = [
   {
     id: 'github', nome: 'GitHub', ico: 'gitBranch',
     desc: 'Pull requests, issues, status de checks e repositórios via gh CLI ou Personal Access Token.',
-    sub: 'Autentique usando o GitHub CLI (gh) já instalado na máquina ou informe um Personal Access Token (PAT).',
+    sub: 'Para publicar PRs em Entregas, autentique o GitHub CLI e configure o remoto origin do projeto para github.com.',
     tabs: [
       { id: 'cli', label: 'CLI Local (gh)' },
       { id: 'token', label: 'Token de acesso (PAT)' }
@@ -5356,7 +5597,7 @@ function renderizarIntegracoesProvedores() {
     const conectado = st.status === 'conectado';
     const naoInst = st.status === 'nao-instalado';
     const badgeCls = conectado ? 'ok' : (naoInst ? 'warn' : '');
-    const badgeTxt = conectado ? 'Conectado' : (naoInst ? 'Não instalado' : 'Não configurado');
+    const badgeTxt = st.status === 'salvo' ? 'Token salvo' : st.status === 'falha' ? 'Falha na conexão' : conectado ? 'Conectado' : (naoInst ? 'Não instalado' : 'Não configurado');
 
     const r = document.createElement('div');
     r.className = 'cfg-row';
@@ -5368,7 +5609,7 @@ function renderizarIntegracoesProvedores() {
             <span>${esc(prov.nome)}</span>
             <span class="st-tag ${badgeCls}">${badgeTxt}</span>
           </div>
-          <div class="cfg-row-desc">${esc(conectado ? (st.detalhe || prov.desc) : prov.desc)}</div>
+          <div class="cfg-row-desc">${esc(conectado || prov.id === 'github' ? (st.detalhe || prov.desc) : prov.desc)}</div>
         </div>
       </div>
       <div class="cfg-row-ctrl" style="display:flex;align-items:center;gap:6px">
@@ -5376,7 +5617,7 @@ function renderizarIntegracoesProvedores() {
         <button class="${conectado ? 'cfg-btn' : 'cfg-btn-primary'}" type="button" data-prov-conectar style="padding:5px 12px;font-size:12px">${conectado ? 'Configurar' : 'Conectar'}</button>
       </div>
     `;
-    r.querySelector('[data-prov-recheck]').onclick = () => enviar({ t: 'verificarIntegracoes' });
+    r.querySelector('[data-prov-recheck]').onclick = () => enviar({ t: 'verificarIntegracoes', provedor: prov.id });
     r.querySelector('[data-prov-conectar]').onclick = () => abrirModalIntegracao(prov.id);
     box.append(r);
   }
@@ -5393,7 +5634,7 @@ function renderizarCamposModalIntegracao() {
     tabsEl.style.display = 'flex';
     tabsEl.innerHTML = prov.tabs.map(t => `<button type="button" class="modal-auth-tab ${integModalMetodo === t.id ? 'ativo' : ''}" data-auth-tab="${t.id}">${esc(t.label)}</button>`).join('');
     tabsEl.querySelectorAll('[data-auth-tab]').forEach(b => {
-      b.onclick = () => { integModalMetodo = b.dataset.authTab; renderizarCamposModalIntegracao(); };
+      b.onclick = () => { integModalMetodo = b.dataset.authTab; $('integ-modal-teste-res').style.display = 'none'; renderizarCamposModalIntegracao(); };
     });
   } else {
     tabsEl.style.display = 'none';
@@ -5407,12 +5648,16 @@ function renderizarCamposModalIntegracao() {
 
   if ((prov.id === 'github' || prov.id === 'gitlab') && integModalMetodo === 'cli') {
     const cliNome = prov.id === 'github' ? 'gh' : 'glab';
+    const ajuda = prov.id === 'github'
+      ? (st.cliAutenticada ? 'Conta ativa em github.com. Clique em Testar conexão para conferir a conta.'
+        : `${st.cliInstalada ? '' : linkCriar('https://cli.github.com/', 'Instalar o GitHub CLI') + '<br>'}No terminal, execute <code>gh auth login --hostname github.com --web</code>. Conclua o login no navegador e clique em Testar conexão.`)
+      : esc(st.detalhe || 'Execute glab auth login no terminal e clique em Testar conexão.');
     fields.innerHTML = `
       <div class="cfg-group">
         <div class="cfg-row">
           <div class="cfg-row-info">
             <div class="cfg-row-title">${cliNome} CLI ${st.cliInstalada ? '<span class="st-tag ok">Instalado</span>' : '<span class="st-tag warn">Não instalado</span>'}</div>
-            <div class="cfg-row-desc">${esc(st.detalhe || `Execute "${cliNome} auth login" no terminal embutido e clique em Testar conexão.`)}</div>
+            <div class="cfg-row-desc">${ajuda}</div>
           </div>
         </div>
       </div>
@@ -5422,7 +5667,7 @@ function renderizarCamposModalIntegracao() {
       <div class="cfg-field">
         <label style="display:flex;justify-content:space-between;align-items:center"><span>Personal Access Token (PAT)</span>${linkCriar('https://github.com/settings/tokens')}</label>
         <input type="password" autocomplete="off" class="cfg-input mono-in" id="integ-in-token" placeholder="${esc(phTok)}">
-        ${escoposHint('repo, read:user')}
+        <div class="cfg-row-desc">O token verifica sua conta pela API. A publicação em Entregas usa a conta do GitHub CLI.</div>
       </div>
     `;
   } else if (prov.id === 'gitlab') {
@@ -5489,6 +5734,7 @@ function abrirModalIntegracao(provedorId) {
   if ($('integ-modal-title')) $('integ-modal-title').innerHTML = `${icone(prov.ico, 15)} Conectar ${esc(prov.nome)}`;
   if ($('integ-modal-sub')) $('integ-modal-sub').textContent = prov.sub;
   if ($('integ-modal-teste-res')) { $('integ-modal-teste-res').style.display = 'none'; $('integ-modal-teste-res').innerHTML = ''; }
+  if ($('btn-integ-desconectar')) $('btn-integ-desconectar').textContent = prov.id === 'github' ? 'Remover token' : 'Desconectar';
   if ($('btn-integ-desconectar')) $('btn-integ-desconectar').style.display = st.temToken ? 'inline-flex' : 'none';
   renderizarCamposModalIntegracao();
   if ($('modal-integracao')) $('modal-integracao').style.display = 'grid';
@@ -5517,7 +5763,15 @@ $('btn-integ-testar')?.addEventListener('click', () => {
 $('btn-integ-salvar')?.addEventListener('click', () => {
   const pay = coletarPayloadModalIntegracao();
   if (!pay) return;
-  enviar({ t: 'salvarIntegracao', ...pay });
+  const box = $('integ-modal-teste-res');
+  if (pay.provedor === 'github' && box) {
+    box.style.display = 'block';
+    box.textContent = 'Validando a conta antes de salvar…';
+  }
+  if (!enviar({ t: 'salvarIntegracao', ...pay }) && box) {
+    box.style.display = 'block';
+    box.textContent = 'Sem conexão com o Ayllu. Tente novamente.';
+  }
 });
 $('btn-integ-desconectar')?.addEventListener('click', () => {
   if (!integModalAtual) return;
@@ -5775,18 +6029,31 @@ $('btn-mcp-salvar')?.addEventListener('click', () => {
 // 4 Popovers Flutuantes da Barra de Status
 function fecharTodosPopovers() {
   $('btn-topbar-ias').setAttribute('aria-expanded', 'false');
+  $('btn-topbar-uso').setAttribute('aria-expanded', 'false');
+  $('btn-topbar-prune').setAttribute('aria-expanded', 'false');
+  $('sb-btn-uso').setAttribute('aria-expanded', 'false');
   document.querySelectorAll('.sb-popover.aberto, .topbar-ias-pop.aberto').forEach(p => p.classList.remove('aberto'));
 }
 
-function alternarPopover(popId) {
+function alternarPopover(popId, gatilho) {
   const el = $(popId);
   if (!el) return;
   const estava = el.classList.contains('aberto');
   fecharTodosPopovers();
   if (!estava) {
     el.classList.add('aberto');
-    if (popId === 'pop-uso') renderizarPopoverUso();
-    else if (popId === 'pop-clis') renderizarPopoverClis();
+    if (popId === 'pop-uso') {
+      el.classList.toggle('no-campus', gatilho?.id === 'btn-topbar-uso');
+      gatilho?.setAttribute('aria-expanded', 'true');
+      renderizarPopoverUso();
+      enviar({ t: 'consultarCotas' });
+      $('pop-uso-fechar').focus();
+    }
+    else if (popId === 'pop-prune') {
+      gatilho?.setAttribute('aria-expanded', 'true');
+      painelPrune.abrirResumo();
+      $('pop-prune-fechar').focus();
+    } else if (popId === 'pop-clis') renderizarPopoverClis();
     else if (popId === 'pop-recursos') { enviar({ t: 'lerRecursos' }); renderizarPopoverRecursos(); }
   }
 }
@@ -5797,49 +6064,92 @@ function atualizarPopoversAbertos() {
   if ($('pop-recursos')?.classList.contains('aberto')) renderizarPopoverRecursos();
 }
 
+function formatarTokensUsados(tokens, estimados) {
+  return `${estimados > 0 ? '≈ ' : ''}${(tokens || 0).toLocaleString('pt-BR')}`;
+}
+
+function textoRenovacaoCota(instante) {
+  const diferenca = instante - Date.now();
+  if (diferenca <= 0) return 'Aguardando atualização';
+  const minutos = Math.floor(diferenca / 60000);
+  if (!minutos) return 'Renova em menos de 1 min';
+  const horas = Math.floor(minutos / 60);
+  const dias = Math.floor(horas / 24);
+  if (dias) return `Renova em ${dias}d ${horas % 24}h`;
+  if (horas) return `Renova em ${horas}h ${minutos % 60}min`;
+  return `Renova em ${minutos} min`;
+}
+
+function renderizarCotasConta(conta, nome) {
+  if (!conta.pronta) return '';
+  const cota = Object.hasOwn(cotasProvedores, conta.id) ? cotasProvedores[conta.id] : null;
+  if (!cota?.cotas.length) {
+    const estado = cota?.estado === 'aguardando' ? 'Consultando a cota…' : 'Cota da conta indisponível';
+    return `<small class="uso-conta-cota uso-renovacao">${estado}</small>`;
+  }
+  const grupos = new Map();
+  for (const janela of cota.cotas) {
+    if (!grupos.has(janela.grupo)) grupos.set(janela.grupo, []);
+    grupos.get(janela.grupo).push(janela);
+  }
+  const rotulosGrupos = { 'Gemini Models': 'Gemini', 'Claude and GPT models': 'Claude e GPT' };
+  const rotulosJanelas = { '5h': '5 horas', weekly: 'Semanal' };
+  const gruposHtml = Array.from(grupos, ([grupo, cotas]) => {
+    const nomeGrupo = Object.hasOwn(rotulosGrupos, grupo) ? rotulosGrupos[grupo] : grupo;
+    const linhas = cotas.sort((a, b) => Number(b.janela === '5h') - Number(a.janela === '5h')).map(c => {
+      const janela = Object.hasOwn(rotulosJanelas, c.janela) ? rotulosJanelas[c.janela] : c.nome;
+      const pct = c.fracao == null ? null : c.fracao * 100;
+      const restante = pct == null ? c.restantes.toLocaleString('pt-BR') : pct > 0 && pct < 1 ? '<1%' : `${pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+      const estado = pct === 0 || c.restantes === 0 ? 'esgotada' : pct != null && pct <= 20 ? 'baixa' : 'normal';
+      const renovaEm = c.renovaEm && new Date(c.renovaEm);
+      return `<div class="uso-janela" data-cota="${estado}">
+        <div>
+          <span class="uso-janela-nome">${esc(janela)}</span>
+          ${renovaEm ? `<time class="uso-renovacao" datetime="${renovaEm.toISOString()}" data-renova-em="${c.renovaEm}">${textoRenovacaoCota(c.renovaEm)}</time>` : ''}
+        </div>
+        ${pct != null ? `<progress class="uso-medidor" max="100" value="${pct}" aria-label="${esc(`${nomeGrupo || nome} · ${janela} · cota disponível`)}"></progress>` : ''}
+        <span class="uso-janela-valor">${esc(restante)}</span>
+      </div>`;
+    }).join('');
+    return `<div class="uso-grupo">${nomeGrupo ? `<h4>${esc(nomeGrupo)}</h4>` : ''}${linhas}</div>`;
+  }).join('');
+  return `<section class="uso-conta-cota" aria-label="${esc(`Cota de ${nome}`)}">
+    <div class="uso-cota-legenda">Cota disponível</div>${gruposHtml}
+  </section>`;
+}
+
 function renderizarPopoverUso() {
   const body = $('pop-uso-body');
   if (!body) return;
   const lista = Object.values(contas);
   const totalTok = lista.reduce((s, c) => s + (c.tokensUsados || 0), 0);
-
-  const kpisHtml = `
-    <div class="pop-kpi-3">
-      <div class="pop-kpi-mini"><b>${estatisticas.tarefasConcluidas || 0}</b><span>Tarefas</span></div>
-      <div class="pop-kpi-mini"><b>${totalTok.toLocaleString('pt-BR')}</b><span>Tokens totais</span></div>
-      <div class="pop-kpi-mini"><b>${estatisticas.passagensBastao || 0}</b><span>Bastões</span></div>
-    </div>
-  `;
+  const estimados = lista.reduce((s, c) => s + (c.tokensEstimados || 0), 0);
 
   const contasHtml = lista.map(c => {
     const orc = Number(c.orcamentoTokens || 0);
-    const pct = orc > 0 ? Math.min(100, Math.round(((c.tokensUsados || 0) / orc) * 100)) : 0;
-    const statusLbl = c.pronta
-      ? 'Pronto'
-      : (c.adapter === 'cli' ? 'CLI ausente' : (c.chaveDefinida === false && ['gemini', 'openai'].includes(c.adapter) ? 'Sem chave' : 'Incompleto'));
-    const statusCls = statusLbl === 'Pronto' ? 'ok' : 'warn';
-    return `
-      <div class="pop-acc-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px">
-          <span style="display:flex;align-items:center;gap:6px;min-width:0">
-            <span title="${esc(c.id)}">${aiIcon(c, 16)}</span>
-            <b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.nome)}</b>
-            <span class="st-tag ${statusCls}" style="font-size:10px;padding:1px 6px">${statusLbl}</span>
-          </span>
-          <span class="mono" style="color:var(--cfg-tx);font-size:11.5px;white-space:nowrap">${(c.tokensUsados || 0).toLocaleString('pt-BR')} tok</span>
-        </div>
-        ${popUsoModo === 'detalhado' ? `
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:var(--cfg-muted)">
-            <span class="mono">${esc(c.modelo || c.comando || 'padrao')}</span>
-            <span>${orc > 0 ? `${pct}% de ${(orc / 1000).toFixed(0)}k` : 'Ilimitado'}</span>
-          </div>
-          ${orc > 0 ? `<div style="height:4px;border-radius:3px;background:rgba(255,255,255,0.08);overflow:hidden"><i style="display:block;height:100%;width:${pct}%;background:${esc(c.cor || '#3b82f6')}"></i></div>` : ''}
-        ` : ''}
-      </div>
-    `;
-  }).join('') || '<div style="font-size:12px;color:var(--cfg-muted);text-align:center;padding:10px 4px">Conecte uma IA para acompanhar o uso.</div>';
+    const usados = c.tokensUsados || 0;
+    const nome = c.nome || c.id;
+    const status = c.adapter === 'cli' ? 'CLI ausente' : !c.chaveDefinida && ['gemini', 'openai'].includes(c.adapter) ? 'Sem chave de API' : 'Configuração incompleta';
+    return `<li class="uso-conta">
+      <span aria-hidden="true">${aiIcon(c, 16)}</span>
+      <span><b class="uso-conta-nome">${esc(nome)}</b>${c.pronta ? '' : `<small class="uso-conta-status">${status}</small>`}</span>
+      <b class="uso-conta-tokens">${formatarTokensUsados(usados, c.tokensEstimados)}</b>
+      ${renderizarCotasConta(c, nome)}
+      ${orc > 0 ? `<div class="uso-conta-orcamento">
+        <span>Orçamento local</span><span>${orc.toLocaleString('pt-BR')} tokens</span>
+        <progress class="uso-medidor" max="${orc}" value="${Math.min(usados, orc)}" aria-label="${esc(`Orçamento local de ${nome}`)}"></progress>
+      </div>` : ''}
+    </li>`;
+  }).join('');
 
-  body.innerHTML = kpisHtml + contasHtml;
+  body.innerHTML = `<div class="uso-total">
+      <b class="uso-total-valor">${formatarTokensUsados(totalTok, estimados)}</b>
+      <span class="uso-total-legenda">Tokens nesta sessão do Ayllu${estimados > 0 ? ' · inclui estimativas' : ''}</span>
+    </div>
+    <section class="uso-secao" aria-labelledby="uso-provedores-titulo">
+      <div class="uso-secao-cabecalho"><h3 id="uso-provedores-titulo">Uso e cotas por conta</h3>${contasHtml ? '<span>Tokens</span>' : ''}</div>
+      ${contasHtml ? `<ul class="uso-contas">${contasHtml}</ul>` : '<p class="uso-vazio">Conecte um provedor para acompanhar o consumo.</p>'}
+    </section>`;
 }
 
 function renderizarPopoverClis() {
@@ -5917,17 +6227,25 @@ function renderizarPopoverRecursos() {
   }
 }
 
-$('sb-btn-uso')?.addEventListener('click', e => { e.stopPropagation(); alternarPopover('pop-uso'); });
+for (const id of ['sb-btn-uso', 'btn-topbar-uso']) {
+  $(id).addEventListener('click', e => { e.stopPropagation(); alternarPopover('pop-uso', e.currentTarget); });
+}
+$('btn-topbar-prune').addEventListener('click', e => { e.stopPropagation(); alternarPopover('pop-prune', e.currentTarget); });
+function fecharPopoverPrune() {
+  fecharTodosPopovers();
+  $('btn-topbar-prune').focus();
+}
+$('pop-prune-fechar').onclick = fecharPopoverPrune;
+$('pop-prune-config').onclick = () => alternarSuperficie('config', 'pane-prune');
 $('sb-btn-clis')?.addEventListener('click', e => { e.stopPropagation(); alternarPopover('pop-clis'); });
 $('sb-btn-recursos')?.addEventListener('click', e => { e.stopPropagation(); alternarPopover('pop-recursos'); });
 
-$('pop-uso-modo')?.addEventListener('click', e => {
-  const b = e.target.closest('.seg-btn');
-  if (!b) return;
-  popUsoModo = b.dataset.val;
-  atualizarSegmentedUI('pop-uso-modo', popUsoModo);
-  renderizarPopoverUso();
-});
+function fecharPopoverUso() {
+  const gatilho = $('pop-uso').classList.contains('no-campus') ? $('btn-topbar-uso') : $('sb-btn-uso');
+  fecharTodosPopovers();
+  gatilho.focus();
+}
+$('pop-uso-fechar').addEventListener('click', fecharPopoverUso);
 $('pop-rec-tabs')?.addEventListener('click', e => {
   const b = e.target.closest('.seg-btn');
   if (!b) return;
@@ -6689,21 +7007,37 @@ function destinoIdeal(a) {
 }
 
 function passoAgente(a, t, reduzirMovimento) {
+  const indoDormir = a.estado === 'dormindo';
+  if (indoDormir !== Boolean(a.indoDormir)) {
+    a.indoDormir = indoDormir;
+    a.q = [];
+    a.wait = 0;
+    a.carry = 0;
+    if (indoDormir) a.visitas = [];
+  }
+  if (a.encontro && !a.q.length) { a.walk = 0; return; }
   if (a.wait && t < a.wait) { a.walk = 0; return; }
   a.wait = 0;
   let p = a.q[0];
   if (!p) {
-    const d = destinoIdeal(a);
+    let d = destinoIdeal(a);
+    while (!indoDormir && a.visitas?.length) {
+      const visita = a.visitas.shift();
+      const alvo = ag[visita.agenteId];
+      if (!alvo || alvo.projetoId !== a.projetoId) continue;
+      d = alvo.pontoVisita || [alvo.mesa[0] + (a.x < alvo.mesa[0] ? -24 : 24), alvo.mesa[1] + 4];
+      a.carry = visita.bastao ? 2 : 1;
+      break;
+    }
     if (d && Math.hypot(d[0] - a.x, d[1] - a.y) > 4) {
       const proj = projetos.find(x => x.id === a.projetoId);
       const geom = proj ? geometriasPorLote.get(proj.lote) : null;
       a.q = calcularRotaNoPredio(a.x, a.y, d[0], d[1], geom);
-      p = a.q[0];
-    } else {
-      a.walk = 0; a.carry = 0; return;
     }
+    if (a.carry) a.q.push({ w: 750 });
+    p = a.q[0];
   }
-  if (!p) return;
+  if (!p) { a.walk = 0; return; }
   if (p.w) { a.wait = t + p.w; a.q.shift(); a.carry = 0; return; }
   if (reduzirMovimento) {
     // Salta os pontos intermediários e mantém as pausas e o estado da tarefa.
@@ -6732,6 +7066,11 @@ function desenharPlacasSalasPredio(proj, geom) {
   for (const s of (proj.salas || [])) {
     const r = geom.salasMundo[s.id];
     if (!r) continue;
+    if (planta.destaque() === r) {
+      ctx.strokeStyle = '#ffca70';
+      ctx.lineWidth = 3 / cam.z;
+      ctx.strokeRect(r.x, r.y, r.w, r.h);
+    }
     const vip = s.id === 'presidencia';
     const membros = Object.values(ag).filter(a => {
       if (a.projetoId !== proj.id) return false;
@@ -6740,9 +7079,16 @@ function desenharPlacasSalasPredio(proj, geom) {
     });
     const ativo = membros.some(a => a.estado === 'trabalhando' || a.statusTipo === 'work');
     const padCoroa = vip ? 13 : 0;
-    const wTxt = Math.ceil(ctx.measureText(`${s.nome}  ${membros.length}`).width);
+    // Preserve o tamanho de leitura ao afastar a câmera, respeitando a largura da sala.
+    const escala = Math.min(3.125, Math.max(1, 1 / cam.z));
+    const nome = ctx.measureText(s.nome).width + 48 > (r.w - 6) / escala
+      ? s.nome.split(/ [·&-] /)[0].replace('Sala do Diretor Geral', 'Direção') : s.nome;
+    const wTxt = Math.min((r.w - 6) / escala - 28 - padCoroa, Math.ceil(ctx.measureText(`${nome}  ${membros.length}`).width));
     const w = wTxt + 28 + padCoroa;
-    const bx = r.x + (r.w - w) / 2, by = r.y - 13;
+    ctx.save();
+    ctx.translate(r.x + r.w / 2, r.y);
+    ctx.scale(escala, escala);
+    const bx = -w / 2, by = -13;
 
     ctx.fillStyle = vip ? 'rgba(24, 20, 14, 0.95)' : 'rgba(18, 21, 28, 0.92)';
     ctx.beginPath(); ctx.roundRect(bx, by, w, 21, 10); ctx.fill();
@@ -6756,75 +7102,13 @@ function desenharPlacasSalasPredio(proj, geom) {
     if (vip) { desenharCoroaPixel(ctx, tx, by + 6.5); tx += 13; }
     ctx.fillStyle = vip ? '#fef08a' : '#f1f5f9';
     ctx.textAlign = 'left';
-    ctx.fillText(s.nome, tx, by + 14.5);
+    ctx.fillText(nome, tx, by + 14.5, Math.max(1, wTxt - 10));
     ctx.fillStyle = vip ? '#facc15' : '#94a3b8';
     ctx.textAlign = 'right';
     ctx.fillText(String(membros.length), bx + w - 9, by + 14.5);
+    ctx.restore();
   }
   ctx.textAlign = 'left';
-}
-
-function desenharTrafegoCidade(t, solar, vista) {
-  if (configServidor.simulacao?.mostrarCarros === false) return;
-  const night = solar.night;
-  const faixas = cidade.viasHorizontais.flatMap(({ y, h }, i) => i % 2 === 0 ? [
-    { y: y + h * 0.2, vel: 0.065, dir: 1, cor: '#9f2c3f', teto: '#d97789' },
-    { y: y + h * 0.68, vel: 0.052, dir: -1, cor: '#2b548a', teto: '#6d98cf' }
-  ] : [
-    { y: y + h * 0.2, vel: 0.048, dir: 1, cor: '#a16220', teto: '#d9a45b' },
-    { y: y + h * 0.68, vel: 0.041, dir: -1, cor: '#24665c', teto: '#5ea397' }
-  ]);
-  for (let i = 0; i < faixas.length; i++) {
-    const f = faixas[i];
-    if (f.y + 32 < vista.y || f.y - 14 > vista.y + vista.h) continue;
-    for (const defasagem of [0, 2200, 4400]) {
-      const pos = ((t * f.vel + defasagem + i * 700) % (cidade.largura + 240)) - 120;
-      const cx = f.dir > 0 ? pos : (cidade.largura - pos);
-      if (cx + 124 < vista.x || cx - 74 > vista.x + vista.w) continue;
-      // Cones de farol branco/quente à frente no crepúsculo e à noite
-      if (night > 0.06) {
-        ctx.save();
-        const fx = f.dir > 0 ? cx + 45 : cx + 1;
-        const reach = 68 + 42 * night;
-        const g = ctx.createLinearGradient(fx, f.y + 9, fx + f.dir * reach, f.y + 9);
-        g.addColorStop(0, solar.corLuz);
-        g.addColorStop(1, '#ffe0a300');
-        ctx.globalAlpha = .39 * night;
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.moveTo(fx, f.y + 2);
-        ctx.lineTo(fx + f.dir * reach, f.y - 8);
-        ctx.lineTo(fx + f.dir * reach, f.y + 26);
-        ctx.lineTo(fx, f.y + 16);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
-      // Sombra suave no asfalto
-      ctx.fillStyle = 'rgba(0,0,0,0.34)';
-      ctx.fillRect(cx - 2, f.y + 7, 50, 17);
-      // Carroceria + rodas
-      ctx.fillStyle = f.cor;
-      ctx.fillRect(cx, f.y, 46, 18);
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(cx + 6, f.y + 16, 9, 4);
-      ctx.fillRect(cx + 31, f.y + 16, 9, 4);
-      // Cabine + para-brisas dianteiro e traseiro
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(cx + 9, f.y + 2, 28, 12);
-      ctx.fillStyle = f.teto;
-      ctx.fillRect(cx + 14, f.y + 3, 18, 10);
-      ctx.fillStyle = 'rgba(186, 230, 253, 0.72)';
-      ctx.fillRect(f.dir > 0 ? cx + 32 : cx + 9, f.y + 3, 5, 10);
-      // Faróis dianteiros + lanternas traseiras
-      ctx.fillStyle = '#fef3c7';
-      ctx.fillRect(f.dir > 0 ? cx + 44 : cx, f.y + 2, 2, 4);
-      ctx.fillRect(f.dir > 0 ? cx + 44 : cx, f.y + 12, 2, 4);
-      ctx.fillStyle = '#f87171';
-      ctx.fillRect(f.dir > 0 ? cx : cx + 44, f.y + 3, 2, 4);
-      ctx.fillRect(f.dir > 0 ? cx : cx + 44, f.y + 11, 2, 4);
-    }
-  }
 }
 
 function desenharAgenteNoMundo(a, t) {
@@ -6883,11 +7167,10 @@ function desenharPlaquetaAgente(a, t) {
 
   if (configServidor.simulacao?.mostrarBaloes !== false) {
     let balao = '';
-    if (a.carry === 2) balao = 'BASTÃO';
+    if (a.carry) balao = a.carry === 2 ? 'BASTÃO' : 'DELEGANDO';
     else if (a.estado === 'trabalhando') balao = 'ATUAÇÃO ' + '.'.repeat(1 + ((t / 280 | 0) % 3));
     else if (deitado && a.acordaEm) {
-      const r = Math.max(0, Math.ceil((a.acordaEm - Date.now()) / 1000));
-      balao = `Zzz ${String((r / 60) | 0).padStart(2, '0')}:${String(r % 60).padStart(2, '0')}`;
+      balao = `Zzz ${formatarContagemAte(a.acordaEm)}`;
     } else if (a.estado === 'exausto') balao = `${a.energia}%`;
 
     if (balao) {
@@ -6902,6 +7185,13 @@ function desenharPlaquetaAgente(a, t) {
     }
   }
 }
+
+const planta = criarPlanta($('minimapa-card'), sala => {
+  medirAreaMapa();
+  enquadramento = null;
+  enquadrarMapa({ x: sala.x - 30, y: sala.y - 42, w: sala.w + 60, h: sala.h + 84 }, 1.65, true);
+  canvas.focus({ preventScroll: true });
+});
 
 function obterProjecaoMinimapa() {
   const w = miniCanvas.width / dprMapa, h = miniCanvas.height / dprMapa;
@@ -6926,12 +7216,7 @@ function renderizarMinimapa() {
   miniCtx.beginPath();
   miniCtx.rect(0, 0, cidade.largura * escala, cidade.altura * escala);
   miniCtx.clip();
-  miniCtx.fillStyle = '#34453a';
-  miniCtx.fillRect(0, 0, cidade.largura * escala, cidade.altura * escala);
-
-  miniCtx.fillStyle = '#25282a';
-  for (const via of cidade.viasHorizontais) miniCtx.fillRect(0, via.y * escala, cidade.largura * escala, via.h * escala);
-  for (const via of cidade.viasVerticais) miniCtx.fillRect(via.x * escala, 0, via.w * escala, cidade.altura * escala);
+  pintarMiniArquipelago(miniCtx, cidade, escala);
   miniCtx.strokeStyle = 'rgba(203, 213, 225, 0.55)';
   miniCtx.lineWidth = 1;
   miniCtx.setLineDash([2, 2]);
@@ -7024,19 +7309,29 @@ miniCanvas.addEventListener('click', e => {
   else abrirModalConstruirLote(lt.idx);
 });
 
-function obterLoteNoPonto(x, y) {
+function obterLoteNoPonto(x, y, incluirPlaca = false) {
+  const livre = cidade.livre;
+  if (livre && incluirPlaca && Math.abs(x - livre.x - livre.w/2) * cam.z <= 39 &&
+    Math.abs(y - livre.y - livre.h/2) * cam.z <= 16) return livre;
   for (const terreno of cidade.parcelas.values()) {
     if (x >= terreno.x && x <= terreno.x + terreno.w && y >= terreno.y && y <= terreno.y + terreno.h)
       return cidade.lotes[terreno.idx];
   }
 }
 
+let ultimaPinturaMapa = -Infinity;
 function tick(t) {
   const reduzirMovimento = movimentoReduzido.matches;
   const tempoAnimacao = reduzirMovimento ? 0 : t;
+  encontros.atualizar(t);
   Object.values(ag).forEach(a => passoAgente(a, t, reduzirMovimento));
 
-  if (!$('aba-config').classList.contains('aberta')) {
+  // Preserve a simulação. Reduza apenas a pintura quando o mapa fica em segundo plano.
+  const coberto = $('modal-comunicacao').open || $('modal-fichas-entrega').open
+    || $('modal-onboarding').open || $('modal-ajuda').open || $('modal-lote').open;
+  const intervalo = coberto || !document.hasFocus() ? 250 : transicaoCamera || arrastando ? 0 : 1000 / 30 - 1;
+  if (!$('aba-config').classList.contains('aberta') && t - ultimaPinturaMapa >= intervalo) {
+    ultimaPinturaMapa = t;
     if ((window.devicePixelRatio || 1) !== dprMapa) ajustarCanvas();
     atualizarTransicaoCamera(t);
     limitarCamera();
@@ -7049,7 +7344,7 @@ function tick(t) {
     const dpr = dprMapa;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#47763a';
+    ctx.fillStyle = '#186884';
     ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
 
     ctx.save();
@@ -7063,20 +7358,18 @@ function tick(t) {
     }
     const solar = estadoSolar;
     const tema = document.documentElement.dataset.tema || 'ayllu';
-    const camadas = cacheMapa.obterCamadas(cidade, vista, cam.z * dpr, solar.night > 0.04, tema);
+    const camadas = cacheMapa.obterCamadas(cidade, vista, cam.z * dpr, solar.night > 0.04, tema, solar.night > .7);
 
     for (const tile of camadas.base) desenharCamadaMapa(ctx, tile, vista);
-    desenharSombrasDinamicasCidade(ctx, solar, camadas.meta.sombras, geometriasPorLote, vista);
+    desenharSombrasDinamicasCidade(ctx, solar, geometriasPorLote, vista);
+    animarArquipelago(ctx, cidade, vista, camadas, tempoAnimacao, configServidor.simulacao?.mostrarCarros !== false);
     const prediosVisiveis = [];
 
     for (const lt of cidade.visiveis) {
       const proj = projetosPorLote.get(lt.idx);
       const visivel = lt.x <= vista.x + vista.w && lt.x + lt.w >= vista.x &&
         lt.y <= vista.y + vista.h && lt.y + lt.h >= vista.y;
-      if (!proj) {
-        if (visivel) cacheMapa.desenharTerrenoDisponivel(ctx, lt, loteHoverIdx === lt.idx, cam.z, solar);
-        continue;
-      }
+      if (!proj) continue;
 
       const cameraSobreEsteLote = loteSobCamera === lt;
 
@@ -7092,7 +7385,7 @@ function tick(t) {
       prediosVisiveis.push(visivelAgora);
       // Desenhar interior se o telhado não estiver 100% fechado
       if (alphaTelhado[proj.id] < 0.99) {
-        ctx.drawImage(obterCanvasInteriorPredio(proj.porte), lt.x, lt.y);
+        ctx.drawImage(obterCanvasInteriorPredio(proj.porte, estiloProjeto(proj)), lt.x, lt.y);
         const agPredio = Object.values(ag).filter(a => a.projetoId === proj.id);
         desenharDetalhesDinamicosPredio(ctx, tempoAnimacao, geom, agPredio);
         agPredio.sort((a, b) => a.y - b.y).forEach(a => desenharAgenteNoMundo(a, tempoAnimacao));
@@ -7103,14 +7396,14 @@ function tick(t) {
       if (alphaTelhado[proj.id] > 0.02) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, alphaTelhado[proj.id]);
-        ctx.drawImage(obterCanvasTelhadoPredio(proj.porte), lt.x, lt.y);
+        ctx.drawImage(obterCanvasTelhadoPredio(proj.porte, estiloProjeto(proj)), lt.x, lt.y);
         ctx.restore();
       }
     }
 
     desenharIluminacaoEAnimacoesCidade(ctx, tempoAnimacao, solar, camadas, vista);
-    if (!reduzirMovimento) desenharTrafegoCidade(t, solar, vista);
     // Sinalização e fontes emissivas são compostas após a atmosfera.
+    if (cidade.livre) cacheMapa.desenharTerrenoDisponivel(ctx, cidade.livre, loteHoverIdx === cidade.livre.idx, cam.z);
     for (const { proj, geom, agentes } of prediosVisiveis) {
       const telhado = alphaTelhado[proj.id];
       if (telhado > .02 && solar.night > .04) {
@@ -7121,12 +7414,21 @@ function tick(t) {
       }
       if (!modoVisaoCidade && telhado <= .35) {
         desenharPlacasSalasPredio(proj, geom);
-        for (const agente of agentes) desenharPlaquetaAgente(agente, tempoAnimacao);
+        const encontro = encontros.ativos.get(proj.id);
+        for (const agente of agentes) {
+          if (encontro && Math.abs(agente.x - encontro.x) * cam.z < 190 && Math.abs(agente.y - encontro.y) * cam.z < 66) continue;
+          desenharPlaquetaAgente(agente, tempoAnimacao);
+        }
+        if (encontro) desenharEncontro(ctx, encontro, tempoAnimacao, cam.z, estilos[estiloProjeto(proj)]);
       }
     }
     ctx.restore();
     atualizarControlesMapa();
-    if (!modoVisaoCidade) renderizarMinimapa();
+    if (!modoVisaoCidade) {
+      const projeto = projetoAtivo();
+      if (projeto) planta.atualizar(projeto, geometriasPorLote.get(projeto.lote), ag, t);
+      renderizarMinimapa();
+    }
   }
   requestAnimationFrame(tick);
 }
@@ -7149,8 +7451,9 @@ window.addEventListener('pointermove', e => {
   const r = palco.getBoundingClientRect();
   const wx = (e.clientX - r.left - cam.x) / cam.z;
   const wy = (e.clientY - r.top - cam.y) / cam.z;
-  const lt = obterLoteNoPonto(wx, wy);
+  const lt = obterLoteNoPonto(wx, wy, true);
   loteHoverIdx = lt ? lt.idx : -1;
+  canvas.style.cursor = lt && (!projetosPorLote.has(lt.idx) || (alphaTelhado[projetosPorLote.get(lt.idx)?.id] ?? 1) > .45) ? 'pointer' : '';
 
   if (!arrastando) return;
   const dx = e.clientX - arrastando.x, dy = e.clientY - arrastando.y;
@@ -7176,7 +7479,7 @@ canvas.addEventListener('pointerup', e => {
   const wy = (e.clientY - r.top - cam.y) / cam.z;
 
   // 1. Verificar se clicou num lote
-  const lt = obterLoteNoPonto(wx, wy);
+  const lt = obterLoteNoPonto(wx, wy, true);
   if (lt) {
     const proj = projetosPorLote.get(lt.idx);
     if (!proj) {
@@ -7202,7 +7505,9 @@ canvas.addEventListener('pointerup', e => {
       sincronizarContextoProjetoUI();
     }
     selecionadoId = clicado.id;
-    if (painelCli.ativo()) {
+    if (clicado.fichaEntregaId) {
+      painelEntregas.abrirDaCidade(clicado.fichaEntregaId);
+    } else if (painelCli.ativo()) {
       $('inspetor').style.display = 'none';
       if ($('painel-cmd').classList.contains('recolhido')) definirChatDirRecolhido(false);
       abrirModoChat('cli', false);
@@ -7643,6 +7948,10 @@ window.addEventListener('keydown', e => {
     else if ($('pop-topbar-ias').classList.contains('aberto')) {
       fecharTodosPopovers();
       $('btn-topbar-ias').focus();
+    } else if ($('pop-uso').classList.contains('aberto')) {
+      fecharPopoverUso();
+    } else if ($('pop-prune').classList.contains('aberto')) {
+      fecharPopoverPrune();
     } else if (document.querySelector('.sb-popover.aberto')) fecharTodosPopovers();
     else if ($('painel-cmd').classList.contains('expandido')) alternarExpandirPrompt(false);
     else if (configAberta && $('cfg-busca-input').value.trim()) {

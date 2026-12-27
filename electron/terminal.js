@@ -53,6 +53,7 @@ export function registrarTerminal(ipcMain, validarEvento, resolver, iniciar = in
 
   function desligar(sessao) {
     if (porSlot.get(sessao.slot) === sessao) porSlot.delete(sessao.slot);
+    sessao.aoEncerrar?.();
     // Reservar o UUID até o descarregamento da janela evita redirecionar IPC atrasado.
     porId.set(sessao.sessaoId, null);
   }
@@ -77,14 +78,15 @@ export function registrarTerminal(ipcMain, validarEvento, resolver, iniciar = in
     const slot = chaveSlot(projetoId, agenteId);
     const anterior = porSlot.get(slot);
     if (anterior && anterior.frame !== frame) throw new Error('Sessão de outra janela.');
-    const resolvido = resolver(projetoId, cliId, agenteId);
+    const resolvido = resolver(projetoId, cliId, agenteId, sessaoId, Boolean(retomar || continuar));
     const { caminho, cwd, env, args: extraArgs = [] } = resolvido;
     const { bin, args } = comandoTerminal(caminho, cliId, retomar, process.platform, extraArgs, Boolean(continuar));
     if (anterior) encerrar(anterior);
     const pty = iniciar(bin, { name: 'xterm-256color', cwd, env, cols, rows }, args);
-    const sessao = { frame, sessaoId, projetoId, agenteId, slot, pty };
+    const sessao = { frame, sessaoId, projetoId, agenteId, slot, pty, aoEncerrar: resolvido.aoEncerrar };
     porSlot.set(slot, sessao);
     porId.set(sessaoId, sessao);
+    resolvido.aoIniciar?.();
     pty.onData(data => {
       if (porId.get(sessaoId) === sessao) frame.send('terminal:evento', { sessaoId, data });
     });

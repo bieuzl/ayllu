@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,11 +12,18 @@ type DiagnosticoPython = { estado: 'ausente' | 'antigo' | 'indisponivel' | 'pron
 const ausente: DiagnosticoPython = { estado: 'ausente', versao: null };
 export const agentesPrune = ['codex', 'claude', 'gemini', 'opencode', 'antigravity', 'all'] as const;
 export type AgentePrune = typeof agentesPrune[number];
-const statsSchema = z.object({
+const contagemSchema = z.object({
   runs: z.number().int().nonnegative(), compacted_runs: z.number().int().nonnegative(),
   raw_bytes: z.number().int().nonnegative(), out_bytes: z.number().int().nonnegative(),
-  saved_bytes: z.number().int().nonnegative(), estimated_tokens_saved: z.number().int().nonnegative()
+  saved_bytes: z.number().int().nonnegative(), estimated_tokens_saved: z.number().int().nonnegative(),
+  saved_pct: z.number().min(0).max(100)
 });
+const statsSchema = contagemSchema.extend({ tools: z.record(z.string().regex(/^[a-z0-9._ -]{1,32}$/), contagemSchema) });
+export type EscopoPrune = { projetoId: string; agenteId: string };
+
+function chaveEscopo({ projetoId, agenteId }: EscopoPrune) {
+  return createHash('sha256').update(JSON.stringify([projetoId, agenteId])).digest('hex');
+}
 
 export function candidatosPython(env: NodeJS.ProcessEnv, plataforma = process.platform): Invocacao[] {
   const windows = plataforma === 'win32';
@@ -48,7 +55,7 @@ export function injetarSkillPrune(prompt: string, skill: string) {
 
 function comandoCompativel(bin: string, args: readonly string[], interno: boolean) {
   const nome = path.basename(bin).toLowerCase().replace(/\.exe$/, '');
-  const [acao, alvo] = args;
+  const [acao, alvo] = nome === 'npm' && args[0] === '--silent' ? args.slice(1) : args;
   if (nome === 'git') return interno ? acao === 'diff' && args.includes('--stat') : acao === 'status' || acao === 'diff';
   if (nome === 'node') return acao === '--test';
   if (['npm', 'pnpm', 'yarn', 'bun'].includes(nome)) return acao === 'test' || (acao === 'run' && !!alvo && /^(?:test(?::[\w-]+)?|build|lint|typecheck)$/.test(alvo));
@@ -75,12 +82,24 @@ interface ProxyAtivo {
   chave: string;
 }
 
-export function criarServicoPrune({ pasta, dataDir, executor, habilitado, alvos, mudou }: {
+export function criarServicoPrune({ pasta, dataDir, executor, habilitado, alvos, mudou,
+  nivel = () => 'economico', proxyHabilitado = () => true }: {
+  nivel?: () => unknown; proxyHabilitado?: () => boolean;
   pasta: string; dataDir: string; executor: Executor; habilitado: () => boolean; alvos: () => string[]; mudou: () => void;
 }) {
-  const cli = path.join(pasta, 'plugins', 'prune-engine', 'cli.py');
+  const cli = path.join(pasta, 'ayllu_prune.py');
+  function perfil() {
+    const valor = nivel();
+    return valor === 'forte' || valor === 'maximo' ? valor : 'economico';
+  }
   const skill = fs.readFileSync(path.join(pasta, 'SKILL.md'), 'utf8');
+  const prefixo = process.platform === 'win32'
+    ? '& "$env:AYLLU_PRUNE_PYTHON" -I -B "$env:AYLLU_PRUNE_CLI"'
+    : '"$AYLLU_PRUNE_PYTHON" -I -B "$AYLLU_PRUNE_CLI"';
+  const instrucaoCli = `When AYLLU_PRUNE_CLI is set and no automatic hook handles the command, use ${prefixo} run -- <command> for noisy checks. Never wrap twice.`;
   const proxies = new Map<string, ProxyAtivo>();
+  const statsGlobais = path.join(dataDir, 'prune-stats.jsonl');
+  const pastaStatsAgentes = path.join(dataDir, 'prune-stats-agentes');
   const marcadorHooks = path.join(dataDir, `.ayllu-prune-${randomBytes(12).toString('hex')}`);
   let marcadorCriado = false;
   let python: Python | null = null;
@@ -91,13 +110,17 @@ export function criarServicoPrune({ pasta, dataDir, executor, habilitado, alvos,
   let erroProxy = false;
   let filaHooks = Promise.resolve();
 
-  function envPrune() {
-    return { ...executor.montarEnvCli(), PRUNE_STATS: '1', PRUNE_STATS_PATH: path.join(dataDir, 'prune-stats.jsonl') };
+  function caminhoStats(escopo?: EscopoPrune) {
+    return escopo ? path.join(pastaStatsAgentes, `${chaveEscopo(escopo)}.jsonl`) : statsGlobais;
   }
 
-  function executar(invocacao: Invocacao, args: readonly string[], cwd = dataDir) {
+  function envPrune(escopo?: EscopoPrune) {
+    return { ...executor.montarEnvCli(), AYLLU_PRUNE_NIVEL: perfil(), PRUNE_STATS: '1', PRUNE_STATS_PATH: caminhoStats(escopo) };
+  }
+
+  function executar(invocacao: Invocacao, args: readonly string[], cwd = dataDir, env = envPrune()) {
     return new Promise<string>((resolve, reject) => {
-      executor.execFileSeguro(invocacao.bin, [...invocacao.args, ...args], { cwd, env: envPrune(), timeout: 6000 }, (erro, out, stderr) => {
+      executor.execFileSeguro(invocacao.bin, [...invocacao.args, ...args], { cwd, env, timeout: 6000 }, (erro, out, stderr) => {
         if (erro) reject(new Error(stderr.trim().slice(0, 1200) || erro.message));
         else resolve(out || stderr);
       });
@@ -143,7 +166,7 @@ export function criarServicoPrune({ pasta, dataDir, executor, habilitado, alvos,
     const processo = executor.spawnSeguro(python.bin, [
       ...python.args, '-I', '-B', path.join(pasta, 'ayllu_proxy.py'), 'proxy', '--upstream', base,
       '--host', '127.0.0.1', '--port', '0'
-    ], { cwd: dataDir, env: { ...envPrune(), AYLLU_PRUNE_PROXY_KEY: chave } });
+    ], { cwd: dataDir, env: { ...envPrune(), AYLLU_PRUNE_ACTIVE_FILE: marcadorHooks, AYLLU_PRUNE_PROXY_KEY: chave, AYLLU_PRUNE_STATS_DIR: pastaStatsAgentes } });
     processo.stdin.on('error', () => {});
     processo.stdout.resume();
     const fim = new Promise<void>(resolve => processo.once('close', () => resolve()));
@@ -194,9 +217,15 @@ export function criarServicoPrune({ pasta, dataDir, executor, habilitado, alvos,
       await pararProxies();
       return;
     }
+    atualizarMarcador();
+    erroProxy = false;
+    if (!proxyHabilitado()) {
+      await pararProxies();
+      return;
+    }
     const removidos = [...proxies].filter(([base]) => !bases.has(base));
     await Promise.all(removidos.map(([base, proxy]) => pararProxy(base, proxy)));
-    if (!habilitado() || encerrando) return;
+    if (!habilitado() || !proxyHabilitado() || encerrando) return;
     await Promise.allSettled([...bases].map(async base => iniciarProxy(base)?.pronto));
   }
 
@@ -217,17 +246,18 @@ export function criarServicoPrune({ pasta, dataDir, executor, habilitado, alvos,
     return pendente;
   }
 
-  async function rotear(baseOriginal: string) {
-    if (!habilitado() || encerrando) return;
+  async function rotear(baseOriginal: string, agente?: EscopoPrune) {
+    if (!habilitado() || !proxyHabilitado() || encerrando) return;
     const base = baseHttpPrune(baseOriginal);
     if (!base) return;
     await verificar();
-    if (!habilitado() || encerrando || !python) return;
+    if (!habilitado() || !proxyHabilitado() || encerrando || !python) return;
     try {
       const proxy = iniciarProxy(base);
       if (!proxy) return;
       const porta = await proxy.pronto;
-      if (habilitado() && proxies.get(base) === proxy) return { base: `http://127.0.0.1:${porta}`, chave: proxy.chave };
+      if (habilitado() && proxyHabilitado() && proxies.get(base) === proxy) return { base: `http://127.0.0.1:${porta}`, chave: proxy.chave,
+        escopo: agente ? chaveEscopo(agente) : undefined };
     } catch { erroProxy = true; mudou(); }
   }
 
@@ -238,19 +268,53 @@ export function criarServicoPrune({ pasta, dataDir, executor, habilitado, alvos,
     return { bin: python.bin, args: [...python.args, '-I', '-B', cli, 'run', '--', comando, ...args], env: envPrune() };
   }
 
-  function ambienteAgente() {
-    if (!habilitado() || !python || encerrando) return;
-    if (!marcadorCriado) {
-      fs.writeFileSync(marcadorHooks, '', { flag: 'wx', mode: 0o600 });
-      marcadorCriado = true;
-    }
-    return { ...envPrune(), AYLLU_PRUNE_ACTIVE_FILE: marcadorHooks, AYLLU_PRUNE_HOOKS: '1' };
+  let ultimoPerfil = '';
+  function atualizarMarcador() {
+    const valor = perfil();
+    if (marcadorCriado && ultimoPerfil === valor) return;
+    fs.writeFileSync(marcadorHooks, valor, { flag: marcadorCriado ? 'w' : 'wx', mode: 0o600 });
+    marcadorCriado = true;
+    ultimoPerfil = valor;
   }
 
-  async function stats() {
-    if (!fs.existsSync(path.join(dataDir, 'prune-stats.jsonl'))) return null;
+  function ambienteAgente(escopo?: EscopoPrune) {
+    if (!habilitado() || !python || encerrando) return;
+    atualizarMarcador();
+    return { ...envPrune(escopo), AYLLU_PRUNE_PYTHON: python.bin, AYLLU_PRUNE_CLI: cli,
+      AYLLU_PRUNE_ACTIVE_FILE: marcadorHooks, AYLLU_PRUNE_HOOKS: '1' };
+  }
+
+  async function testarCompactacao() {
+    const py = python;
+    if (!py || encerrando) throw new Error('Python 3.10+ indisponível.');
+    const amostra = String.raw`print("TAP version 13")
+for n in range(12):
+    print(f"# INFO etapa de preparação da amostra {n}")
+for n in range(1, 101):
+    print(f"ok {n} - amostra {n}\n  ---\n  duration_ms: 1\n  ...")
+print("1..100\n# tests 100\n# suites 0\n# pass 100\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 100")`;
+    const temporario = await fs.promises.mkdtemp(path.join(dataDir, 'prune-teste-'));
+    try {
+      const arquivo = path.join(temporario, 'stats.jsonl');
+      const saida = await executar(py, ['-I', '-B', cli, 'run', '--', py.bin, ...py.args, '-I', '-B', '-c', amostra],
+        temporario, { ...envPrune(), PRUNE_STATS_PATH: arquivo });
+      const dados = z.object({
+        raw_bytes: z.number().int().positive(), out_bytes: z.number().int().positive(), status: z.literal(0)
+      }).parse(JSON.parse(await fs.promises.readFile(arquivo, 'utf8')));
+      if (!saida.includes('# pass 100') || !saida.includes('# fail 0') || Buffer.byteLength(saida) !== dados.out_bytes) {
+        throw new Error('Saída de diagnóstico inesperada.');
+      }
+      return { antes: dados.raw_bytes, depois: dados.out_bytes };
+    } finally {
+      await fs.promises.rm(temporario, { recursive: true, force: true });
+    }
+  }
+
+  async function stats(escopo?: EscopoPrune) {
+    if (!fs.existsSync(caminhoStats(escopo)) && (escopo || !fs.existsSync(pastaStatsAgentes))) return null;
     if (!python) throw new Error('Python indisponível para consultar as estatísticas do PRUNE.');
-    const dados = statsSchema.parse(JSON.parse(await executar(python, ['-I', '-B', cli, 'stats', '--json'])));
+    const args = escopo ? [cli, 'stats', '--json'] : [path.join(pasta, 'ayllu_stats.py'), pastaStatsAgentes];
+    const dados = statsSchema.parse(JSON.parse(await executar(python, ['-I', '-B', ...args], dataDir, envPrune(escopo))));
     return dados.runs ? dados : null;
   }
 
@@ -273,8 +337,8 @@ export function criarServicoPrune({ pasta, dataDir, executor, habilitado, alvos,
 
   function estado() {
     const ativo = habilitado();
-    return { ativo, skill: ativo, engine: ativo && !!python, python: diagnostico, verificado,
-      proxy: ativo && [...proxies.values()].some(item => item.porta), alvos: new Set(alvos().map(baseHttpPrune).filter(Boolean)).size, erroProxy };
+    return { ativo, nivel: perfil(), proxyHabilitado: proxyHabilitado(), skill: ativo, engine: ativo && !!python, python: diagnostico, verificado,
+      proxy: ativo && proxyHabilitado() && [...proxies.values()].some(item => item.porta), alvos: new Set(alvos().map(baseHttpPrune).filter(Boolean)).size, erroProxy };
   }
 
   async function encerrar() {
@@ -285,6 +349,10 @@ export function criarServicoPrune({ pasta, dataDir, executor, habilitado, alvos,
     await filaHooks;
   }
 
-  return { estado, verificar, sincronizar, rotear, prepararComando, ambienteAgente, stats, hooks, encerrar,
-    injetar: (prompt: string) => habilitado() ? injetarSkillPrune(prompt, skill) : prompt };
+  return { estado, verificar, sincronizar, rotear, prepararComando, ambienteAgente, stats, testarCompactacao, hooks, encerrar,
+    injetar(prompt: string) {
+      if (!habilitado()) return prompt;
+      const texto = injetarSkillPrune(prompt, skill);
+      return python && !texto.includes(instrucaoCli) ? texto + '\n\n' + instrucaoCli : texto;
+    } };
 }

@@ -83,8 +83,8 @@ test('adaptador HTTP propaga o motivo do abort e mantém o erro de rate limit', 
   ctrl.abort(timeout);
   await rejeicao;
 
-  fetchMock.mock.mockImplementation(async () => new Response(null, { status: 429 }));
-  await assert.rejects(ad.openai('Pergunta', undefined, {}), Limite);
+  fetchMock.mock.mockImplementation(async () => new Response(null, { status: 429, headers: { 'Retry-After': '18000' } }));
+  await assert.rejects(ad.openai('Pergunta', undefined, {}), erro => erro instanceof Limite && erro.retryAfterMin === 300);
 });
 
 test('adaptador CLI valida o projeto e o comando, e passa o prompt como argumento literal', async t => {
@@ -98,7 +98,7 @@ test('adaptador CLI valida o projeto e o comando, e passa o prompt como argument
 
   const texto = 'Sistema\n\nPergunta "com aspas" & barra | espaço';
   assert.deepEqual(await ad.cli(texto.split('\n\n')[1], undefined, config, cwd), {
-    texto, tokens: Math.ceil(texto.length * 2 / 4)
+    texto, tokens: Math.ceil(texto.length * 2 / 4), estimado: true
   });
   assert.equal(comandosVerificados.at(-1), `${process.execPath} -e ${script} --`);
   assert.equal(executorCli.contarFilhos(), 0);

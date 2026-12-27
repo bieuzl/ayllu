@@ -181,7 +181,7 @@ function criarJanelaPrincipal(urlLocal) {
     minHeight: 680,
     backgroundColor: '#09090b',
     title: 'Ayllu',
-    icon: path.join(APP_ROOT, 'build', 'icon.png'),
+    icon: path.join(APP_ROOT, 'build', ehMac ? 'icon-mac.png' : 'icon.png'),
     titleBarStyle: ehMac ? 'hiddenInset' : 'default',
     trafficLightPosition: ehMac ? { x: 14, y: 14 } : undefined,
     show: false,
@@ -285,6 +285,7 @@ if (!lockOk) {
 
   app.whenReady().then(async () => {
     try {
+      if (process.platform === 'darwin') app.dock?.setIcon(path.join(APP_ROOT, 'build', 'icon-mac.png'));
       const info = await iniciarBackendEmbutido();
       registrarCspSessao(info.porta);
       registrarIpcSeguranca();

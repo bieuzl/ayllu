@@ -2,9 +2,19 @@
 export function criarRotulosMapa(camada, visitar) {
   const botoes = new Map();
   let lugares = [], listaAnterior, geometriasAnteriores, ativoAnterior;
+  let panoramaAnterior;
+  const en = navigator.language.toLowerCase().startsWith('en');
+  function atividade(p) {
+    if (p.precisamDeVoce) return en ? 'Needs review' : 'Revisão pendente';
+    if (p.trabalhandoQtd) return en ? `${p.trabalhandoQtd} working` : `${p.trabalhandoQtd} em execução`;
+    if (p.filaTamanho) return en ? `${p.filaTamanho} queued` : `${p.filaTamanho} na fila`;
+    if (p.dormindoQtd) return en ? `${p.dormindoQtd} resting` : `${p.dormindoQtd} em descanso`;
+    const n = p.agentes?.length ?? 0;
+    return `${n} ${en ? 'agent' : 'agente'}${n === 1 ? '' : 's'}`;
+  }
   let ultimaVista = '';
 
-  function sincronizar(projetos, geometrias, ativo) {
+  function sincronizar(projetos, geometrias, ativo, panorama) {
     for (const [id, botao] of botoes) {
       if (projetos.some(p => p.id === id)) continue;
       botao.remove();
@@ -19,18 +29,20 @@ export function criarRotulosMapa(camada, visitar) {
         botao.type = 'button';
         botao.hidden = true;
         botao.dataset.projetoMapa = p.id;
-        botao.append(document.createElement('span'));
+        botao.append(document.createElement('span'), document.createElement('small'));
         botao.addEventListener('click', () => visitar(p.id));
         botoes.set(p.id, botao);
         camada.append(botao);
       }
-      const estado = p.precisamDeVoce ? 'Aguardando revisão' : p.trabalhandoQtd ? 'Em execução' : '';
+      const estado = atividade(p);
+      botao.lastElementChild.textContent = estado;
+      botao.lastElementChild.hidden = !panorama;
       botao.firstElementChild.textContent = p.nome;
       botao.title = [p.nome, estado].filter(Boolean).join(' · ');
-      botao.setAttribute('aria-label', 'Ir para ' + botao.title);
+      botao.setAttribute('aria-label', (en ? 'Go to ' : 'Ir para ') + botao.title);
       if (p.id === ativo) botao.setAttribute('aria-current', 'true');
       else botao.removeAttribute('aria-current');
-      botao.dataset.estado = p.precisamDeVoce ? 'revisao' : p.trabalhandoQtd ? 'trabalho' : '';
+      botao.dataset.estado = p.precisamDeVoce ? 'revisao' : p.trabalhandoQtd ? 'trabalho' : p.filaTamanho ? 'fila' : '';
       const prioridade = p.id === ativo ? 3 : p.precisamDeVoce ? 2 : p.trabalhandoQtd ? 1 : 0;
       return [{ botao, predio, prioridade }];
     }).sort((a, b) => b.prioridade - a.prioridade);
@@ -40,8 +52,10 @@ export function criarRotulosMapa(camada, visitar) {
   }
 
   function atualizar(projetos, geometrias, ativo, area, camera, panorama) {
-    if (listaAnterior !== projetos || geometriasAnteriores !== geometrias || ativoAnterior !== ativo) {
-      sincronizar(projetos, geometrias, ativo);
+    if (listaAnterior !== projetos || geometriasAnteriores !== geometrias || ativoAnterior !== ativo || panoramaAnterior !== panorama) {
+      camada.classList.toggle('panoramica', panorama);
+      sincronizar(projetos, geometrias, ativo, panorama);
+      panoramaAnterior = panorama;
       listaAnterior = projetos;
       geometriasAnteriores = geometrias;
       ativoAnterior = ativo;
@@ -52,7 +66,7 @@ export function criarRotulosMapa(camada, visitar) {
     if (vista === ultimaVista) return;
     ultimaVista = vista;
 
-    const altura = 28;
+    const altura = panorama ? 45 : 28;
     const ocupados = [];
     for (const { botao, predio, largura } of lugares) {
       const esquerda = Math.max(x, cx + predio.x * z);
@@ -66,7 +80,7 @@ export function criarRotulosMapa(camada, visitar) {
       const centro = (esquerda + direita) / 2;
       const px = Math.max(x + 4, Math.min(x + w - largura - 4, centro - largura / 2));
       const meio = (topo + base - altura) / 2;
-      const posicoes = panorama || z < .32 ? [meio, base + 5, topo - altura - 5] : [base + 5, topo - altura - 5, meio];
+      const posicoes = [base + 5, topo - altura - 5, meio];
       const py = posicoes.map(p => Math.round(Math.max(y, Math.min(y + h - altura, p))))
         .find(p => ocupados.every(o => px + largura + 8 <= o.x || o.x + o.w + 8 <= px ||
           p + altura + 5 <= o.y || o.y + altura + 5 <= p));
@@ -78,5 +92,5 @@ export function criarRotulosMapa(camada, visitar) {
     }
   }
 
-  return { atualizar };
+  return { atualizar, invalidar: () => { listaAnterior = undefined; } };
 }

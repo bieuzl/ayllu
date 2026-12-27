@@ -180,6 +180,7 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       await expect(loc('#aba-config')).toHaveClass(/aberta/);
 
       for (const [termo, destino] of [
+        ['super forte', '#prune-maximo'],
         ['diretorios extras', '#amb-extrapath'],
         ['tokens por ciclo', '#orq-teto-padrao'],
         ['volume', '#sub-ger-notif #sim-vol'],
@@ -267,11 +268,29 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       await expect(row).toHaveCount(0);
       assert.doesNotMatch(fs.readFileSync(path.join(memoryPath, 'rules.md'), 'utf8'), /transações/);
 
-      await nav('pane-prune');
+      await click('#btn-voltar-app');
+      await edit('#prune-toggle', control => control.check());
+      await click('#btn-topbar-prune');
+      await expect(loc('#prune-resumo-estado')).toContainText('Todos os projetos');
+      await click('#pop-prune-config');
       await click('#prune-verificar');
       await expect(loc('#prune-python')).toHaveText(/^Python 3\.\d+\.\d+/);
-      await edit('#prune-toggle', control => control.check());
       await expect(loc('#prune-engine')).toHaveText('Ativo');
+      await click('#prune-maximo');
+      await expect(loc('#confirm-cancel')).toBeFocused();
+      await expect(loc('#confirm-msg')).toContainText('afetar as respostas');
+      await click('#confirm-cancel');
+      await expect(loc('#prune-economico')).toBeChecked();
+      for (const modo of ['forte', 'maximo']) {
+        await click('#prune-' + modo);
+        await click('#confirm-ok');
+        await expect(loc('#prune-' + modo)).toBeChecked();
+        await expect(loc('#prune-aviso')).toBeVisible();
+      }
+      await edit('#prune-proxy-toggle', control => control.uncheck());
+      await expect(loc('#prune-proxy')).toHaveText('Desligado');
+      await click('#prune-testar');
+      await expect(loc('#prune-resultado')).toContainText('% de redução');
       await edit('#prune-agente', control => control.selectOption('claude'));
       await click('#prune-aplicar');
       await expect(loc('#prune-hooks')).toContainText('1 instalado');
@@ -304,6 +323,12 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       await expect(loc('[data-pane="pane-checklist"]')).toBeHidden();
       await nav('pane-prune');
       await expect(loc('#prune-toggle')).toBeChecked();
+      await loc('#cfg-busca-input').fill('proxy');
+      await loc('#cfg-busca-local').check();
+      await expect(loc('#cfg-lista-resultados button').first()).toContainText('Proxy local de API');
+      await loc('#cfg-busca-input').press('Escape');
+      await expect(loc('#prune-maximo')).toBeChecked();
+      await expect(loc('#prune-proxy-toggle')).not.toBeChecked();
       await nav('pane-atualizacoes');
       await expect(loc('#update-auto')).toBeEnabled();
       await expect(loc('#update-auto')).not.toBeChecked();

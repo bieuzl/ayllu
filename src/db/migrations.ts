@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 7;
 
 function criarSchemaV1(db: DatabaseSync) {
   db.exec(`
@@ -295,6 +295,37 @@ export function aplicarMigracoes(db: DatabaseSync) {
     if (versao < 5) {
       migrarParaV5(db);
       registrar.run(5, Date.now());
+    }
+    if (versao < 6) {
+      db.exec('ALTER TABLE tasks_runs ADD COLUMN entrega_json TEXT');
+      registrar.run(6, Date.now());
+    }
+    if (versao < 7) {
+      db.exec(`
+        CREATE TABLE project_agent_messages (
+          id TEXT PRIMARY KEY,
+          project_id TEXT NOT NULL,
+          sender_id TEXT NOT NULL,
+          sender_name TEXT NOT NULL,
+          recipient_id TEXT NOT NULL,
+          recipient_name TEXT NOT NULL,
+          kind TEXT NOT NULL CHECK (kind IN ('mensagem', 'consulta', 'resposta')),
+          state TEXT NOT NULL CHECK (state IN ('enviada', 'aguardando', 'respondida', 'indisponivel')),
+          body TEXT NOT NULL,
+          reply_to TEXT,
+          created_at INTEGER NOT NULL
+        );
+        CREATE INDEX idx_agent_messages_project ON project_agent_messages(project_id, created_at DESC);
+        CREATE INDEX idx_agent_messages_inbox ON project_agent_messages(project_id, recipient_id, created_at DESC);
+        CREATE TRIGGER responder_consulta_agente AFTER INSERT ON project_agent_messages
+        WHEN NEW.kind = 'resposta'
+        BEGIN
+          UPDATE project_agent_messages SET state = 'respondida'
+          WHERE id = NEW.reply_to AND project_id = NEW.project_id AND kind = 'consulta'
+            AND sender_id = NEW.recipient_id AND recipient_id = NEW.sender_id;
+        END;
+      `);
+      registrar.run(7, Date.now());
     }
     db.exec('COMMIT');
     return SCHEMA_VERSION;

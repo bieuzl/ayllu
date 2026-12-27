@@ -7,6 +7,7 @@ import type { criarServicoIntegracoes } from './integrations.js';
 import type { criarOrquestradorProjetos } from './orchestrator.js';
 import type { ContaRuntime, ProjetoRuntime } from './project-runtime.js';
 import { obterIpLan } from './system-resources.js';
+import type { CotasProvedor } from './provider-usage.js';
 
 interface DependenciasSnapshot {
   PROJETOS: ReadonlyMap<string, ProjetoRuntime>;
@@ -19,11 +20,12 @@ interface DependenciasSnapshot {
   obterResumoBanco: () => object;
   clisDetectadas: ReturnType<ReturnType<typeof criarFerramentasCli>['obterClisDetectadas']>;
   integracoesStatus: ReturnType<ReturnType<typeof criarServicoIntegracoes>['obterIntegracoesStatus']>;
+  cotasProvedores?: Record<string, CotasProvedor>;
 }
 
 export function montarSnapshotCidade({
   PROJETOS, CONTAS, config, serializarProjeto, contaEstaPronta, versao,
-  obterResumoBanco, clisDetectadas, integracoesStatus, onboarding
+  obterResumoBanco, clisDetectadas, integracoesStatus, onboarding, cotasProvedores
 }: DependenciasSnapshot) {
   const projs = [...PROJETOS.values()].sort((a, b) => a.lote - b.lote).map(serializarProjeto);
   const primeiro = projs[0];
@@ -48,6 +50,7 @@ export function montarSnapshotCidade({
     agentProfiles: AGENT_PROFILES,
     integracoesStatus,
     contas: contasSnap,
+    cotasProvedores,
     projetos: projs,
     // Compatibilidade direta para painéis que leem o 1º projeto como fallback
     salas: primeiro?.salas || [],

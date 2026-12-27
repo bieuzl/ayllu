@@ -319,7 +319,7 @@ function prepararContas(valor: unknown, contas: Readonly<Record<string, ContaRun
     .filter(c => !(c.adapter === 'cli' && MOTORES_SISTEMA_BLOQUEADOS.has(String(c.comando || '').trim())))
     .map(c => {
       const anterior = contas[String(c.id)];
-      const { temApiKeyLocal, chaveDefinida, pronta, limparApiKey, tokensUsados, ...limpo } = c;
+      const { temApiKeyLocal, chaveDefinida, pronta, limparApiKey, tokensUsados, tokensEstimados, ...limpo } = c;
       if (limparApiKey) limpo.apiKey = '';
       else if (!limpo.apiKey && anterior?.apiKey) limpo.apiKey = anterior.apiKey;
       return limpo as unknown as ContaConfig;
@@ -429,7 +429,12 @@ export function criarEstadoConfig(carregarConfigCompleta: () => unknown, vault: 
     cfg.perfisCli = normalizarPerfisCli({ ...perfis(), ...(nc.perfisCli || {}) });
     if (nc.notificacoes && typeof nc.notificacoes === 'object') cfg.notificacoes = { ...notif(), ...nc.notificacoes };
     if (nc.aparencia && typeof nc.aparencia === 'object') cfg.aparencia = { ...apar(), ...nc.aparencia };
-    if (nc.sistema && typeof nc.sistema === 'object') cfg.sistema = { ...sis(), ...nc.sistema };
+    if (nc.sistema && typeof nc.sistema === 'object') {
+      // As preferências do Prune são salvas imediatamente, fora do rascunho geral.
+      const sistema: Record<string, unknown> = { ...nc.sistema };
+      for (const chave of ['pruneAtivo', 'pruneNivel', 'pruneProxy']) delete sistema[chave];
+      cfg.sistema = { ...sis(), ...sistema };
+    }
     if (Array.isArray(nc.comandosRapidos)) cfg.comandosRapidos = nc.comandosRapidos.slice(0, 40);
     if (Array.isArray(nc.skills)) cfg.skills = normalizarSkills(nc.skills);
     if (Array.isArray(nc.mcps)) cfg.mcps = normalizarMcps(nc.mcps);

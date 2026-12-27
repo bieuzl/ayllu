@@ -4,16 +4,16 @@
 
 <h1 align="center">Ayllu</h1>
 
-<p align="center"><strong>Uma cidade para seus agentes de IA.</strong><br>Delegue trabalho entre projetos locais e veja quem está executando, o que está na fila e quando intervir.</p>
+<p align="center"><strong>Uma ilha para cada projeto.</strong><br>Abra uma pasta local, escolha um agente e acompanhe o trabalho do terminal até a verificação da entrega.</p>
 
 <p align="center"><a href="README.md">English</a> | <strong>Português (BR)</strong></p>
 
 <p align="center">
-  <a href="https://github.com/bieuzl/ayllu/releases/tag/v2.3.0"><img src="https://img.shields.io/badge/Release-v2.3.0-blue" alt="Release v2.3.0"></a>
+  <a href="https://github.com/bieuzl/ayllu/releases/tag/v2.4.0"><img src="https://img.shields.io/badge/Release-v2.4.0-blue" alt="Release v2.4.0"></a>
   <a href="https://github.com/bieuzl/ayllu/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/bieuzl/ayllu/ci.yml?branch=main&amp;label=CI" alt="Status do CI na main"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/bieuzl/ayllu?label=License" alt="Licença MIT"></a>
-  <a href="#macos"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v2.3.0/Ayllu-2.3.0-mac-arm64.dmg?label=macOS%20arm64" alt="Downloads do DMG macOS arm64"></a>
-  <a href="#windows"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v2.3.0/Ayllu-Setup-2.3.0-win-x64.exe?label=Windows%20x64" alt="Downloads do instalador Windows x64"></a>
+  <a href="#macos"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v2.4.0/Ayllu-2.4.0-mac-arm64.dmg?label=macOS%20arm64" alt="Downloads do DMG macOS arm64"></a>
+  <a href="#windows"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v2.4.0/Ayllu-Setup-2.4.0-win-x64.exe?label=Windows%20x64" alt="Downloads do instalador Windows x64"></a>
   <a href="https://github.com/bieuzl/ayllu/releases"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/total?label=Downloads" alt="Total de downloads das releases no GitHub"></a>
 </p>
 
@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/ayllu-city.png" width="1440" alt="Atlas Studio aberto na cidade 2.5D, com salas, um agente em atividade e o minimapa">
+  <img src="docs/images/archipelago.png" width="1440" alt="Panorâmica do Ayllu com sedes em ilhas ligadas por pontes, contagem de agentes e uma ilha para o próximo projeto">
 </p>
 
 ## Índice
@@ -33,7 +33,9 @@
   - [macOS](#macos) · [Windows](#windows) · [Verificar SHA-256](#verificar-sha-256) · [Atualizar](#atualizar-o-app-desktop)
 - [Primeiros passos](#primeiros-passos)
 - [Conceitos e recursos](#conceitos-e-recursos)
-  - [Cidade 2.5D e projetos com vários agentes](#cidade-25d-e-projetos-com-vários-agentes)
+  - [Ilhas e salas dos projetos](#ilhas-e-salas-dos-projetos)
+  - [Terminais e comunicação da equipe](#terminais-e-comunicação-da-equipe)
+  - [Uso, cotas e Prune](#uso-cotas-e-prune)
   - [Chat, Tarefa e Auto](#chat-tarefa-e-auto)
   - [Ferramentas do projeto](#ferramentas-do-projeto)
   - [Matriz de provedores](#matriz-de-provedores)
@@ -47,14 +49,14 @@
   - [Executar localmente](#executar-localmente) · [Checagem de tipos e testes](#checagem-de-tipos-e-testes) · [Scripts do pacote](#scripts-do-pacote) · [Empacotar instaladores localmente](#empacotar-instaladores-localmente)
 - [Solução de problemas e perguntas frequentes](#solução-de-problemas-e-perguntas-frequentes)
 - [Roadmap](#roadmap)
-  - [Já entregue até a v2.3.0](#já-entregue-até-a-v230) · [Propostas futuras](#propostas-futuras)
+  - [Já entregue até a v2.4.0](#já-entregue-até-a-v240) · [Propostas futuras](#propostas-futuras)
 - [Contribuição, segurança e licença](#contribuição-segurança-e-licença)
 
 ## Visão geral e por que usar o Ayllu
 
 Quando você executa vários agentes em abas de terminal, dá trabalho lembrar qual pasta cada sessão usa, qual modelo recebeu um pedido e se uma execução ainda está ativa, espera aprovação ou já terminou. Adicionar uma API remota ou um modelo local cria mais um lugar para acompanhar credenciais, configurações e resultados.
 
-O Ayllu representa cada pasta de projeto local como um edifício em uma cidade 2.5D. Dentro do edifício, as salas agrupam agentes por função. A aba **Equipe** recebe os pedidos do projeto ativo, e a cidade mostra os agentes encarregados. No mesmo espaço, você pode fazer uma pergunta, encaminhar uma tarefa a um setor ou agente, revisar um prompt e inspecionar a execução de uma CLI.
+Cada pasta de projeto ganha uma ilha no Ayllu. Clique no prédio para ver a equipe organizada por função. Selecione um agente para trabalhar no terminal dele ou peça ao Diretor que delegue a tarefa. Cada projeto tem diretório de trabalho, equipe e fila próprios.
 
 Um projeto pode usar motores diferentes por agente. A interface, a orquestração e o armazenamento rodam na sua máquina. Uma CLI instalada pode recorrer ao próprio serviço remoto, uma conexão por API envia pedidos ao endpoint configurado e uma instância local do Ollama pode fazer a inferência na própria máquina.
 
@@ -63,19 +65,19 @@ Um projeto pode usar motores diferentes por agente. A interface, a orquestraçã
 | Encontrar a execução que pede sua atenção | Escolha o edifício na **Panorâmica** e veja o minimapa e o painel **Atividade**. Abra o prompt pendente pelo indicador de revisão se a tarefa estiver em revisão. |
 | Passar de uma pergunta para o trabalho no projeto | Pergunte em **Conversar**, mude para **Delegar tarefa** no campo de envio e escolha o roteamento automático, uma sala ou um desenvolvedor. |
 | Ver o que o agente executou | Abra **Detalhes** pelo andamento ou pela resposta correspondente em **Equipe** para ver o resumo do comando, a saída e o resultado da execução da CLI. |
-| Retomar o trabalho em outro repositório | Troque de projeto pelo seletor da cidade. Cada projeto tem equipe, diretório de trabalho e fila próprios. |
+| Acompanhar o consumo | Abra **Prune** para comparar a saída dos comandos antes e depois da compactação. Consulte as cotas dos provedores em **Uso**. |
 
-Na captura de abertura, **Atlas Studio** é o edifício selecionado. A barra lateral mostra **Dev Alfa** trabalhando na engenharia de core. O minimapa marca o lote do projeto como ativo e mantém visíveis os projetos vizinhos.
+Na panorâmica acima, clique no nome de um projeto para entrar no prédio. Selecione **+ Projeto** na ilha livre para vincular outra pasta.
 
 ## Instalação
 
-| Plataforma | Download da v2.3.0 | Para que serve |
+| Plataforma | Download da v2.4.0 | Para que serve |
 | --- | --- | --- |
-| macOS Apple Silicon (arm64) | [DMG](https://github.com/bieuzl/ayllu/releases/download/v2.3.0/Ayllu-2.3.0-mac-arm64.dmg) | Arrastar o Ayllu da imagem de disco para Aplicativos. |
-| macOS Apple Silicon (arm64) | [ZIP](https://github.com/bieuzl/ayllu/releases/download/v2.3.0/Ayllu-2.3.0-mac-arm64.zip) | Extrair o pacote do aplicativo a partir de um arquivo compactado. |
-| Windows (x64) | [Instalador NSIS](https://github.com/bieuzl/ayllu/releases/download/v2.3.0/Ayllu-Setup-2.3.0-win-x64.exe) | Escolher a pasta de instalação e criar um atalho na área de trabalho. |
-| Windows (x64) | [EXE portátil](https://github.com/bieuzl/ayllu/releases/download/v2.3.0/Ayllu-2.3.0-win-x64-portable.exe) | Abrir diretamente, sem executar um instalador. |
-| Ambas as plataformas | [SHA256SUMS.txt](https://github.com/bieuzl/ayllu/releases/download/v2.3.0/SHA256SUMS.txt) | Comparar o hash SHA-256 do download com o valor publicado. |
+| macOS Apple Silicon (arm64) | [DMG](https://github.com/bieuzl/ayllu/releases/download/v2.4.0/Ayllu-2.4.0-mac-arm64.dmg) | Arrastar o Ayllu da imagem de disco para Aplicativos. |
+| macOS Apple Silicon (arm64) | [ZIP](https://github.com/bieuzl/ayllu/releases/download/v2.4.0/Ayllu-2.4.0-mac-arm64.zip) | Extrair o pacote do aplicativo a partir de um arquivo compactado. |
+| Windows (x64) | [Instalador NSIS](https://github.com/bieuzl/ayllu/releases/download/v2.4.0/Ayllu-Setup-2.4.0-win-x64.exe) | Escolher a pasta de instalação e criar um atalho na área de trabalho. |
+| Windows (x64) | [EXE portátil](https://github.com/bieuzl/ayllu/releases/download/v2.4.0/Ayllu-2.4.0-win-x64-portable.exe) | Abrir diretamente, sem executar um instalador. |
+| Ambas as plataformas | [SHA256SUMS.txt](https://github.com/bieuzl/ayllu/releases/download/v2.4.0/SHA256SUMS.txt) | Comparar o hash SHA-256 do download com o valor publicado. |
 
 Use o pacote desktop do seu sistema operacional. Ele inclui o Electron e o servidor embarcado. Baixe um pacote para sua plataforma e o arquivo de checksums da mesma release.
 
@@ -113,17 +115,17 @@ Abra um terminal na pasta do download. Use o comando correspondente ao arquivo b
 **macOS**
 
 ```bash
-shasum -a 256 Ayllu-2.3.0-mac-arm64.dmg
+shasum -a 256 Ayllu-2.4.0-mac-arm64.dmg
 # Ou, se você baixou o ZIP
-shasum -a 256 Ayllu-2.3.0-mac-arm64.zip
+shasum -a 256 Ayllu-2.4.0-mac-arm64.zip
 ```
 
 **Windows**
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Ayllu-Setup-2.3.0-win-x64.exe
+Get-FileHash -Algorithm SHA256 .\Ayllu-Setup-2.4.0-win-x64.exe
 # Ou, se você baixou a versão portátil
-Get-FileHash -Algorithm SHA256 .\Ayllu-2.3.0-win-x64-portable.exe
+Get-FileHash -Algorithm SHA256 .\Ayllu-2.4.0-win-x64-portable.exe
 ```
 
 Prossiga se os hashes coincidirem. Se forem diferentes, baixe o arquivo novamente da página da release.
@@ -132,7 +134,7 @@ Prossiga se os hashes coincidirem. Se forem diferentes, baixe o arquivo novament
 
 ### Atualizar o app desktop
 
-Em **Configurações → Geral → Atalhos & Backup → Sobre**, clique em **Verificar atualizações**. Quando houver uma versão mais recente, **Abrir release no GitHub** leva à página da release. Encerre o Ayllu, baixe e verifique o novo pacote e repita a instalação para sua plataforma. Na versão portátil, substitua o EXE. O diretório de dados do app fica separado do pacote ou executável.
+Em **Configurações → Atualizações**, clique em **Verificar atualizações**. Se houver uma versão mais recente, escolha **Baixar atualização**. Verifique o arquivo, encerre o Ayllu e repita a instalação para sua plataforma. Na versão portátil, substitua o EXE. O Ayllu guarda o cadastro dos projetos e o histórico local em uma pasta separada da instalação.
 
 ## Primeiros passos
 
@@ -140,7 +142,7 @@ Você pode abrir uma pasta e explorar o projeto antes de conectar uma IA. O Ayll
 
 1. **Abra a pasta.** Use **Escolher pasta…**, confira o nome sugerido e clique em **Continuar**. Ao escolher uma pasta já cadastrada, o Ayllu reabre o projeto.
 2. **Conecte uma IA quando quiser.** Escolha uma CLI instalada e use **Testar e conectar** ou clique em **Continuar sem IA**. Para configurar uma API ou o Ollama depois, abra **Configurações → Agentes → Conectar IA**.
-3. **Escolha como começar.** Clique em **Abrir projeto** para ir direto à cidade. A pergunta do guia é opcional. No desktop, **Terminal → Retomar** abre o seletor de conversas do Codex ou do Claude Code na pasta. **Nova sessão** começa outra conversa na CLI.
+3. **Abra um terminal.** Clique em **Abrir projeto**. No app desktop, selecione um agente à esquerda e clique no nome ou ícone de uma CLI conectada, como **OpenAI Codex**. Use **Retomar** para escolher uma conversa anterior do Codex ou do Claude Code.
 4. **Trabalhe com a equipe.** Na aba **Equipe**, use **Conversar** para perguntas ou **Delegar tarefa** para trabalhar nos arquivos. As sugestões preenchem um rascunho que você pode editar antes de enviar. Abra **Detalhes** pelo andamento ou pela resposta correspondente para ver os registros técnicos e consulte relatórios salvos em **Configurações → Projetos → Resultados das tarefas**.
 5. **Alterne entre projetos.** Clique no nome da pasta para ver os recentes ou em **+** para adicionar outra. Cada projeto mantém seu rascunho e seu terminal enquanto a janela estiver aberta. Ao reiniciar, o Ayllu tenta selecionar o último projeto usado.
 
@@ -161,14 +163,14 @@ Você pode abrir uma pasta e explorar o projeto antes de conectar uma IA. O Ayll
 
 ## Conceitos e recursos
 
-### Cidade 2.5D e projetos com vários agentes
+### Ilhas e salas dos projetos
 
 | No mapa | Durante a execução |
 | --- | --- |
-| Lote e edifício | Um lote pode conter um projeto vinculado a uma pasta local real. A panorâmica mostra os projetos da cidade. Ao focar um edifício, você vê suas salas e seus agentes. |
+| Ilhas e prédios | **Panorâmica** mostra todos os projetos. Cada prédio exibe o nome do projeto e a quantidade de agentes. O mapa cresce conforme você adiciona projetos. |
 | Salas e avatares | As salas agrupam funções como engenharia de prompt, core, UI e QA. Cada avatar tem motor, papel e estado. A lista de agentes permite buscar por agente, setor ou conta e filtrar por atividade. |
-| Estados e minimapa | Os agentes podem trabalhar, aguardar instruções, ficar cansados ou exaustos e entrar em descanso. O minimapa distingue projeto, trabalho, revisão e lote livre. O painel de atividade registra as passagens de bastão. |
-| Dia e noite | A iluminação automática segue a hora local. A energia e o tempo de descanso dos agentes refletem limites de uso configurados e o tratamento de limites do provedor. |
+| Minimapa | Alterne entre **Salas** e **Cidade** para localizar uma sala ou outro projeto. Escolha **Oficina**, **Jardim** ou **Observatório** para mudar a aparência do prédio. |
+| Iluminação | O controle ao lado do zoom alterna entre **Auto**, **Manhã**, **Tarde** e **Noite**. Auto acompanha o relógio local. A iluminação só afeta o mapa. |
 
 Cada projeto tem sua própria fila de pedidos e seu próprio diretório de trabalho. Você pode usar roteamento automático, escolher uma sala ou indicar um agente específico. O roteamento automático usa a primeira regra configurada que corresponda ao pedido e adota a engenharia de core como sala padrão. Um desenvolvedor elegível da sala de destino tem prioridade. Se ninguém estiver disponível naquela sala, a preferência de fallback entre salas determina se o roteamento pode buscar em outro setor. **Parar** cancela a execução ativa e esvazia a fila do projeto.
 
@@ -184,6 +186,19 @@ A energia de um agente representa a parcela restante do teto de tokens configura
 - O workspace dá acesso aos arquivos, às notas Markdown e às entregas salvas. O painel de Git pode mostrar a branch atual, arquivos alterados e commits recentes. A criação de checkpoints é configurável em projetos Git.
 
 </details>
+
+### Terminais e comunicação da equipe
+
+No app desktop, selecione um agente para voltar à sessão aberta. Para iniciar uma sessão, clique no nome do provedor, no ícone ou em **Iniciar terminal**. A opção **Terminal** abre o shell do sistema na pasta do projeto. Confira o caminho acima do terminal antes de executar comandos.
+
+O Diretor pode delegar em segundo plano pelo `ayllu-equipe`. Os agentes também podem trocar mensagens e consultar especialistas no decorrer do projeto, mesmo sem uma ficha de entrega. Abra **Comunicação da equipe**, ao lado de **Entregas**, para ler cada pergunta junto das respostas. Busque por texto, filtre por participante ou use **Sem resposta** para ver quem ainda precisa responder.
+
+### Uso, cotas e Prune
+
+- **Uso** mostra o consumo da sessão e, quando o provedor conectado informa esses dados, o saldo da cota e o tempo até a renovação.
+- O interruptor **Prune** vale para todos os projetos, inclusive os novos. Clique no nome para comparar o tamanho das saídas em bytes ou abra os detalhes de um agente para ver a economia atribuída a ele. A estimativa de tokens poupados vem da redução na saída das ferramentas. Consulte o provedor para conferir a cobrança real.
+- Em **Configurações → Prune**, comece com **Econômico** e use **Testar compactação**. A amostra fica fora das métricas. **Forte** e **Super forte** podem ocultar detalhes úteis para diagnosticar erros.
+- O motor completo exige Python 3.10+. O proxy local opcional atende requisições compatíveis das APIs da OpenAI e da Anthropic. As CLIs usam hooks próprios. **Aplicar em todos** grava os hooks nas pastas atuais. Repita para novas pastas e abra uma nova sessão da CLI.
 
 ### Chat, Tarefa e Auto
 
@@ -211,7 +226,8 @@ Na aba **Equipe**, a conversa pode usar até duas trocas recentes da mesma pasta
 | Área | O que você pode fazer |
 | --- | --- |
 | **Projetos** | Conferir a pasta vinculada ou alterar o nome, a pasta, a cor e o comando pós-entrega de um edifício. |
-| **Entregas** | Abrir entregas arquivadas em Markdown e arquivos do projeto ativo ou buscar conteúdo das entregas e da atividade por toda a cidade. |
+| **Entregas → Nova ficha** | Preencha o pedido, os critérios de aceite, o agente e o comando de verificação. Inicie agora ou agende um horário. Se o Ayllu estiver fechado na hora marcada, a ficha começa na próxima abertura. |
+| **Entregas → Executar verificação** | Revise os arquivos alterados e execute o comando de verificação. A ficha registra a saída e o código de saída do comando. |
 | **Git** | Inspecionar a branch, as alterações e os commits recentes. Com checkpoints automáticos ativos, uma Tarefa concluída pode colocar alterações na área de stage e criar um commit local. |
 | **Workspace Flutuante** | Abrir abas de terminal, criar e visualizar notas Markdown, abrir notas existentes ou abrir uma aba de navegador. O terminal flutuante executa comandos no projeto ativo com as verificações e o fluxo de aprovação do app. |
 
@@ -239,7 +255,7 @@ Uma conexão por CLI exige o executável no `PATH` do app ou um caminho absoluto
 | GitHub Copilot | CLI | `copilot` | Pela própria CLI | `brew` |
 | Kimi | CLI | `kimi` | Pela própria CLI | `brew` |
 | Cursor CLI | CLI | `cursor-agent`, `agent` | Pela própria CLI | `npm` |
-| Grok | CLI | `grok` | Pela própria CLI | `npm` |
+| [Grok CLI · Superagent](https://github.com/superagent-ai/grok-cli) | CLI | `grok` | Chave de API da xAI | `bun` ou download com SHA-256 em Macs Apple Silicon sem Bun |
 | Qwen Code | CLI | `qwen` | Pela própria CLI | `npm` |
 | Mistral Vibe | CLI | `vibe` | Pela própria CLI | `pip` |
 | Aider | CLI | `aider` | Pela própria CLI | `pip` |
@@ -292,7 +308,7 @@ O Ayllu exporta as entradas ativas em escopo para `.ayllu/mcps.json` em cada pro
 
 **Skills** são instruções de texto reutilizáveis incorporadas ao prompt da tarefa. Use **Configurações → Skills** para gerenciar instruções nativas ou personalizadas, ativar uma Skill globalmente ou atribuí-la a agentes individuais. Uma tarefa pode combinar Skills globais, Skills do agente e diretrizes da sala. Exemplos incluem planejar antes de editar, investigar a causa raiz de um erro e manter mudanças pontuais.
 
-Use **Atalhos de Prompt**, em **Skills**, para guardar pedidos reutilizáveis para o campo de envio da cidade. Esses atalhos preenchem o texto do pedido e podem selecionar uma sala. Revise o pedido e envie pela aba **Equipe**.
+Use **Atalhos de Prompt**, em **Skills**, para guardar pedidos reutilizáveis para o campo de envio do projeto. Esses atalhos preenchem o texto do pedido e podem selecionar uma sala. Revise o pedido e envie pela aba **Equipe**.
 
 Em Provedores & CLIs, **Provedores & Git** gerencia conexões com serviços separadamente dos motores de IA e de MCP. Aceita GitHub e GitLab por CLI ou token, Bitbucket por token de acesso ou e-mail e token de API, Azure DevOps por organização e PAT, e Linear por chave de API.
 
@@ -315,7 +331,7 @@ O app desktop funciona sem cadastro em uma nuvem do Ayllu ou telemetria obrigat�
 <summary>Transferência de configuração e diagnóstico</summary>
 
 - **A exportação de configuração** inclui definições de projetos, equipes, ajustes de provedores e outras preferências. Ela mascara credenciais salvas. Ao restaurar em um perfil novo, informe as credenciais que o perfil de destino precisar.
-- **Os arquivos dos projetos** ficam nas pastas vinculadas à cidade. A exportação de configuração registra seus caminhos. Se mover um projeto, atualize a pasta em **Projetos**.
+- **Os arquivos dos projetos** ficam nas pastas vinculadas ao Ayllu. A exportação de configuração registra seus caminhos. Se mover um projeto, atualize a pasta em **Projetos**.
 - **A exportação de diagnóstico** inclui as versões do app e do runtime, metadados do banco, algumas preferências e registros recentes sanitizados. Os logs do servidor e do Electron são rotacionados ao atingir 5 MiB, com até três arquivos anteriores por log. [Implementação dos logs](src/logging/logger.ts)
 
 </details>
@@ -335,7 +351,7 @@ O app desktop funciona sem cadastro em uma nuvem do Ayllu ou telemetria obrigat�
 | `Enter` / `Shift+Enter` | Enviar / inserir uma quebra de linha no campo do Diretor. |
 | `Mod+K` | Abrir a paleta de comandos. |
 | `Mod+F` | Buscar nas configurações. |
-| `Esc` | Fechar um modal ou voltar à cidade. |
+| `Esc` | Fechar um modal ou voltar ao mapa. |
 
 <details>
 <summary>Atalhos do workspace flutuante</summary>
@@ -405,7 +421,7 @@ flowchart LR
 | Camada | Tecnologia | Papel no Ayllu |
 | --- | --- | --- |
 | Aplicativo desktop | Electron, Chromium, IPC pelo preload | Abre a janela e o seletor de pastas nativo e fornece o token de sessão ao renderer. |
-| Interface | HTML, CSS, JavaScript, Canvas 2D | Desenha a cidade e o minimapa e apresenta os painéis de configurações, chat e terminal. |
+| Interface | HTML, CSS, JavaScript, Canvas 2D | Desenha o mapa e o minimapa e apresenta os painéis de configurações, chat e terminal. |
 | Transporte | HTTP do Node.js e `ws` | Serve arquivos estáticos e rotas locais. Troca pedidos, estados dos projetos e eventos de execução por WebSocket. |
 | Orquestração | Serviços TypeScript | Definem o modo do pedido, organizam filas, selecionam agentes, executam adaptadores e registram resultados. |
 | Persistência | `node:sqlite`, WAL, Zod | Armazena e migra o banco local, valida entradas e grava configurações. |
@@ -432,7 +448,7 @@ As rotas HTTP protegidas usam o cabeçalho de sessão `x-ayllu-token`. As conex�
 | `revisar` | Servidor → renderer | Apresenta o prompt pendente para revisão. |
 | `aprovar`, `descartar`, `parar` | Renderer → servidor | Resolve a revisão pendente ou interrompe a execução do projeto. |
 | `execucaoIa` | Servidor → renderer | Informa motor, ID da execução, etapa, saída e estado final. Para CLIs, os eventos de saída incluem `stdout` e `stderr`. |
-| `passagem`, `log`, `snap` | Servidor → renderer | Informa uma passagem de bastão, acrescenta atividade ou atualiza a cidade e os agentes. |
+| `passagem`, `log`, `snap` | Servidor → renderer | Informa uma passagem de bastão, acrescenta atividade ou atualiza o mapa e os agentes. |
 | `executarTerminal`, `terminalSaida` | Renderer → servidor, servidor → renderer | Executa um comando no terminal integrado do projeto e devolve saída ou código de saída. |
 
 Essas interfaces atendem ao renderer local. Consulte as [rotas HTTP](src/routes/index.ts), os [handlers WebSocket](src/ws/handlers.ts) e o [orquestrador](src/services/orchestrator.ts).
@@ -444,7 +460,7 @@ Essas interfaces atendem ao renderer local. Consulte as [rotas HTTP](src/routes/
 ```text
 ayllu/
 ├── electron/          Entrada do app desktop e preload em TypeScript
-├── public/            HTML, CSS, renderização da cidade, interface e onboarding
+├── public/            HTML, CSS, renderização do mapa, interface e onboarding
 ├── src/
 │   ├── config/        Configurações, armazenamento, perfis, skills e presets
 │   ├── db/            Migrações SQLite, consultas e gravação de configurações
@@ -462,7 +478,7 @@ ayllu/
 └── package.json       Dependências, scripts e alvos de empacotamento desktop
 ```
 
-Para mudanças na interface, comece por `public/index.html` e `public/app.js`. A renderização do mapa fica em `public/world.js`, e a lógica do primeiro acesso, em `public/onboarding.js`. Para mudanças de roteamento ou execução, siga os handlers em `src/ws/` até `src/services/`.
+Para mudanças na interface, comece por `public/index.html` e `public/app.js`. Veja `public/archipelago.js` para as ilhas e pontes, `public/world.js` para os prédios, `public/cli.js` para os terminais e `public/onboarding.js` para o primeiro acesso. Para mudanças de roteamento ou execução, siga os handlers em `src/ws/` até `src/services/`.
 
 ## Desenvolvimento e build a partir do código-fonte
 
@@ -556,6 +572,11 @@ Use `npm run release:bump -- patch` para preparar a próxima release estável. T
 
 | Sintoma ou dúvida | O que verificar |
 | --- | --- |
+| Por que o Prune ainda não mostra economia? | [Confira a integração do seu provedor](#uso-cotas-e-prune). Execute um comando com saída repetitiva em uma sessão configurada. A amostra de diagnóstico fica fora das métricas. |
+| Como ativar o proxy? | Ligue **Proxy local de API** e o Prune com uma API OpenAI ou Anthropic configurada e Python 3.10+ disponível. O Ayllu inicia o proxy local automaticamente. A economia depende de saídas de ferramentas compatíveis. |
+| Como automatizar as CLIs? | Em **Hooks CLI**, escolha a CLI e use **Aplicar em todos**. Isso grava arquivos nas pastas atuais. Repita para pastas adicionadas depois. Inicie uma nova sessão e autorize o hook no Codex. |
+| O GitHub está conectado, mas não consigo abrir um PR | Entregas usa o GitHub CLI. Verifique `gh auth status --hostname github.com` e o remoto `origin` do projeto. O token da API é verificado separadamente. |
+| Como localizar quem deve responder? | Em **Comunicação da equipe**, use **Sem resposta** e clique no nome do destinatário para centralizar o mapa. |
 | O macOS diz que o desenvolvedor não pôde ser verificado | Tente abrir uma vez e use **Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim** após verificar o SHA-256. |
 | O macOS diz que o Ayllu está danificado | Baixe a versão 2.2.1 ou posterior e confira o SHA-256. A versão 2.2.0 tinha uma assinatura incompleta. Se o alerta persistir, não abra o pacote e informe o problema. |
 | O Windows exibe o SmartScreen | Verifique o EXE e use **Mais informações → Executar assim mesmo** se a opção aparecer. Se a política do dispositivo bloquear a execução, consulte o administrador. |
@@ -564,7 +585,7 @@ Use `npm run release:bump -- patch` para preparar a próxima release estável. T
 | Uma Tarefa está aguardando revisão | Abra a revisão de prompt no Diretor Geral para aprovar, editar ou descartar. Se você queria uma resposta curta, use **Chat** no próximo pedido. |
 | A porta `4760` está ocupada | O app desktop procura entre as portas `4760` e `4820` no endereço de loopback. No modo independente, defina uma porta livre em `AYLLU_PORT` e abra o endereço impresso ao iniciar. |
 | Onde ficam os logs e o banco? | Abra o [diretório de dados do app](#armazenamento-local-e-privacidade) para encontrar `ayllu.db` e `logs/`. Para compartilhar um relatório, use **Configurações → Geral → Atalhos & Backup → Exportar diagnóstico sanitizado** e revise o arquivo antes de anexá-lo. |
-| Posso usar o Ayllu sem internet? | A cidade, as configurações e o histórico funcionam localmente. A inferência pode rodar offline com Ollama local e um modelo já baixado. Endpoints hospedados, logins em provedores, consulta de releases e ferramentas MCP remotas exigem rede. |
+| Posso usar o Ayllu sem internet? | O mapa, as configurações e o histórico funcionam localmente. A inferência pode rodar offline com Ollama local e um modelo já baixado. Endpoints hospedados, logins em provedores, consulta de releases e ferramentas MCP remotas exigem rede. |
 
 <details>
 <summary>Diagnosticar falhas de motor ou uso de outra conta</summary>
@@ -581,14 +602,14 @@ Use `npm run release:bump -- patch` para preparar a próxima release estável. T
 
 ## Roadmap
 
-### Já entregue até a v2.3.0
+### Já entregue até a v2.4.0
 
-A versão 2.3.0 traz terminais interativos por agente com identidade interna do Ayllu, delegação seletiva em segundo plano pelo Diretor (`ayllu-equipe`), opção de `Terminal` puro do sistema (com suporte a aliases locais como `codex2`), troca rápida de CLI com o terminal aberto, painéis translúcidos, mapa urbano aprimorado com zoom/rótulos e configurações reorganizadas.
+A versão 2.4.0 traz um arquipélago com prédios personalizáveis, abertura do terminal pelo nome ou ícone da IA, conversas da equipe por projeto, entregas agendadas com verificação e controles globais do Prune com estimativas de economia por agente.
 
-Interface redesenhada, ícones dos modelos de IA, busca nas configurações e correções no chat, nas notas por projeto e na troca de provedores.
+O app desktop também oferece estes recursos.
 
 - Pacotes desktop para macOS Apple Silicon e Windows x64, com checksums SHA-256 publicados.
-- Projetos na cidade, onboarding guiado, modos Chat e Tarefa, roteamento Auto e saída de CLIs em tempo real.
+- Projetos no mapa, onboarding guiado, modos Chat e Tarefa, roteamento Auto e saída de CLIs em tempo real.
 - Conexões por API e CLI, Ollama, configuração MCP por escopo, Skills, persistência local e diagnósticos sanitizados.
 
 ### Propostas futuras

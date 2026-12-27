@@ -4,4 +4,4 @@ These files are from [bieuzl/prune v0.6.1](https://github.com/bieuzl/prune/tree/
 
 The upstream tag declares no standalone license. These files retain their upstream attribution to bieuzl and are included at the repository owner's direction. Ayllu's root license does not add a separate license grant for the upstream files.
 
-`ayllu_proxy.py` and `ayllu_hooks.py` are integration entry points maintained by Ayllu.
+`ayllu_prune.py`, `ayllu_proxy.py`, `ayllu_stats.py` and `ayllu_hooks.py` are integration entry points maintained by Ayllu.

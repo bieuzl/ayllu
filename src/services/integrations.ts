@@ -7,6 +7,7 @@ interface StatusIntegracao {
   detalhe: string;
   temToken: boolean;
   cliInstalada?: boolean;
+  cliAutenticada?: boolean;
   email: string;
   org: string;
   host: string;
@@ -31,20 +32,27 @@ function mensagemErro(erro: unknown) {
 export function criarServicoIntegracoes(integs: ReturnType<typeof criarEstadoConfig>['integs'], checarCliAuth: ReturnType<typeof criarFerramentasCli>['checarCliAuth']) {
   let integracoesStatus: Partial<Record<ProvedorIntegracao, StatusIntegracao>> = {};
 
-  async function escanearIntegracoesSistema() {
+  async function escanearIntegracoesSistema(verificarGitHub = false) {
     const cfgInt = integs();
     const [gh, glab] = await Promise.all([
-      checarCliAuth('gh', ['auth', 'status']),
+      checarCliAuth('gh', ['auth', 'status', '--hostname', 'github.com']),
       checarCliAuth('glab', ['auth', 'status'])
     ]);
     const res: Partial<Record<ProvedorIntegracao, StatusIntegracao>> = {};
-    // GitHub
-    if (cfgInt.github.token) {
-      res.github = { status: 'conectado', via: 'token', detalhe: cfgInt.github.usuario ? `Conectado via token (${cfgInt.github.usuario})` : 'Conectado via Token de API', temToken: true, cliInstalada: gh.instalado, email: '', org: '', host: cfgInt.github.host || 'github.com', metodo: cfgInt.github.metodo || 'token' };
+    const github = cfgInt.github;
+    const base = { cliInstalada: gh.instalado, cliAutenticada: gh.logado, temToken: !!github.token, email: '', org: '', host: 'github.com' };
+    if (github.token && github.metodo !== 'cli') {
+      // Só consulte a API ao salvar ou quando o usuário pedir uma verificação.
+      const teste = verificarGitHub ? await testarIntegracao('github', { metodo: 'token', token: github.token }) : null;
+      res.github = {
+        ...base, via: 'token', metodo: 'token',
+        status: teste ? (teste.ok ? 'conectado' : 'falha') : 'salvo',
+        detalhe: teste?.detalhe ?? 'Token salvo. Clique em verificar para confirmar o acesso.'
+      };
     } else if (gh.logado) {
-      res.github = { status: 'conectado', via: 'cli', detalhe: `Autenticado via gh CLI${gh.conta ? ' (' + gh.conta + ')' : ''}`, temToken: false, cliInstalada: true, email: '', org: '', host: 'github.com', metodo: 'cli' };
+      res.github = { ...base, status: 'conectado', via: 'cli', detalhe: `Autenticado via gh CLI${gh.conta ? ' (' + gh.conta + ')' : ''}`, metodo: 'cli' };
     } else {
-      res.github = { status: gh.instalado ? 'nao-configurado' : 'nao-instalado', via: '', detalhe: gh.instalado ? 'gh CLI instalado, mas sem autenticação' : 'gh CLI não instalado — conecte via token ou instale gh', temToken: false, cliInstalada: gh.instalado, email: '', org: '', host: 'github.com', metodo: gh.instalado ? 'cli' : 'token' };
+      res.github = { ...base, status: gh.instalado ? 'nao-configurado' : 'nao-instalado', via: '', detalhe: gh.instalado ? 'Execute gh auth login --hostname github.com --web no terminal.' : 'Instale o GitHub CLI para publicar PRs pelo Ayllu.', metodo: 'cli' };
     }
     // GitLab
     if (cfgInt.gitlab.token) {
@@ -82,19 +90,21 @@ export function criarServicoIntegracoes(integs: ReturnType<typeof criarEstadoCon
       const host = String(d.host ?? cur.host ?? '').trim();
       const metodo = String(d.metodo || cur.metodo || '');
       if (provedor === 'github') {
-        if (metodo === 'cli' && !token) {
-          const gh = await checarCliAuth('gh', ['auth', 'status']);
+        if (metodo === 'cli') {
+          const gh = await checarCliAuth('gh', ['auth', 'status', '--hostname', 'github.com']);
           if (!gh.instalado) throw new Error('gh CLI não encontrado no PATH');
-          if (!gh.logado) throw new Error('gh CLI não autenticado — rode "gh auth login" no terminal');
+          if (!gh.logado) throw new Error('Verifique a conexão ou execute gh auth login --hostname github.com --web no terminal.');
 
           return { ok: true, ms: Date.now() - ini, detalhe: `Conectado via gh CLI (${gh.conta || 'ativo'})` };
         }
-        if (!token) throw new Error('Informe um Personal Access Token do GitHub');
+        if (!token || token.length > 400) throw new Error('Informe um Personal Access Token válido do GitHub');
         const r = await fetch('https://api.github.com/user', { headers: { authorization: `Bearer ${token}`, 'user-agent': 'Ayllu' }, signal: ctrl.signal });
         const j: RespostaIntegracao = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.message ? `GitHub (${r.status}): ${j.message}` : `GitHub HTTP ${r.status}`);
+        if (r.status === 401) throw new Error('Token inválido ou expirado. Gere um novo token no GitHub.');
+        if (!r.ok) throw new Error(`GitHub HTTP ${r.status}`);
+        if (typeof j?.login !== 'string' || !j.login.trim()) throw new Error('Resposta do GitHub sem identificação da conta.');
 
-        return { ok: true, ms: Date.now() - ini, detalhe: `Conectado como @${j.login || 'usuário'}` };
+        return { ok: true, ms: Date.now() - ini, usuario: j.login, detalhe: `Conectado como @${j.login}` };
       } else if (provedor === 'gitlab') {
         if (metodo === 'cli' && !token) {
           const gl = await checarCliAuth('glab', ['auth', 'status']);
@@ -148,7 +158,15 @@ export function criarServicoIntegracoes(integs: ReturnType<typeof criarEstadoCon
     }
   }
 
+  async function validarGitHub(d: Record<string, unknown>) {
+    const metodo = d.metodo === 'cli' ? 'cli' : 'token';
+    const token = metodo === 'cli' ? '' : String(d.token || '').trim() || integs().github.token;
+    const teste = await testarIntegracao('github', { metodo, token });
+    if (!teste?.ok) throw new Error(teste?.detalhe || 'Não foi possível validar o GitHub.');
+    return { metodo, token, usuario: 'usuario' in teste ? teste.usuario : '', host: 'github.com' };
+  }
+
   function obterIntegracoesStatus() { return integracoesStatus; }
 
-  return { escanearIntegracoesSistema, testarIntegracao, obterIntegracoesStatus };
+  return { escanearIntegracoesSistema, testarIntegracao, obterIntegracoesStatus, validarGitHub };
 }

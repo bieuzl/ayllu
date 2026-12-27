@@ -28,6 +28,7 @@ export interface ContaConfig extends ConfigMotor {
 
 export interface ContaRuntime extends ContaConfig {
   tokensUsados: number;
+  tokensEstimados?: number;
 }
 
 interface AgenteConfig extends ConfigMotor {
@@ -49,14 +50,17 @@ interface AgenteConfig extends ConfigMotor {
 export interface AgenteRuntime extends AgenteConfig {
   projetoId: string;
   usados: number;
+  tokensEstimados?: number;
   estado: string;
   acordaEm: number | null;
+  descansoPorCota?: boolean;
   ctrl: AbortController | null;
   mudancaEm: number;
   duracaoUltimaMs: number;
   statusTipo: string;
   statusTexto: string;
   ultimaEntrega: string;
+  fichaEntregaId?: string;
 }
 
 interface Sala {
@@ -222,7 +226,7 @@ export function criarRuntimeProjetos({
       }
       idsContas.add(c.id);
       const ant = CONTAS[c.id];
-      CONTAS[c.id] = { temperatura: 0.3, maxTokens: 8192, orcamentoTokens: 0, ...c, tokensUsados: ant ? ant.tokensUsados : 0 };
+      CONTAS[c.id] = { temperatura: 0.3, maxTokens: 8192, orcamentoTokens: 0, ...c, tokensUsados: ant?.tokensUsados ?? 0, tokensEstimados: ant?.tokensEstimados ?? 0 };
     }
     for (const id of Object.keys(CONTAS)) if (!idsContas.has(id)) delete CONTAS[id];
 
@@ -323,8 +327,10 @@ export function criarRuntimeProjetos({
         const ant = rt.A[a.id];
         rt.A[a.id] = {
           usados: ant ? ant.usados : 0,
+          tokensEstimados: ant?.tokensEstimados ?? 0,
           estado: ant ? ant.estado : 'ocioso',
           acordaEm: ant ? ant.acordaEm : null,
+          descansoPorCota: ant?.descansoPorCota,
           ctrl: ant ? ant.ctrl : null,
           mudancaEm: ant ? ant.mudancaEm : Date.now(),
           duracaoUltimaMs: ant ? ant.duracaoUltimaMs : 0,
@@ -382,7 +388,7 @@ export function criarRuntimeProjetos({
     }
     cfg.skills = skillsLista();
     cfg.mcps = mcpsLista();
-    cfg.contas = Object.values(CONTAS).map(({ tokensUsados, ...c }) => c);
+    cfg.contas = Object.values(CONTAS).map(({ tokensUsados, tokensEstimados, ...c }) => c);
     cfg.estatisticas = {
       tarefasConcluidas: estatisticas.tarefasConcluidas,
       tempoTotalMs: estatisticas.tempoTotalMs,

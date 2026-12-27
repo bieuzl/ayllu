@@ -220,10 +220,11 @@ export class GerenciadorAprovacaoComandos {
     return { ...item };
   }
 
-  confirmar(approvalId: string): AprovacaoPendente | null {
+  confirmar(approvalId: string, escopo?: Pick<AprovacaoPendente, 'projetoId' | 'sessaoId'>): AprovacaoPendente | null {
     this.limparExpiradas();
     const item = this.pendentes.get(String(approvalId || '').trim());
-    if (!item || item.usado || Date.now() > item.expiresAt) {
+    if (!item || item.usado || Date.now() > item.expiresAt ||
+      (escopo && (item.projetoId !== escopo.projetoId || item.sessaoId !== escopo.sessaoId))) {
       return null;
     }
     item.aprovado = true;

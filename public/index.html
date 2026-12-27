@@ -5,13 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Ayllu — Orquestrador Visual de Agentes</title>
   <link rel="icon" type="image/png" href="/ayllu-mark.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css?v=2.0.0">
   <link rel="stylesheet" href="/workspace.css">
   <link rel="stylesheet" href="/agents-redesign.css">
   <link rel="stylesheet" href="/chat-redesign.css">
+  <link rel="stylesheet" href="/delivery-cards.css">
+  <link rel="stylesheet" href="/project-comms.css">
   <link rel="stylesheet" href="/settings-redesign.css">
   <link rel="stylesheet" href="/team-library.css">
   <link rel="modulepreload" href="/map-cache.js">
@@ -19,6 +18,7 @@
   <link rel="stylesheet" href="/terminal.css">
   <link rel="stylesheet" href="/onboarding.css">
   <link rel="stylesheet" href="/add-project.css">
+  <link rel="stylesheet" href="/prune.css">
 </head>
 <body>
   <!-- Barra do projeto -->
@@ -60,6 +60,11 @@
           <span class="ai-marks" id="ias-icons"></span><span id="ias-label">IAs</span><span data-ico="chevronDown" data-sz="13"></span>
         </button>
       </div>
+      <button class="work-tool" id="btn-topbar-uso" type="button" aria-label="Consumo e cotas de IA" title="Consumo e cotas de IA" aria-controls="pop-uso" aria-expanded="false" aria-haspopup="dialog"><span data-ico="barChart" data-sz="16"></span><span class="tool-label">Uso</span></button>
+      <button class="work-tool" id="btn-topbar-prune" type="button" aria-label="Economia com Prune" title="Economia com Prune" aria-controls="pop-prune" aria-expanded="false" aria-haspopup="dialog"><span data-ico="layers" data-sz="16" aria-hidden="true"></span><span class="tool-label">Prune</span></button>
+      <label class="pill-switch prune-switch" title="Prune em todos os projetos">
+        <input type="checkbox" role="switch" id="prune-toggle" aria-label="Prune em todos os projetos" disabled><i></i>
+      </label>
       <button class="work-tool" id="tab-btn-config" type="button" aria-label="Configurações" title="Configurações">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
           <path d="M10 2h4l.7 2.6 2.1 1.2 2.6-.7 2 3.5-1.9 2v2.8l1.9 2-2 3.5-2.6-.7-2.1 1.2L14 22h-4l-.7-2.6-2.1-1.2-2.6.7-2-3.5 1.9-2v-2.8l-1.9-2 2-3.5 2.6.7 2.1-1.2Z"/>
@@ -111,6 +116,7 @@
     <canvas id="c" tabindex="0" aria-label="Mapa da cidade. Use as setas para mover, mais e menos para ampliar e reduzir, e Home para centralizar o projeto."></canvas>
     <div id="mapa-projetos" role="group" aria-label="Projetos no mapa"></div>
     <div id="mapa-controles" role="group" aria-label="Controles do mapa">
+      <button type="button" id="mapa-luz" aria-label="Alternar iluminação do mapa"></button>
       <button type="button" id="mapa-focar" aria-label="Centralizar projeto atual" title="Centralizar projeto atual"><span data-ico="target" data-sz="17"></span></button>
       <button type="button" id="mapa-menos" aria-label="Reduzir zoom" title="Reduzir zoom (−)"><span data-ico="minus" data-sz="16"></span></button>
       <span id="mapa-zoom" class="mono">100%</span>
@@ -124,9 +130,21 @@
   </button>
 
   <!-- Minimapa Urbano no Canto -->
-  <aside id="minimapa-card" aria-label="Minimapa urbano">
+  <aside id="minimapa-card" data-modo="salas" aria-label="Minimapa das ilhas">
     <div class="mini-head">
-      <span><span data-ico="map" data-sz="12"></span> Minimapa</span>
+      <span><span data-ico="map" data-sz="12"></span> Mapa</span>
+      <div role="group" aria-label="Visualização do minimapa">
+        <button data-mini-modo="salas" aria-pressed="true">Salas</button>
+        <button data-mini-modo="cidade" aria-pressed="false">Cidade</button>
+      </div>
+    </div>
+    <div class="mini-planta" role="group" aria-label="Salas do projeto"></div>
+    <div class="mini-dica"></div>
+    <div class="mini-estilos" role="group" aria-label="Estilo do prédio">
+      <span id="mini-estilo"></span>
+      <button type="button" aria-label="Oficina" title="Oficina"></button>
+      <button type="button" aria-label="Jardim" title="Jardim"></button>
+      <button type="button" aria-label="Observatório" title="Observatório"></button>
     </div>
     <canvas id="c-mini" width="206" height="76"></canvas>
     <div class="mini-legenda">
@@ -167,7 +185,7 @@
     <div id="lista-salas"></div>
   </aside>
 
-  <section id="inspetor" aria-live="polite" aria-label="Inspetor de agente">
+  <section id="inspetor" aria-label="Inspetor de agente">
     <div class="insp-head">
       <img id="ins-img" alt="Retrato do agente">
       <div class="ins-id">
@@ -179,16 +197,21 @@
       </button>
     </div>
     <div id="ins-sala"></div>
-    <div class="ins-conta-row">
-      <div id="ins-conta"></div>
-      <select id="ins-cli-select" class="ins-cli-select" aria-label="CLI deste agente" title="Trocar CLI deste agente" hidden></select>
-    </div>
+    <div id="ins-conta"></div>
+    <section class="ins-prune" aria-labelledby="ins-prune-titulo">
+      <h3 id="ins-prune-titulo" data-prune-text="painelTitulo">Economia com Prune</h3>
+      <div id="prune-agente-economia" aria-live="polite"></div>
+    </section>
     <div class="ins-consumo">
       <span id="ins-energia-lbl">Energia</span>
       <span id="ins-tokens"></span>
     </div>
     <div class="barra-full"><i id="ins-barra"></i></div>
-    <div class="insp-preview" id="ins-prev"></div>
+    <div id="ins-uso-terminal" class="ins-consumo" hidden></div>
+    <details id="ins-entrega" hidden>
+      <summary>Última entrega</summary>
+      <div class="insp-preview" id="ins-prev"></div>
+    </details>
     <div class="insp-botoes">
       <button class="btn-mini" id="ins-pedir" type="button">Delegar tarefa</button>
       <button class="btn-mini" id="ins-mais" type="button" aria-label="Mais ações do agente" title="Mais ações" aria-controls="ins-acoes" aria-expanded="false">···</button>
@@ -228,6 +251,8 @@
       </div>
       <h2 id="chat-titulo"><span data-ico="users" data-sz="15"></span>Equipe</h2>
       <div class="chat-head-right">
+        <button class="ghost-btn" id="btn-comunicacao" type="button" aria-haspopup="dialog" aria-controls="modal-comunicacao" aria-label="Comunicação da equipe" title="Comunicação da equipe" disabled><span data-ico="messages" data-sz="16" aria-hidden="true"></span></button>
+        <button class="ghost-btn" id="btn-fichas-entrega" type="button" aria-haspopup="dialog" aria-controls="modal-fichas-entrega" aria-label="Fichas de entrega" title="Fichas de entrega" disabled><span data-ico="checkCircle" data-sz="16" aria-hidden="true"></span><span class="fichas-btn-rotulo">Entregas</span></button>
         <select id="cli-agent-cli" class="cli-agent-cli" aria-label="CLI deste agente" title="Trocar CLI deste agente" hidden></select>
         <button class="ghost-btn" id="cli-agent-info" type="button" style="width:26px;height:26px" aria-label="Inspecionar e configurar agente" title="Inspecionar e configurar agente" hidden>
           <span data-ico="sliders" data-sz="14"></span>
@@ -334,8 +359,13 @@
         <button class="cfg-back-btn" id="btn-voltar-app" type="button">
           <span data-ico="arrowLeft" data-sz="15"></span>
           <span data-settings-en="Back to City">Voltar à Cidade</span>
+          <kbd aria-hidden="true">Esc</kbd>
         </button>
 
+        <h1 class="cfg-heading">
+          <img class="brand-mark" src="/ayllu-mark.png" width="22" height="22" alt="">
+          <span data-settings-en="Settings">Configurações</span>
+        </h1>
         <nav class="cfg-nav-scroll" aria-label="Seções de configuração" data-settings-aria-en="Settings sections">
           <div class="cfg-nav-group-title" data-settings-en="App">Aplicativo</div>
           <button class="cfg-nav-item ativa" data-pane="pane-geral" type="button" aria-current="page">
@@ -386,7 +416,7 @@
           </button>
           <button class="cfg-nav-item" data-pane="pane-prune" type="button">
             <span data-ico="zap" data-sz="15"></span>
-            <span class="nav-lbl" data-settings-en="Optimization">Otimização</span>
+            <span class="nav-lbl">Prune</span>
           </button>
           <button class="cfg-nav-item" data-pane="pane-atualizacoes" type="button">
             <span data-ico="download" data-sz="15"></span>
@@ -411,7 +441,10 @@
 
         <div class="cfg-body-scroll">
           <div id="cfg-resultados" role="region" aria-label="Resultados da busca" data-settings-aria-en="Search results" hidden>
-            <p id="cfg-total-resultados" role="status"></p>
+            <div class="cfg-results-header">
+              <p id="cfg-total-resultados" role="status"></p>
+              <label><input type="checkbox" id="cfg-busca-local"> <span id="cfg-busca-escopo"></span></label>
+            </div>
             <div id="cfg-lista-resultados"></div>
           </div>
           <div class="cfg-container" id="cfg-container">
@@ -743,6 +776,57 @@
                 </div>
                 </details>
               </details>
+
+              <div class="cfg-sec-wrap" id="sec-automacoes">
+                <div class="cfg-sec-head">
+                  <h3 class="cfg-sec-title" data-busca="cron agendamento rotina recorrente automacao" data-settings-en="Scheduled automations">Automações agendadas (Cron)</h3>
+                  <button class="cfg-btn" id="btn-nova-automacao" type="button"><span data-ico="plus" data-sz="13"></span> <span data-settings-en="New automation">Nova automação</span></button>
+                </div>
+                <p class="cfg-row-desc" style="margin:0 0 12px" data-settings-en="Run recurring tasks on a project agent in the background. You can also ask the Director in the terminal to schedule jobs.">Executa tarefas recorrentes em um agente do projeto em segundo plano. Você também pode pedir ao Diretor no terminal para criar agendamentos.</p>
+                <form id="auto-form" class="cfg-group" style="padding:14px 16px;margin-bottom:14px;display:grid;gap:10px" hidden>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                    <div class="cfg-field">
+                      <label for="auto-titulo">Título</label>
+                      <input id="auto-titulo" class="cfg-input" placeholder="Ex.: Revisão diária de testes" maxlength="120" required>
+                    </div>
+                    <div class="cfg-field">
+                      <label for="auto-preset">Frequência</label>
+                      <select id="auto-preset" class="cfg-select">
+                        <option value="0 9 * * 1-5">Seg–Sex às 09:00</option>
+                        <option value="0 9 * * *">Todo dia às 09:00</option>
+                        <option value="0 * * * *">A cada hora</option>
+                        <option value="*/30 * * * *">A cada 30 minutos</option>
+                        <option value="30 8 * * 1">Toda segunda às 08:30</option>
+                        <option value="custom">Personalizado (cron)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+                    <div class="cfg-field">
+                      <label for="auto-projeto">Projeto</label>
+                      <select id="auto-projeto" class="cfg-select"></select>
+                    </div>
+                    <div class="cfg-field">
+                      <label for="auto-agente">Agente</label>
+                      <select id="auto-agente" class="cfg-select"></select>
+                    </div>
+                    <div class="cfg-field">
+                      <label for="auto-cron">Expressão Cron (5 campos)</label>
+                      <input id="auto-cron" class="cfg-input mono-in" value="0 9 * * 1-5" placeholder="0 9 * * 1-5" required>
+                    </div>
+                  </div>
+                  <div class="cfg-field">
+                    <label for="auto-tarefa">Tarefa para o agente</label>
+                    <textarea id="auto-tarefa" class="cfg-textarea" rows="2" placeholder="Ex.: Rode a suíte de testes, verifique alterações locais e resuma eventuais falhas." required></textarea>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;justify-content:flex-end">
+                    <span id="auto-erro" style="margin-right:auto;font-size:12px;color:#f87171"></span>
+                    <button class="cfg-btn" id="btn-auto-cancelar" type="button">Cancelar</button>
+                    <button class="cfg-btn-primary" id="btn-auto-salvar" type="submit">Salvar automação</button>
+                  </div>
+                </form>
+                <div class="cfg-group" id="auto-lista"></div>
+              </div>
             </div>
 
             <!-- PANE 4: SKILLS (2 sub-abas: Skills | Atalhos de Prompt) -->
@@ -1119,19 +1203,70 @@
               </details>
             </div>
 
-            <div class="cfg-pane" id="pane-prune" data-busca="PRUNE tokens" data-titulo="Otimização" data-settings-title-en="Optimization">
+            <div class="cfg-pane" id="pane-prune" data-busca="Prune tokens economia" data-titulo="Prune">
               <div class="cfg-page-head">
-                <div><h2 data-settings-en="Optimization">Otimização</h2>
-                <p data-prune-text="descricao">Reduz a saída repetitiva dos comandos e preserva o cache das APIs compatíveis.</p></div>
+                <div><h2>Prune</h2><p data-prune-text="descricao"></p></div>
+                <span class="st-tag" id="prune-global"></span>
               </div>
-              <div class="cfg-sec-wrap">
+              <p class="prune-status" id="prune-status" role="status"></p>
+              <section class="cfg-sec-wrap">
+                <div class="cfg-sec-head"><h3 class="cfg-sec-title" id="prune-perfil" data-prune-text="perfil"></h3></div>
+                <div class="cfg-group" role="radiogroup" aria-labelledby="prune-perfil">
+                  <label class="cfg-row prune-nivel">
+                    <input type="radio" name="prune-nivel" value="economico" id="prune-economico" disabled>
+                    <span class="cfg-row-info"><span class="cfg-row-title" data-prune-text="economico"></span>
+                      <span class="cfg-row-desc" data-prune-text="economicoInfo"></span></span>
+                  </label>
+                  <label class="cfg-row prune-nivel">
+                    <input type="radio" name="prune-nivel" value="forte" id="prune-forte" disabled>
+                    <span class="cfg-row-info"><span class="cfg-row-title" data-prune-text="forte"></span>
+                      <span class="cfg-row-desc" data-prune-text="forteInfo"></span></span>
+                  </label>
+                  <label class="cfg-row prune-nivel">
+                    <input type="radio" name="prune-nivel" value="maximo" id="prune-maximo" disabled>
+                    <span class="cfg-row-info"><span class="cfg-row-title" data-prune-text="maximo"></span>
+                      <span class="cfg-row-desc" data-prune-text="maximoInfo"></span></span>
+                  </label>
+                </div>
+                <p id="prune-aviso" role="status" hidden></p>
+              </section>
+              <section class="cfg-sec-wrap">
+                <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-prune-text="conexoes"></h3></div>
                 <div class="cfg-group">
                   <div class="cfg-row">
                     <div class="cfg-row-info">
-                      <label class="cfg-row-title" for="prune-toggle" data-prune-text="toggle">Reduzir tokens e consumo (PRUNE)</label>
-                      <div class="cfg-row-desc" data-prune-text="preferencia">Preferência global para todos os projetos.</div>
+                      <label class="cfg-row-title" for="prune-proxy-toggle" data-prune-text="proxy"></label>
+                      <div class="cfg-row-desc" id="prune-proxy-info" data-prune-text="proxyInfo"></div>
+                      <div class="cfg-row-desc" id="prune-proxy" role="status"></div>
                     </div>
-                    <label class="pill-switch prune-switch"><input type="checkbox" id="prune-toggle" disabled><i></i></label>
+                    <label class="pill-switch"><input type="checkbox" role="switch" id="prune-proxy-toggle" aria-describedby="prune-proxy-info prune-proxy" disabled><i></i></label>
+                  </div>
+                  <div class="cfg-row prune-hooks-config">
+                    <div class="cfg-row-info">
+                      <span class="cfg-row-title">Hooks CLI</span>
+                      <div class="cfg-row-desc" id="prune-hooks-info" data-prune-text="hooksInfo"></div>
+                      <div class="cfg-row-desc" id="prune-hooks" role="status"></div>
+                    </div>
+                    <div class="prune-acoes">
+                      <select class="cfg-select" id="prune-agente" aria-label="CLI">
+                        <option value="all" data-prune-text="todas">Todas as CLIs compatíveis</option>
+                        <option value="codex">Codex</option><option value="claude">Claude Code</option>
+                        <option value="gemini">Gemini CLI</option><option value="opencode">OpenCode</option>
+                        <option value="antigravity">Antigravity</option>
+                      </select>
+
+                      <button class="cfg-btn" type="button" id="prune-aplicar" data-prune-text="aplicar" disabled>Aplicar hooks</button>
+                      <button class="cfg-btn" type="button" id="prune-remover" data-prune-text="remover" disabled>Remover hooks</button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+              <section class="cfg-sec-wrap">
+                <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-prune-text="diagnostico"></h3></div>
+                <div class="cfg-group">
+                  <div class="cfg-row prune-componentes">
+                    <span>Skill <b id="prune-skill"></b></span>
+                    <span>Engine <b id="prune-engine"></b></span>
                   </div>
                   <div class="cfg-row prune-python">
                     <div class="cfg-row-info">
@@ -1143,40 +1278,16 @@
                       <button class="cfg-btn" id="prune-verificar" type="button" data-prune-text="verificar">Verificar novamente</button>
                     </div>
                   </div>
-                </div>
-                <p class="prune-status" id="prune-status" role="status"></p>
-              </div>
-              <div class="cfg-sec-wrap">
-                <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-prune-text="camadas">Camadas</h3></div>
-                <div class="cfg-group">
-                  <div class="cfg-row"><span class="cfg-row-title">Skill</span><span class="st-tag" id="prune-skill">—</span></div>
-                  <div class="cfg-row"><span class="cfg-row-title">Engine</span><span class="st-tag" id="prune-engine">—</span></div>
-                  <div class="cfg-row"><span class="cfg-row-title" data-prune-text="proxy">Proxy cache-safe</span><span class="st-tag" id="prune-proxy">—</span></div>
-                  <div class="cfg-row"><span class="cfg-row-title">Hooks CLI</span><span class="st-tag" id="prune-hooks">—</span></div>
-                  <div class="cfg-row prune-hooks-config">
-                    <div class="prune-acoes">
-                      <select class="cfg-select" id="prune-projeto" aria-label="Projeto"></select>
-                      <select class="cfg-select" id="prune-agente" aria-label="CLI">
-                        <option value="all" data-prune-text="todas">Todas as CLIs compatíveis</option>
-                        <option value="codex">Codex</option><option value="claude">Claude Code</option>
-                        <option value="gemini">Gemini CLI</option><option value="opencode">OpenCode</option>
-                        <option value="antigravity">Antigravity</option>
-                      </select>
+                  <div class="cfg-row prune-python">
+                    <div class="cfg-row-info">
+                      <div class="cfg-row-title" data-prune-text="amostra">Diagnóstico local</div>
+                      <div class="cfg-row-desc" data-prune-text="amostraInfo">Amostra de 100 testes. A redução fica fora da economia registrada.</div>
+                      <div class="cfg-row-desc" id="prune-resultado" role="status"></div>
                     </div>
-                    <div class="prune-acoes">
-                      <button class="cfg-btn" type="button" id="prune-aplicar" data-prune-text="aplicar" disabled>Aplicar hooks</button>
-                      <button class="cfg-btn" type="button" id="prune-remover" data-prune-text="remover" disabled>Remover hooks</button>
-                    </div>
+                    <button class="cfg-btn" type="button" id="prune-testar" data-prune-text="testar" disabled>Testar compactação</button>
                   </div>
-                  <div class="cfg-row"><span class="cfg-row-desc" id="prune-hooks-info" data-prune-text="hooksInfo">Os hooks são usados pelas sessões de tarefa do Ayllu. No Codex, revise e autorize o hook na CLI.</span></div>
                 </div>
-              </div>
-              <div class="cfg-sec-wrap">
-                <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-prune-text="metricas">Economia registrada</h3></div>
-                <div class="cfg-group"><div class="cfg-row">
-                  <span id="prune-metricas" class="cfg-row-desc"></span>
-                </div></div>
-              </div>
+              </section>
             </div>
 
             <!-- PANE 10: GERAL (3 sub-abas: Interface | Notificações | Atalhos & Backup) -->
@@ -1300,8 +1411,8 @@
                     </div>
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="sim-carros-label">Tráfego decorativo nas avenidas</div>
-                        <div class="cfg-row-desc">Mantém veículos circulando nas vias urbanas ao redor dos quarteirões.</div>
+                        <div class="cfg-row-title" id="sim-carros-label">Barcos no mapa</div>
+                        <div class="cfg-row-desc">Mostra veleiros nos canais entre as ilhas dos projetos.</div>
                       </div>
                       <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="sim-carros" aria-labelledby="sim-carros-label"><i></i></label></div>
                     </div>
@@ -1540,7 +1651,7 @@
     <!-- Barra de Status Inferior (26px) -->
     <footer id="cfg-statusbar">
       <div class="sb-side">
-        <button class="sb-btn" id="sb-btn-uso" type="button" title="Ver status e uso detalhado das contas de IA">
+        <button class="sb-btn" id="sb-btn-uso" type="button" title="Ver status e uso detalhado das contas de IA" aria-controls="pop-uso" aria-expanded="false" aria-haspopup="dialog">
           <span id="sb-uso-contas"><i class="sb-dot-warn"></i> Sem IA conectada</span>
         </button>
       </div>
@@ -1554,18 +1665,6 @@
         <button class="sb-btn" id="sb-btn-recursos" type="button" title="Monitor de Recursos & Portas">
           <span data-ico="cpu" data-sz="12"></span> <span id="sb-recursos-lbl">Recursos · 4760</span>
         </button>
-      </div>
-
-      <!-- Popover 1: Uso de Provedores -->
-      <div class="sb-popover left" id="pop-uso" role="dialog" aria-label="Uso de contas" style="width:350px">
-        <div class="sb-pop-head">
-          <b>Uso de Provedores</b>
-          <div class="seg-ctrl" id="pop-uso-modo">
-            <button type="button" class="seg-btn ativo" data-val="detalhado">Detalhado</button>
-            <button type="button" class="seg-btn" data-val="compacto">Compacto</button>
-          </div>
-        </div>
-        <div class="sb-pop-body" id="pop-uso-body"></div>
       </div>
 
       <!-- Popover 3: CLIs Detectadas -->
@@ -1590,7 +1689,116 @@
     </footer>
   </section>
 
+  <div class="sb-popover left" id="pop-uso" role="dialog" aria-labelledby="pop-uso-titulo">
+    <div class="uso-cabecalho">
+      <h2 id="pop-uso-titulo">Consumo e cotas de IA</h2>
+      <button class="ghost-btn" id="pop-uso-fechar" type="button" aria-label="Fechar consumo e cotas"><span data-ico="close" data-sz="16" aria-hidden="true"></span></button>
+    </div>
+    <div class="sb-pop-body" id="pop-uso-body"></div>
+  </div>
+
+  <div class="sb-popover" id="pop-prune" role="dialog" aria-labelledby="pop-prune-titulo">
+    <div class="uso-cabecalho">
+      <h2 id="pop-prune-titulo" data-prune-text="painelTitulo">Economia com Prune</h2>
+      <button class="ghost-btn" id="pop-prune-fechar" type="button" aria-label="Fechar economia com Prune"><span data-ico="close" data-sz="16" aria-hidden="true"></span></button>
+    </div>
+    <div class="prune-painel-corpo">
+      <p id="prune-resumo-estado" class="prune-resumo-estado"></p>
+      <div id="prune-total-economia" aria-live="polite"></div>
+      <dl class="prune-economia-linhas prune-integracoes">
+        <div><dt data-prune-text="perfil"></dt><dd id="prune-resumo-nivel"></dd></div>
+        <div><dt>Proxy</dt><dd id="prune-resumo-proxy"></dd></div>
+      </dl>
+      <button id="pop-prune-config" class="cfg-link-row" type="button"><span data-ico="settings" data-sz="14" aria-hidden="true"></span><span data-prune-text="configurarPrune">Configurar Prune</span></button>
+    </div>
+  </div>
+
   <div id="acao-status" role="status" aria-live="polite" hidden></div>
+
+  <dialog id="modal-comunicacao" aria-labelledby="comunicacao-titulo" data-tela="lista">
+    <header class="equipe-cabecalho">
+      <button class="ghost-btn equipe-voltar" id="comunicacao-voltar" type="button" aria-label="Voltar às conversas"><span data-ico="arrowLeft" data-sz="17" aria-hidden="true"></span></button>
+      <img class="equipe-marca" src="/ayllu-mark.png" alt="" width="28" height="28">
+      <div class="equipe-identidade">
+        <h2 id="comunicacao-titulo" data-settings-en="Team communication">Comunicação da equipe</h2>
+        <p id="comunicacao-projeto"></p>
+      </div>
+      <button class="ghost-btn" id="comunicacao-fechar" type="button" aria-label="Fechar comunicação" autofocus><span data-ico="close" data-sz="16" aria-hidden="true"></span></button>
+    </header>
+    <p id="comunicacao-estado" role="status" hidden></p>
+    <div class="equipe-corpo">
+      <nav class="equipe-indice" id="comunicacao-indice" aria-labelledby="comunicacao-total">
+        <div class="equipe-ferramentas">
+          <label class="equipe-busca">
+            <span data-ico="search" data-sz="15" aria-hidden="true"></span>
+            <input type="search" id="comunicacao-busca" aria-label="Buscar conversas" placeholder="Buscar conversas">
+          </label>
+          <div class="equipe-filtros">
+            <div class="equipe-seletor">
+              <button class="equipe-filtro" id="comunicacao-agente" type="button" aria-expanded="false" aria-controls="comunicacao-opcoes">
+                <span data-ico="users" data-sz="14" aria-hidden="true"></span><span id="comunicacao-filtro-valor">Todos os agentes</span><span data-ico="chevronDown" data-sz="12" aria-hidden="true"></span>
+              </button>
+              <div id="comunicacao-opcoes" role="group" aria-label="Filtrar por participante" hidden></div>
+            </div>
+            <p id="comunicacao-total" aria-live="polite"></p>
+          </div>
+          <button type="button" id="comunicacao-pendentes" aria-pressed="false"></button>
+        </div>
+        <ol id="comunicacao-lista"></ol>
+      </nav>
+      <section class="equipe-leitura" id="comunicacao-leitura" aria-label="Conversa selecionada"></section>
+    </div>
+  </dialog>
+
+  <dialog id="modal-fichas-entrega" aria-labelledby="fichas-titulo">
+    <header class="fichas-cabecalho">
+      <div><h2 id="fichas-titulo">Entregas</h2><p id="fichas-projeto"></p></div>
+      <button class="ghost-btn" id="fichas-fechar" type="button" aria-label="Fechar entregas"><span data-ico="close" data-sz="16" aria-hidden="true"></span></button>
+    </header>
+    <div class="fichas-corpo">
+      <aside class="fichas-lateral" aria-label="Fichas do projeto">
+        <button class="cfg-btn" id="ficha-nova" type="button"><span data-ico="plus" data-sz="14" aria-hidden="true"></span> Nova ficha</button>
+        <ul id="fichas-lista"></ul>
+      </aside>
+      <section class="fichas-conteudo" aria-label="Detalhes da entrega">
+        <p id="fichas-feedback" role="status" hidden></p>
+        <form id="ficha-form" hidden>
+          <h3>Nova ficha de entrega</h3>
+          <label for="ficha-pedido">Pedido</label>
+          <textarea id="ficha-pedido" rows="3" maxlength="4000" required placeholder="Descreva o que precisa ser entregue"></textarea>
+          <label for="ficha-criterios">Critérios de aceite</label>
+          <textarea id="ficha-criterios" rows="3" maxlength="3851" required placeholder="Um critério por linha"></textarea>
+          <label for="ficha-agente">Agente responsável</label>
+          <select id="ficha-agente" required></select>
+          <label class="ficha-colaboracao-opcao"><input id="ficha-colaboracao" type="checkbox" aria-describedby="ficha-colaboracao-nota"> Permitir que o agente consulte especialistas</label>
+          <p class="fichas-nota" id="ficha-colaboracao-nota">Até duas consultas por tentativa. As respostas ficam na ficha e usam a cota do especialista.</p>
+          <label for="ficha-comando">Comando de verificação</label>
+          <input id="ficha-comando" type="text" maxlength="500" required placeholder="npm test" spellcheck="false" autocomplete="off">
+          <p class="fichas-nota">Você executa a verificação depois da implementação. A ficha registra a saída e o código de saída do comando.</p>
+          <details class="ficha-preparo-form">
+            <summary>Preparação da worktree</summary>
+            <label for="ficha-setup">Comando de preparação opcional</label>
+            <input id="ficha-setup" type="text" maxlength="500" placeholder="npm ci" autocomplete="off" spellcheck="false">
+            <label for="ficha-locais">Arquivos locais ignorados pelo Git</label>
+            <textarea id="ficha-locais" rows="2" maxlength="3611" placeholder="Um caminho relativo por linha"></textarea>
+            <p class="fichas-nota">O Ayllu copia esses arquivos da pasta do projeto e roda o comando acima na pasta da ficha antes de chamar o agente.</p>
+          </details>
+          <label for="ficha-momento">Quando iniciar</label>
+          <select id="ficha-momento">
+            <option value="agora">Agora</option>
+            <option value="agendar">Agendar</option>
+          </select>
+          <div id="ficha-agendamento" hidden>
+            <label for="ficha-horario">Data e hora local</label>
+            <input id="ficha-horario" type="datetime-local" aria-describedby="ficha-horario-ajuda">
+            <p class="fichas-nota" id="ficha-horario-ajuda">Se o Ayllu estiver fechado no horário, a ficha começa quando você abrir o app.</p>
+          </div>
+          <button class="cfg-btn-primary" id="ficha-iniciar" type="submit">Criar e iniciar</button>
+        </form>
+        <div id="ficha-detalhe"></div>
+      </section>
+    </div>
+  </dialog>
 
   <!-- Janela Flutuante Persistente (Terminal, Notas Markdown e Navegador) -->
   <section id="fw-window" class="fw-window" aria-label="Janela flutuante de ferramentas" aria-hidden="true">
@@ -2054,7 +2262,7 @@
   </div>
 
   <!-- Modal Compacto de Confirmação -->
-  <div class="modal-bg" id="modal-confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="modal-bg" id="modal-confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg">
     <div class="modal-card compact">
       <div class="modal-head">
         <h3 id="confirm-title">Confirmar ação</h3>

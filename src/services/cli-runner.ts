@@ -47,7 +47,7 @@ function montarInvocacaoSegura(bin: string, args: readonly string[] = []) {
 }
 
 type OpcoesSpawn = Pick<SpawnOptionsWithoutStdio, 'cwd' | 'env'>;
-type OpcoesExec = OpcoesSpawn & { timeout?: number; maxBuffer?: number };
+type OpcoesExec = OpcoesSpawn & { timeout?: number; maxBuffer?: number; signal?: AbortSignal };
 type ErroExec = Error & { code?: number | string };
 
 export function ehExecutavel(arq: string) {
@@ -85,6 +85,7 @@ export function criarExecutorCli({ homeDir, obterExtraPath, dataDir, avisar }: {
           homeDir ? path.join(homeDir, '.local', 'bin') : '',
           homeDir ? path.join(homeDir, '.antigravity', 'bin') : '',
           homeDir ? path.join(homeDir, '.cargo', 'bin') : '',
+          homeDir ? path.join(homeDir, '.grok', 'bin') : '',
           homeDir ? path.join(homeDir, '.bun', 'bin') : ''
         ].filter(Boolean)
       : [
@@ -96,6 +97,7 @@ export function criarExecutorCli({ homeDir, obterExtraPath, dataDir, avisar }: {
           homeDir ? path.join(homeDir, '.npm-global', 'bin') : '',
           homeDir ? path.join(homeDir, '.volta', 'bin') : '',
           homeDir ? path.join(homeDir, '.asdf', 'shims') : '',
+          homeDir ? path.join(homeDir, '.grok', 'bin') : '',
           homeDir ? path.join(homeDir, '.bun', 'bin') : '',
           homeDir ? path.join(homeDir, '.cargo', 'bin') : '',
           ...listarBinsNvm(homeDir)
@@ -118,15 +120,13 @@ export function criarExecutorCli({ homeDir, obterExtraPath, dataDir, avisar }: {
         if (ehExecutavel(c)) return c;
       }
     }
-    // Fallback nativo: where (Windows) / which (macOS/Linux)
-    if (/^[a-zA-Z0-9._-]+$/.test(limpo)) {
+    // O PATH POSIX já foi percorrido acima. Evite iniciar um processo síncrono
+    // por alias ausente durante a abertura do app e a verificação de instalação.
+    if (process.platform === 'win32' && /^[a-zA-Z0-9._-]+$/.test(limpo)) {
       try {
-        const finder = process.platform === 'win32' ? 'where' : 'which';
-        const out = execFileSync(finder, [limpo], { encoding: 'utf8', timeout: 1200, env: montarEnvCli(), windowsHide: true });
+        const out = execFileSync('where', [limpo], { encoding: 'utf8', timeout: 1200, env: montarEnvCli(), windowsHide: true });
         const linhas = String(out || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-        const preferido = process.platform === 'win32'
-          ? (linhas.find(l => /\.(exe|cmd|bat)$/i.test(l) && ehExecutavel(l)) || linhas.find(ehExecutavel))
-          : linhas.find(ehExecutavel);
+        const preferido = linhas.find(l => /\.(exe|cmd|bat)$/i.test(l) && ehExecutavel(l)) || linhas.find(ehExecutavel);
         if (preferido) return preferido;
       } catch {}
     }
@@ -174,11 +174,12 @@ export function criarExecutorCli({ homeDir, obterExtraPath, dataDir, avisar }: {
   function execFileSeguro(
     bin: string,
     args: readonly string[],
-    { timeout = 0, maxBuffer = 1024 * 1024, ...opts }: OpcoesExec,
+    { timeout = 0, maxBuffer = 1024 * 1024, signal, ...opts }: OpcoesExec,
     cb: (err: ErroExec | null, stdout: string, stderr: string) => void
   ) {
     let proc: ChildProcessWithoutNullStreams;
     try {
+      signal?.throwIfAborted();
       proc = iniciarProcesso(bin, args, opts, false);
       proc.stdin.end();
     } catch (erro) {
@@ -194,6 +195,9 @@ export function criarExecutorCli({ homeDir, obterExtraPath, dataDir, avisar }: {
     const timer = timeout > 0 && setTimeout(() => parar(Object.assign(
       new Error('Tempo limite da CLI excedido.'), { code: 'ETIMEDOUT' }
     )), timeout);
+    const abortar = () => parar(Object.assign(new Error('Execução interrompida.'), { code: 'ABORT_ERR' }));
+    signal?.addEventListener('abort', abortar, { once: true });
+    if (signal?.aborted) abortar();
     const saida = [proc.stdout, proc.stderr].map(stream => {
       const partes: Buffer[] = [];
       let bytes = 0;
@@ -211,10 +215,11 @@ export function criarExecutorCli({ homeDir, obterExtraPath, dataDir, avisar }: {
       return () => Buffer.concat(partes).toString('utf8');
     });
     proc.once('error', falha => { erro ??= falha; });
-    proc.once('close', (code, signal) => {
+    proc.once('close', (code, sinal) => {
       if (timer) clearTimeout(timer);
-      if (code !== 0 || signal) {
-        erro ??= Object.assign(new Error(`CLI encerrou com ${signal || `código ${code}`}.`), { code: code ?? undefined });
+      signal?.removeEventListener('abort', abortar);
+      if (code !== 0 || sinal) {
+        erro ??= Object.assign(new Error(`CLI encerrou com ${sinal || `código ${code}`}.`), { code: code ?? undefined });
       }
       cb(erro, saida[0]?.() ?? '', saida[1]?.() ?? '');
     });
@@ -225,9 +230,9 @@ export function criarExecutorCli({ homeDir, obterExtraPath, dataDir, avisar }: {
     return rastreador.pararTodos();
   }
 
-  function executarCliTextoEstrito(cwd: string, bin: string, args: readonly string[]): Promise<string> {
+  function executarCliTextoEstrito(cwd: string, bin: string, args: readonly string[], opcoes: Pick<OpcoesExec, 'timeout' | 'signal' | 'env'> = {}): Promise<string> {
     return new Promise((resolve, reject) => {
-      execFileSeguro(bin, args, { cwd, env: montarEnvCli() }, (erro, stdout, stderr) => {
+      execFileSeguro(bin, args, { cwd, ...opcoes, env: { ...montarEnvCli(), ...opcoes.env } }, (erro, stdout, stderr) => {
         if (erro) reject(new Error(stderr.trim() || erro.message));
         else resolve(stdout);
       });

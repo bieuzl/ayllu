@@ -8,6 +8,7 @@ import { objetoConfig } from '../config/values.js';
 import { criarCofreSegredos, type CofreSegredos } from '../security/secretVault.js';
 import { backupImportBodySchema, formatarErroZod } from '../security/validators.js';
 import { memoriasExecucaoSchema } from '../services/project-memory.js';
+import { fichaEntregaSchema } from '../services/delivery-schema.js';
 import { CHAVE_SETTINGS_ATUALIZACOES, prepararGravacaoConfig, TABELAS_CONFIG } from './config-writes.js';
 import { aplicarMigracoes } from './migrations.js';
 import {
@@ -275,8 +276,9 @@ function criarRepositorio(
   }
 
   const stmtInsRun = db.prepare(`
-    INSERT INTO tasks_runs (id, project_id, prompt, status, agente_id, agente_nome, duracao_ms, tokens, arquivos_json, entrega_arquivo, created_at, finished_at, memories_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE($memorias, '[]'))
+    INSERT INTO tasks_runs (id, project_id, prompt, status, agente_id, agente_nome, duracao_ms, tokens, arquivos_json, entrega_arquivo, created_at, finished_at, memories_json, entrega_json)
+    SELECT $id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE($memorias, '[]'), $fichaEntrega
+    WHERE $estadoAnterior IS NULL OR EXISTS (SELECT 1 FROM tasks_runs WHERE id = $id AND status = $estadoAnterior)
     ON CONFLICT(id) DO UPDATE SET
       status = excluded.status,
       agente_id = excluded.agente_id,
@@ -287,17 +289,19 @@ function criarRepositorio(
       entrega_arquivo = excluded.entrega_arquivo,
       finished_at = excluded.finished_at,
       memories_json = COALESCE($memorias, tasks_runs.memories_json),
+      entrega_json = COALESCE($fichaEntrega, tasks_runs.entrega_json),
       updated_at = MAX(tasks_runs.updated_at, COALESCE(excluded.finished_at, excluded.created_at))
   `);
 
-  function registrarExecucaoTarefa(item: z.input<typeof taskInput>) {
+  function registrarExecucaoTarefa(item: z.input<typeof taskInput>, estadoAnterior?: string) {
     const entrada = taskInput.safeParse(item);
     if (!entrada.success) return false;
     const run = entrada.data;
     try {
-      stmtInsRun.run(
-        { $memorias: run.memorias === undefined ? null : JSON.stringify(run.memorias) },
-        run.id,
+      const resultado = stmtInsRun.run(
+        { $id: run.id, $estadoAnterior: estadoAnterior ?? null,
+          $memorias: run.memorias === undefined ? null : JSON.stringify(run.memorias),
+          $fichaEntrega: run.fichaEntrega === undefined ? null : JSON.stringify(run.fichaEntrega) },
         run.projectId || '',
         run.prompt || '',
         run.status || 'running',
@@ -310,7 +314,7 @@ function criarRepositorio(
         run.createdAt || Date.now(),
         run.finishedAt || null
       );
-      return true;
+      return Number(resultado.changes) > 0;
     } catch { return false; }
   }
 
@@ -328,6 +332,34 @@ function criarRepositorio(
     } catch { return []; }
   }
 
+  const fichaRow = z.object({ entrega_json: z.string() });
+  const buscarFicha = db.prepare('SELECT entrega_json FROM tasks_runs WHERE project_id = ? AND id = ? AND entrega_json IS NOT NULL');
+  const buscarFichas = db.prepare(`SELECT entrega_json FROM tasks_runs WHERE project_id = $projeto AND status = 'scheduled' AND entrega_json IS NOT NULL
+    UNION ALL SELECT entrega_json FROM (SELECT entrega_json FROM tasks_runs
+      WHERE project_id = $projeto AND status <> 'scheduled' AND entrega_json IS NOT NULL ORDER BY created_at DESC LIMIT 30)`);
+  const buscarFichasAgendadas = db.prepare(`SELECT entrega_json FROM tasks_runs
+    WHERE status = 'scheduled' AND json_valid(entrega_json) AND json_extract(entrega_json, '$.agendamento.para') <= ?
+    ORDER BY json_extract(entrega_json, '$.agendamento.para'), created_at`);
+  function lerFichaEntrega(projetoId: string, id: string) {
+    const registro = fichaRow.safeParse(buscarFicha.get(projetoId, id));
+    return registro.success ? lerJson(registro.data.entrega_json, fichaEntregaSchema, null) : null;
+  }
+  function listarFichasEntrega(projetoId: string) {
+    return fichaRow.array().parse(buscarFichas.all({ $projeto: projetoId })).flatMap(({ entrega_json }) => {
+      const ficha = lerJson(entrega_json, fichaEntregaSchema, null);
+      return ficha ? [{ id: ficha.id, pedido: ficha.pedido, estado: ficha.estado, atualizadoEm: ficha.atualizadoEm,
+        agente: ficha.tentativas.at(-1)?.agente || ficha.agendamento?.agente || '', agenteId: ficha.tentativas.at(-1)?.agenteId || ficha.preparo?.agenteId,
+        motivo: ficha.motivo }] : [];
+    });
+  }
+
+  function listarFichasAgendadas(agora: number) {
+    return fichaRow.array().parse(buscarFichasAgendadas.all(agora)).flatMap(({ entrega_json }) => {
+      const ficha = lerJson(entrega_json, fichaEntregaSchema, null);
+      return ficha?.estado === 'agendada' && ficha.agendamento ? [ficha] : [];
+    });
+  }
+
   function obterResumoBanco() {
     const wal = journalRow.parse(db.prepare('PRAGMA journal_mode').get()).journal_mode;
     return {
@@ -342,7 +374,7 @@ function criarRepositorio(
 
   function limparHistorico() {
     try {
-      db.exec('DELETE FROM chat_messages; DELETE FROM tasks_runs;');
+      db.exec('DELETE FROM chat_messages; DELETE FROM tasks_runs; DELETE FROM project_agent_messages;');
     } catch {}
   }
 
@@ -394,6 +426,9 @@ function criarRepositorio(
     listarMensagensChat,
     registrarExecucaoTarefa,
     listarExecucoesTarefas,
+    lerFichaEntrega,
+    listarFichasEntrega,
+    listarFichasAgendadas,
     limparHistorico,
     obterPreferenciasAtualizacao,
     salvarPreferenciasAtualizacao,

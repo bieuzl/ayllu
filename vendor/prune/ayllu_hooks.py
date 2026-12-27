@@ -24,6 +24,7 @@ def main():
             return 0
         sys.path.insert(0, str(ROOT / "plugins" / "prune-engine"))
         from hooks import auto_test
+        auto_test.ENGINE = ROOT / "ayllu_prune.py"
 
         if os.name == "nt":
             def wrap(argv):

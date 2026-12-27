@@ -1,6 +1,6 @@
 {
   "name": "ayllu",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Ayllu — Orquestrador Visual de Agentes de IA para macOS e Windows",
   "author": "bieuzl",
   "license": "MIT",
@@ -64,6 +64,7 @@
       "server.js",
       "public/**/*",
       "build/icon.png",
+      "build/icon-mac.png",
       "package.json",
       "node_modules/**/*"
     ],

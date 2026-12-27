@@ -10,6 +10,7 @@ import { cancelarFilaProjeto } from '../services/project-queue.js';
 import type { ConexaoWs, EventoWs, criarConexoesWs } from './connections.js';
 import { criarHandlerMemoriaProjeto } from './project-memory.js';
 import { criarHandlerPrune } from './prune.js';
+import { criarHandlerEntregas } from './delivery-cards.js';
 
 interface DependenciasWs {
   runtime: ReturnType<typeof criarRuntimeServidor>;
@@ -28,7 +29,7 @@ function mensagemErro(erro: unknown) {
 export function criarHandlersWs({ runtime, conexoes, obterSessao }: DependenciasWs) {
   const {
     config, projetos, orquestrador, cli, integracoes, conexoesIa, git, notas, snap, salvarOnboarding,
-    executarTerminal, lerRecursos, resetarEstadoLimpo, pararFilhos, atualizarGitInfoCidade, raizesBloqueadasProjeto
+    executarTerminal, lerRecursos, consultarCotas, resetarEstadoLimpo, pararFilhos, atualizarGitInfoCidade, raizesBloqueadasProjeto
   } = runtime;
   const { amb, aprovacoesCmd } = config;
   const {
@@ -46,6 +47,7 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
   const { send } = conexoes;
   const tratarMemoriaProjeto = criarHandlerMemoriaProjeto(runtime, send);
   const tratarPrune = criarHandlerPrune(runtime);
+  const tratarEntregas = criarHandlerEntregas(runtime);
 
   return function conectar(ws: ConexaoWs, req: IncomingMessage) {
     if (!verificarHandshakeWs({ req, origin: req.headers.origin }, obterSessao())) {
@@ -58,6 +60,7 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
 
     conexoes.adicionar(ws);
     responder({ t: 'pruneEstado', estado: runtime.prune.estado() });
+    responder({ t: 'automacoesAtualizadas', lista: runtime.automacoes.listar() });
     snap();
     for (const rt of PROJETOS.values()) {
       if (rt.revisaoAtiva) responder({ t: 'revisar', ...rt.revisaoAtiva });
@@ -86,8 +89,51 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
         return;
       }
 
+      if (d.t === 'fichaEntrega') {
+        await tratarEntregas(d, responder);
+        return;
+      }
+
+      if (d.t === 'listarComunicacao' && typeof d.requestId === 'number') {
+        const resposta = { t: 'comunicacaoLista', projetoId: idProjeto, requestId: d.requestId };
+        if (!idProjeto || !PROJETOS.has(idProjeto)) {
+          responder({ ...resposta, ok: false, erro: 'Projeto não encontrado.' });
+          return;
+        }
+        try {
+          responder({ ...resposta, ok: true, mensagens: runtime.comunicacao.listar(idProjeto) });
+        } catch {
+          responder({ ...resposta, ok: false, erro: 'Não foi possível ler as mensagens do projeto.' });
+        }
+        return;
+      }
+
       if (d.t === 'memoriaProjeto') {
         await tratarMemoriaProjeto(d, responder);
+        return;
+      }
+
+      if (d.t === 'automacao') {
+        try {
+          const acao = String(d.acao || '');
+          if (acao === 'listar') {
+            responder({ t: 'automacoesAtualizadas', lista: runtime.automacoes.listar() });
+          } else if (acao === 'criar') {
+            const criada = runtime.automacoes.criar(d.dados);
+            responder({ t: 'automacaoResultado', ok: true, acao, automacao: criada });
+          } else if (acao === 'alternar') {
+            const atualizada = runtime.automacoes.alternar(String(d.id || ''), typeof d.ativa === 'boolean' ? d.ativa : undefined);
+            responder({ t: 'automacaoResultado', ok: true, acao, automacao: atualizada });
+          } else if (acao === 'remover') {
+            runtime.automacoes.remover(String(d.id || ''));
+            responder({ t: 'automacaoResultado', ok: true, acao });
+          } else if (acao === 'executar') {
+            void runtime.automacoes.executarAgora(String(d.id || ''));
+            responder({ t: 'automacaoResultado', ok: true, acao });
+          }
+        } catch (err) {
+          responder({ t: 'automacaoResultado', ok: false, erro: mensagemErro(err) });
+        }
         return;
       }
 
@@ -262,7 +308,7 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
         responder({ t: 'resultadoTesteMcp', ...await testarMcp(d.mcp as Parameters<typeof testarMcp>[0]) });
       } else if (d.t === 'verificarIntegracoes') {
         try {
-          await escanearIntegracoesSistema();
+          await escanearIntegracoesSistema(!d.provedor || d.provedor === 'github');
           snap();
           responder({ t: 'resultadoAcao', acao: d.t, ok: true, detalhe: 'Integrações verificadas.' });
         } catch (err) {
@@ -270,7 +316,7 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
         }
       } else if (d.t === 'salvarIntegracao' && ehProvedorIntegracao(d.provedor)) {
         try {
-          config.salvarIntegracao(d.provedor, d);
+          config.salvarIntegracao(d.provedor, d.provedor === 'github' ? await integracoes.validarGitHub(d) : d);
           persistirConfigDisco();
           await escanearIntegracoesSistema();
           snap();
@@ -290,7 +336,7 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
         }
       } else if (d.t === 'testarIntegracao' && ehProvedorIntegracao(d.provedor)) {
         const resultado = await testarIntegracao(d.provedor, d);
-        responder({ t: 'resultadoTesteIntegracao', provedor: d.provedor, ...resultado });
+        responder({ t: 'resultadoTesteIntegracao', provedor: d.provedor, metodo: d.metodo, ...resultado });
       } else if (d.t === 'instalarAgenteCli' && typeof d.id === 'string') {
         instalarAgenteCli(d.id, status => send({ t: 'statusInstalacaoCli', ...status }), snap);
       } else if (d.t === 'cancelarInstalacaoCli' && typeof d.id === 'string') {
@@ -389,6 +435,8 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
         executarTerminal(rt, { comando: d.comando, sessaoId: d.sessaoId, approvalId: d.approvalId }, evento => {
           if (ws.readyState === 1) responder(evento);
         });
+      } else if (d.t === 'consultarCotas') {
+        consultarCotas();
       } else if (d.t === 'lerRecursos') {
         responder({ t: 'recursosSistema', ...lerRecursos() });
       } else if (d.t === 'listarNotasMd' || d.t === 'lerNotaMd' || d.t === 'salvarNotaMd') {

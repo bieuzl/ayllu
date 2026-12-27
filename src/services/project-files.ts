@@ -117,7 +117,7 @@ export function mdProjeto(rt: ProjetoRuntime) {
   return `# Projeto: ${rt.nome}\nObjetivo: ${rt.estado.objetivo}\n## Feito\n${rt.estado.feitos.map(x => '- ' + x).join('\n') || '- (nada ainda)'}\n## Arquivos atuais\n${arqs.map(x => '- ' + x).join('\n') || '- (pasta vazia)'}\nÚltimo pedido: ${rt.estado.ultimo}`;
 }
 
-export function lerContextoProjeto(rt: ProjetoRuntime, fluxo: FluxoContexto, opcoes: OpcoesContexto) {
+export function lerContextoProjeto(rt: ProjetoRuntime, fluxo: FluxoContexto, opcoes: OpcoesContexto, ignorarArquivos: string[] = []) {
   let ctxExtra = '';
   if (fluxo.injetarAgentesMd !== false) {
     for (const nomeArq of ['AGENTS.md', 'CLAUDE.md']) {
@@ -131,6 +131,7 @@ export function lerContextoProjeto(rt: ProjetoRuntime, fluxo: FluxoContexto, opc
     const maxBytes = Math.max(2, Number(opcoes.limiteContextoKb || 24)) * 1024;
     let acum = '', usado = 0;
     for (const rel of listarArquivosDir(rt.WD)) {
+      if (ignorarArquivos.includes(rel.split(path.sep).join('/'))) continue;
       const full = path.join(rt.WD, rel);
       try {
         const st = fs.statSync(full);

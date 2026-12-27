@@ -25,11 +25,11 @@ function pastaTemporaria(t) {
   return raiz;
 }
 
-function criarPrune(t, { ativo = true, alvos = [], limitarPath } = {}) {
+function criarPrune(t, { ativo = true, alvos = [], limitarPath, nivel, proxyHabilitado } = {}) {
   const dataDir = pastaTemporaria(t);
   const executor = criarExecutorCli({ homeDir: os.homedir(), obterExtraPath: () => '', dataDir });
   const prune = criarServicoPrune({
-    pasta: bundle, dataDir, habilitado: () => ativo, alvos: () => alvos, mudou() {},
+    pasta: bundle, dataDir, nivel, proxyHabilitado, habilitado: () => ativo, alvos: () => alvos, mudou() {},
     executor: limitarPath === undefined ? executor : { ...executor, montarEnvCli: () => ({ ...process.env, PATH: limitarPath }) }
   });
   t.after(async () => {
@@ -84,6 +84,41 @@ test('detecta Python ausente ou antigo, interpreta a versão exata e exclui alia
   }
 });
 
+test('diagnóstico do Prune compacta TAP real sem alterar métricas nem deixar arquivos', async t => {
+  const { prune, dataDir } = criarPrune(t, { ativo: false });
+  await prune.verificar();
+  const arquivos = fs.readdirSync(dataDir);
+  const { antes, depois } = await prune.testarCompactacao();
+  assert.ok(antes > depois && depois > 0);
+  assert.equal(prune.estado().ativo, false);
+  assert.equal(await prune.stats(), null);
+  assert.deepEqual(fs.readdirSync(dataDir), arquivos);
+  const ausente = criarPrune(t, { limitarPath: '' }).prune;
+  await ausente.verificar();
+  await assert.rejects(ausente.testarCompactacao(), /Python/);
+});
+
+test('perfis compactam progressivamente sem perder diagnósticos em sessões abertas', async t => {
+  let nivel = 'economico';
+  const { prune } = criarPrune(t, { nivel: () => nivel });
+  await prune.verificar();
+  const env = prune.ambienteAgente();
+  const tamanhos = [];
+  for (nivel of ['economico', 'forte', 'maximo']) {
+    await prune.sincronizar();
+    const amostra = await prune.testarCompactacao();
+    tamanhos.push(amostra.depois);
+    const script = `for(let i=0;i<12;i++)console.log('INFO executando uma tarefa muito longa '+i);
+      console.log('INFO aviso importante\\nINFO error: preservar\\n# fail 1');`;
+    const saida = execFileSync(env.AYLLU_PRUNE_PYTHON, ['-I', '-B', env.AYLLU_PRUNE_CLI,
+      'run', '--', process.execPath, '-e', script], { env, encoding: 'utf8' });
+    assert.match(saida, /INFO aviso importante\nINFO error: preservar\n# fail 1/);
+    assert.equal(saida.includes('lines omitted'), nivel !== 'economico');
+    assert.equal(saida.includes('longa 0'), nivel !== 'maximo');
+  }
+  assert.ok(tamanhos[0] > tamanhos[1] && tamanhos[1] > tamanhos[2], tamanhos.join(', '));
+});
+
 test('o engine real mantém a falha do comando, reduz TAP e registra métricas locais', async t => {
   const { prune, executor, dataDir } = criarPrune(t);
   await prune.verificar();
@@ -93,9 +128,15 @@ test('o engine real mantém a falha do comando, reduz TAP e registra métricas l
   fs.writeFileSync(arquivo, "const test = require('node:test');\nfor (let n=0;n<100;n++) test('teste repetido '+n,()=>{});");
   const args = ['--test', '--test-reporter=tap', arquivo];
   const comando = prune.prepararComando(process.execPath, args);
+  const agente = { projetoId: 'projeto', agenteId: 'qa' };
+  const ambiente = prune.ambienteAgente(agente);
+  assert.equal(ambiente.AYLLU_PRUNE_PYTHON, comando.bin);
+  assert.equal(ambiente.AYLLU_PRUNE_CLI, path.join(bundle, 'ayllu_prune.py'));
+  assert.match(prune.injetar(''), /AYLLU_PRUNE_CLI/);
+  assert.equal(prune.injetar(prune.injetar('')), prune.injetar(''));
   assert.ok(comando);
   const resultado = await new Promise(resolve => {
-    executor.execFileSeguro(comando.bin, comando.args, { env: { ...nodeEnv, PRUNE_STATS: comando.env.PRUNE_STATS, PRUNE_STATS_PATH: comando.env.PRUNE_STATS_PATH }, cwd: dataDir }, (erro, out) => resolve({ erro, out }));
+    executor.execFileSeguro(comando.bin, comando.args, { env: { ...nodeEnv, PRUNE_STATS: ambiente.PRUNE_STATS, PRUNE_STATS_PATH: ambiente.PRUNE_STATS_PATH }, cwd: dataDir }, (erro, out) => resolve({ erro, out }));
   });
   assert.equal(resultado.erro, null);
   assert.match(resultado.out, /passing tests omitted/);
@@ -111,6 +152,11 @@ test('o engine real mantém a falha do comando, reduz TAP e registra métricas l
   const stats = await prune.stats();
   assert.equal(stats.runs, 2);
   assert.ok(stats.saved_bytes > 0 && stats.estimated_tokens_saved > 0);
+  const statsAgente = await prune.stats(agente);
+  assert.equal(statsAgente.runs, 1);
+  assert.equal(statsAgente.compacted_runs, 1);
+  assert.equal(statsAgente.tools['node --test'].saved_bytes, statsAgente.saved_bytes);
+  assert.equal(await prune.stats({ ...agente, projetoId: 'outro-projeto' }), null);
   assert.equal(prune.prepararComando('git', ['status', '--short'], true), null);
 });
 
@@ -125,9 +171,12 @@ test('proxy Python real em loopback autentica, preserva prefixo cacheável e enc
   const porta = await escutar(upstream);
   t.after(() => { upstream.closeAllConnections(); return new Promise(resolve => upstream.close(resolve)); });
   const base = `http://127.0.0.1:${porta}/v1`;
-  const { prune, ativar, executor, dataDir } = criarPrune(t, { alvos: [base] });
+  let nivel = 'economico', proxyLigado = true;
+  const { prune, ativar, executor, dataDir } = criarPrune(t, { alvos: [base],
+    nivel: () => nivel, proxyHabilitado: () => proxyLigado });
   await prune.verificar();
-  const rota = await prune.rotear(base);
+  const agente = { projetoId: 'proxy', agenteId: 'qa' };
+  const rota = await prune.rotear(base, agente);
   assert.match(rota.base, /^http:\/\/127\.0\.0\.1:\d+$/);
   assert.equal((await fetch(`${rota.base}/messages`, { method: 'POST', body: '{}' })).status, 403);
   const arquivo = path.join(dataDir, 'proxy.test.cjs');
@@ -137,16 +186,34 @@ test('proxy Python real em loopback autentica, preserva prefixo cacheável e enc
   const payload = { messages: [anterior, { role: 'assistant', content: [{ type: 'tool_use', id: 'tool-1', name: 'test', input: {} }] },
     { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tool-1', content: log }] }] };
   const resposta = await fetch(`${rota.base}/messages`, {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': 'fixture-key', 'x-ayllu-prune-key': rota.chave },
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': 'fixture-key', 'x-ayllu-prune-key': rota.chave,
+      'x-ayllu-prune-scope': rota.escopo },
     body: JSON.stringify(payload)
   });
   assert.equal(resposta.status, 200);
   assert.equal(recebido.path, '/v1/messages');
   assert.equal(recebido.headers['x-ayllu-prune-key'], undefined);
+  assert.equal(recebido.headers['x-ayllu-prune-scope'], undefined);
   assert.equal(recebido.headers['x-api-key'], 'fixture-key');
   assert.deepEqual(recebido.body.messages.slice(0, 2), payload.messages.slice(0, 2));
   assert.ok(recebido.body.messages[2].content[0].content.length < log.length);
   assert.equal((await prune.stats()).runs, 1);
+  assert.equal((await prune.stats(agente)).tools.proxy.compacted_runs, 1);
+  nivel = 'maximo';
+  await prune.sincronizar();
+  payload.messages[2].content[0].content = 'DEBUG teste de integração do proxy local\n'.repeat(20) + 'WARN preservar\n';
+  const atualizado = await fetch(`${rota.base}/messages`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-ayllu-prune-key': rota.chave },
+    body: JSON.stringify(payload)
+  });
+  assert.equal(atualizado.status, 200);
+  assert.match(recebido.body.messages[2].content[0].content, /20 DEBUG lines omitted\nWARN preservar/);
+  proxyLigado = false;
+  await prune.sincronizar();
+  assert.equal(await prune.rotear(base), undefined);
+  assert.equal(prune.estado().engine, true);
+  assert.equal(executor.contarFilhos(), 0);
+  proxyLigado = true;
   ativar(false);
   await prune.sincronizar();
   assert.equal(executor.contarFilhos(), 0);
@@ -257,6 +324,17 @@ test('WebSocket persiste ON/OFF e aplica a Skill ao fluxo real de tarefa e chat'
   assert.equal(ativado.estado.engine, true);
   assert.equal(ativado.estado.proxy, true);
   assert.equal(persistida(), true);
+  assert.equal((await prune('nivel', { nivel: 'outro' })).ok, false);
+  assert.equal((await prune('nivel', { nivel: 'forte' })).estado.nivel, 'forte');
+  const semProxy = await prune('proxy', { ativo: false });
+  assert.equal(semProxy.estado.proxy, false);
+  assert.equal(semProxy.estado.engine, true);
+  assert.equal((await prune('proxy', { ativo: true })).estado.proxy, true);
+  for (const operacao of ['aplicar', 'remover']) {
+    const resposta = await prune('hooks', { operacao, projetoId: '*', agente: 'claude' });
+    assert.equal(resposta.hooks.instalados, operacao === 'aplicar' ? 1 : 0);
+    assert.equal(resposta.hooks.falhas, 0);
+  }
   let terminal = '';
   const eventoTerminal = await pedir({ t: 'executarTerminal', projetoId: 'prune-qa',
     sessaoId: 'prune-qa', comando: 'node --test --test-reporter=tap terminal.test.cjs' }, msg => {

@@ -106,9 +106,9 @@ export const AGENT_PROFILES: Record<string, PerfilAgente> = {
   grok: {
     id: 'grok', nome: 'Grok', bin: 'grok', aliases: ['grok'],
     docsUrl: 'https://github.com/superagent-ai/grok-cli',
-    installCmd: 'npm install -g @vibe-kit/grok-cli',
-    installSpec: { cmd: 'npm', args: ['install', '-g', '@vibe-kit/grok-cli'] },
-    descricao: 'Grok CLI',
+    installCmd: 'bun add -g grok-dev',
+    installSpec: { cmd: 'bun', args: ['add', '-g', 'grok-dev'] },
+    descricao: 'Grok CLI (Superagent) · requer chave de API da xAI',
     promptFlag: ['-p'],
     permissionFlags: { ask: ['--permission-mode', 'default'], approve_for_me: ['--yolo'], full_access: ['--permission-mode', 'bypassPermissions'], agent_own: [] },
     supportsModel: false, modelFlag: '', models: [],

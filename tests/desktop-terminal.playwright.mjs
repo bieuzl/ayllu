@@ -11,7 +11,7 @@ import { gerarEquipePorPorte } from '../build-ts/src/config/project-presets.js';
 const require = createRequire(import.meta.url);
 const { _electron, expect } = require(process.env.AYLLU_PLAYWRIGHT_MODULE || '@playwright/test');
 
-test('Diretor delega em segundo plano só ao especialista necessário e permite trocar CLI direto no agente', {
+test('Terminais delegam e trocam mensagens de projeto fora de fichas de entrega', {
   skip: process.platform === 'win32' || !process.env.AYLLU_TEST_DESKTOP, timeout: 60000
 }, async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ayllu-desktop-'));
@@ -31,8 +31,12 @@ test('Diretor delega em segundo plano só ao especialista necessário e permite 
 for arg in "$@"; do
   if [ "$arg" = "resume" ]; then echo "resume" > modo; fi
   if [ "$arg" = "exec" ]; then
-    cat >/dev/null
-    echo "Executado via Codex"
+    prompt=$(cat)
+    case "$prompt" in
+      *'Como tratar foco no catálogo?'*) echo '{"type":"item.completed","item":{"type":"agent_message","text":"Devolva o foco ao botão que abriu o filtro."}}' ;;
+      *'Como anunciar itens filtrados?'*) echo '{"type":"item.completed","item":{"type":"agent_message","text":"Anuncie a contagem com aria-live polite."}}' ;;
+      *) echo "Executado via Codex" ;;
+    esac
     exit 0
   fi
 done
@@ -48,6 +52,9 @@ while IFS= read -r valor; do
       ayllu-equipe delegar "Eng. Frontend" "Criar header responsivo" > resultado-delegacao.txt 2>&1
       cat resultado-delegacao.txt
       ;;
+    *consultar-ui*)
+      ayllu-equipe consultar "Tech Designer UI" "Como tratar foco no catálogo?"
+      ;;
   esac
 done
 `, { mode: 0o755 });
@@ -57,7 +64,17 @@ done
 for arg in "$@"; do
   if [ "$arg" = "-p" ]; then
     sleep 0.6
-    echo "Header responsivo entregue pelo Claude Code!"
+    case "$*" in
+      *'A consulta já terminou.'*)
+        case "$*" in
+          *'Anuncie a contagem com aria-live polite.'*) echo "Header responsivo entregue pelo Claude Code!" ;;
+          *) exit 2 ;;
+        esac
+        exit 0
+        ;;
+    esac
+    ayllu-equipe mensagem "Diretor Executivo" "Header pronto. Falta validar o teclado." || exit 1
+    printf '%s\\n' '\`\`\`ayllu-comunicacao' '{"acao":"consultar","alvo":"Tech Designer UI","texto":"Como anunciar itens filtrados?"}' '\`\`\`'
     exit 0
   fi
 done
@@ -96,6 +113,11 @@ while IFS= read -r _; do :; done
     const loc = s => page.locator(s);
     page.setDefaultTimeout(5000);
     page.on('pageerror', e => erros.push(e.stack || e.message));
+    const renderizador = await page.context().newCDPSession(page);
+    const emularTamanho = (width, height) => renderizador.send('Emulation.setDeviceMetricsOverride', {
+      width, height, deviceScaleFactor: 0, mobile: false
+    });
+    const voltarAoTamanhoNativo = () => renderizador.send('Emulation.clearDeviceMetricsOverride');
     const snap = async name => {
       if (process.env.AYLLU_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.AYLLU_SCREENSHOTS, name + '.png') });
     };
@@ -108,6 +130,29 @@ while IFS= read -r _; do :; done
     const cardFront = loc('[data-card-agente]').filter({ hasText: 'Eng. Frontend' });
     await expect(loc('#cli-agent-cli')).toBeHidden();
     await expect(loc('[data-cli-opcao="shell"]')).toContainText('Terminal');
+    for (const nome of ['Oficina', 'Jardim', 'Observatório']) {
+      const estilo = loc('.mini-estilos').getByRole('button', { name: nome });
+      await estilo.click();
+      await expect(estilo).toHaveAttribute('aria-pressed', 'true');
+      await expect(loc('#mini-estilo')).toHaveText(nome);
+    }
+    await loc('.mini-planta button').first().click();
+    await loc('[data-mini-modo="cidade"]').click();
+    await expect(loc('#c-mini')).toBeVisible();
+    await loc('[data-mini-modo="salas"]').click();
+    await expect(loc('.mini-planta')).toBeVisible();
+    // A marca e o nome iniciam o CLI do agente sem disparar "Retomar".
+    const codex = loc('[data-cli-opcao="codex"]');
+    await loc('[data-card-agente="loja_pe"]').click();
+    // .ai-mark é decorativa e deixa o clique passar para o rótulo.
+    await codex.locator('label').click({ position: { x: 9, y: 18 } });
+    await expect(loc('#cli-running')).toContainText('OpenAI Codex');
+    await expect(loc('#cli-screen .xterm-rows')).toContainText('Estrategista de Prompt');
+    await expect(loc('#cli-sessions .cli-session-pill')).toHaveCount(1);
+    expect(fs.existsSync(path.join(pasta, 'modo'))).toBe(false);
+    await loc('#cli-close').click();
+    await loc('#confirm-ok').click();
+    await expect(loc('#cli-start')).toBeEnabled();
     await cardDesigner.click();
     await expect(loc('#cli-sessions')).toBeHidden();
     await expect(loc('#cli-agent-cli')).toBeHidden();
@@ -123,6 +168,37 @@ while IFS= read -r _; do :; done
     await expect(loc('#cli-agent-cli')).toHaveValue('claude');
     await expect(cardFront).toHaveAttribute('title', /Claude Code/);
 
+    const entregas = loc('#btn-fichas-entrega');
+    const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    for (const width of [1024, 1710]) {
+      await emularTamanho(width, viewport.height);
+      const rotulo = entregas.locator('.fichas-btn-rotulo');
+      if (width === 1024) {
+        await expect(rotulo).toBeHidden();
+      } else {
+        await expect(rotulo).toBeVisible();
+        const botao = await entregas.boundingBox();
+        const texto = await rotulo.boundingBox();
+        expect(texto.x + texto.width).toBeLessThanOrEqual(botao.x + botao.width);
+      }
+      const ids = ['#btn-comunicacao', '#btn-fichas-entrega', '#cli-agent-cli', '#cli-agent-info', '#btn-cmd-expandir', '#btn-toggle-chat'];
+      let fim = 0;
+      for (const id of ids) {
+        const controle = loc(id);
+        await expect(controle).toBeVisible();
+        const caixa = await controle.boundingBox();
+        expect(caixa.x).toBeGreaterThanOrEqual(fim);
+        fim = caixa.x + caixa.width;
+        await controle.click({ trial: true });
+      }
+      await entregas.click();
+      await expect(loc('#modal-fichas-entrega')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(loc('#modal-fichas-entrega')).toBeHidden();
+      await expect(loc('#cli-screen .xterm')).toBeVisible();
+    }
+    await voltarAoTamanhoNativo();
+
     // Troca pela setinha no topo para o "Terminal" puro (shell do sistema) e fecha para testar delegação
     await loc('#cli-agent-cli').selectOption('shell');
     await expect(loc('#cli-running')).toContainText('Terminal');
@@ -133,7 +209,7 @@ while IFS= read -r _; do :; done
     // 2. Volta ao Diretor Executivo e inicia somente o terminal do Diretor
     await loc('[data-card-agente="loja_lider"]').click();
     await expect(loc('#cli-agent-nome')).toHaveText('Diretor Executivo');
-    await loc('#cli-start').click();
+    await codex.getByText('OpenAI Codex', { exact: true }).click();
     await expect(loc('#cli-screen .xterm')).toBeVisible();
     await expect(loc('#cli-sessions .cli-session-pill')).toHaveCount(1);
 
@@ -159,12 +235,146 @@ while IFS= read -r _; do :; done
     await expect(cardFront).toHaveAttribute('data-terminal', 'aberto');
     await snap('delegacao-background');
 
+    await loc('#cli-screen').getByRole('textbox', { name: 'Terminal input' }).focus();
+    await page.keyboard.type('consultar-ui');
+    await page.keyboard.press('Enter');
+    await expect(loc('#cli-screen')).toContainText('Devolva o foco ao botão que abriu o filtro.');
+    await loc('#btn-comunicacao').click();
+    const conversas = loc('#comunicacao-lista');
+    const dialogo = loc('#modal-comunicacao');
+    const leitura = loc('#comunicacao-leitura');
+    const consultaDiretor = conversas.getByRole('button', { name: /Como tratar foco no catálogo/ });
+    const consultaFrontend = conversas.getByRole('button', { name: /Como anunciar itens filtrados/ });
+    const recadoFrontend = conversas.getByRole('button', { name: /Header pronto/ });
+    await consultaDiretor.click();
+    await expect(leitura.locator('#comunicacao-assunto')).toHaveText('Como tratar foco no catálogo?');
+    await expect(leitura.locator('#comunicacao-rota')).toHaveText('Diretor Executivo → Tech Designer UI');
+    await expect(leitura.locator('.equipe-situacao')).toHaveText('Respondida');
+    await expect(leitura.locator('.equipe-nota p')).toHaveText('Devolva o foco ao botão que abriu o filtro.');
+    await consultaFrontend.click();
+    await expect(leitura).toContainText('Anuncie a contagem com aria-live polite.');
+    await expect(loc('#comunicacao-total')).toHaveText('3 conversas');
+
+    await leitura.getByRole('button', { name: 'Fixar conversa', exact: true }).click();
+    await expect(conversas.getByRole('button').first()).toContainText('Como anunciar itens filtrados');
+    await loc('#comunicacao-fechar').click();
+    await loc('#btn-comunicacao').click();
+    await expect(conversas.getByRole('button').first()).toContainText('Como anunciar itens filtrados');
+    await leitura.getByRole('button', { name: 'Desafixar conversa' }).click();
+    await expect(conversas.getByRole('button').first()).toContainText('Como tratar foco no catálogo');
+    await loc('#comunicacao-pendentes').click();
+    await expect(conversas).toContainText('Nenhuma consulta pendente');
+    await loc('#comunicacao-pendentes').click();
+    await conversas.getByRole('button').first().focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(conversas.getByRole('button').nth(1)).toHaveAttribute('aria-current', 'true');
+    await consultaDiretor.click();
+    await leitura.getByRole('button', { name: 'Rever encontro no mapa' }).click();
+    await expect(dialogo).toBeHidden();
+    await expect(loc('#cli-sessions .cli-session-pill')).toHaveCount(2);
+    await loc('#btn-comunicacao').click();
+    await leitura.getByRole('button', { name: 'Localizar Tech Designer UI no mapa' }).click();
+    await expect(dialogo).toBeHidden();
+    await expect(loc('#cli-sessions .cli-session-pill')).toHaveCount(2);
+    await expect(loc('#cli-agent-nome')).toHaveText('Diretor Executivo');
+    await loc('#btn-comunicacao').click();
+    await expect(leitura.locator('#comunicacao-assunto')).toHaveText('Como tratar foco no catálogo?');
+    await consultaFrontend.click();
+    const filtro = loc('#comunicacao-agente');
+    const opcoes = loc('#comunicacao-opcoes');
+    const verificarMenu = async () => {
+      await filtro.click();
+      await expect(opcoes).toBeVisible();
+      const [menu, ancora, painel] = await Promise.all([opcoes.boundingBox(), filtro.boundingBox(), dialogo.boundingBox()]);
+      expect(Math.abs(menu.x - ancora.x)).toBeLessThan(2);
+      expect(menu.y).toBeGreaterThanOrEqual(ancora.y + ancora.height);
+      expect(menu.width).toBeLessThanOrEqual(218);
+      expect(menu.x + menu.width).toBeLessThanOrEqual(painel.x + painel.width);
+    };
+    await verificarMenu();
+    await opcoes.getByRole('button', { name: 'Tech Designer UI' }).click();
+    await expect(recadoFrontend).toBeHidden();
+    await expect(loc('#comunicacao-total')).toHaveText('2 conversas');
+    await verificarMenu();
+    await opcoes.getByRole('button', { name: 'Todos os agentes' }).click();
+    await loc('#comunicacao-busca').fill('contagem');
+    await expect(loc('#comunicacao-total')).toHaveText('1 conversa');
+    await expect(consultaFrontend).toBeVisible();
+    await loc('#comunicacao-busca').fill('');
+
+    await emularTamanho(390, 640);
+    await loc('#comunicacao-voltar').click();
+    await expect(leitura).toBeHidden();
+    await consultaDiretor.click();
+    await expect(leitura).toBeVisible();
+    await expect(leitura.locator('#comunicacao-assunto')).toBeFocused();
+    expect(await leitura.evaluate(painel => painel.scrollWidth <= painel.clientWidth)).toBe(true);
+    await voltarAoTamanhoNativo();
+    await renderizador.detach();
+
+    const telaCheia = async ativar => {
+      await app.evaluate(async ({ BrowserWindow }, telaInteira) => {
+        const janela = BrowserWindow.getAllWindows()[0];
+        if (janela.isFullScreen() === telaInteira) return;
+        const transicao = new Promise(resolve => janela.once(telaInteira ? 'enter-full-screen' : 'leave-full-screen', resolve));
+        janela.setFullScreen(telaInteira);
+        await transicao;
+      }, ativar);
+      await expect.poll(async () => {
+        const nativo = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getContentSize());
+        const tela = await page.evaluate(() => [innerWidth, innerHeight]);
+        return tela.every((valor, i) => Math.abs(valor - nativo[i]) <= 2);
+      }).toBe(true);
+    };
+    await telaCheia(true);
+    await verificarMenu();
+    await snap('ayllu-comunicacao-filtro-tela-cheia');
+    await page.keyboard.press('Escape');
+    await expect(opcoes).toBeHidden();
+    await expect(filtro).toBeFocused();
+    await expect(dialogo).toBeVisible();
+    await telaCheia(false);
+    await snap('ayllu-comunicacao-do-projeto');
+    await page.keyboard.press('Escape');
+    await expect(loc('#modal-comunicacao')).toBeHidden();
+
     // 4. Quando o usuário clica no Eng. Frontend, vê o terminal dele com o trabalho realizado pelo Claude Code
     await cardFront.click();
     await expect(loc('#cli-agent-nome')).toHaveText('Eng. Frontend');
     await expect(loc('#cli-running')).toContainText('Claude Code');
     await expect(loc('#cli-screen')).toContainText('Header responsivo entregue pelo Claude Code');
     await snap('frontend-delegado');
+
+    await loc('#prune-toggle').check();
+    await loc('#btn-topbar-prune').click();
+    await expect(loc('#prune-resumo-estado')).toContainText('Todos os projetos');
+    await loc('#pop-prune-config').click();
+    await expect(loc('#prune-hooks')).toContainText('2 projetos');
+    await expect(loc('#prune-engine')).toContainText('Ativo');
+    await expect(loc('#prune-hooks')).toContainText('0 instalados');
+    await snap('ayllu-prune');
+    await loc('#prune-agente').selectOption('claude');
+    await loc('#prune-aplicar').click();
+    await expect(loc('#prune-hooks')).toContainText('2 instalados');
+    for (const pastaTeste of [pasta, segundo]) expect(fs.existsSync(path.join(pastaTeste, '.claude', 'settings.json'))).toBe(true);
+    await loc('#prune-remover').click();
+    await expect(loc('#prune-hooks')).toContainText('0 instalados');
+    await loc('#btn-voltar-app').click();
+    // Meça o zoom depois do enquadramento, sem uma transição de câmera em curso.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await loc('#btn-visao-cidade').click();
+    await expect(loc('#btn-visao-cidade')).toHaveClass(/ativa/);
+    await expect(loc('#mapa-projetos button small:visible')).toHaveCount(2);
+    const zoomInicial = await loc('#mapa-zoom').innerText();
+    for (const modo of ['manha', 'tarde', 'noite', 'auto']) {
+      await loc('#mapa-luz').click();
+      await expect(loc('#mapa-luz')).toHaveAttribute('data-modo', modo);
+      await expect(loc('#mapa-zoom')).toHaveText(zoomInicial);
+    }
+    if (process.env.AYLLU_SCREENSHOTS) {
+      await page.waitForTimeout(850);
+      await snap('ayllu-cidade');
+    }
 
     expect(erros).toEqual([]);
   } catch (erro) {
