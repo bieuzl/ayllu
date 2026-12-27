@@ -146,7 +146,7 @@ describe('Schemas Zod e regressões do servidor', () => {
     let proximaRequisicao = 0;
     const salvar = async orquestracao => {
       const requisicaoId = String(++proximaRequisicao);
-      const mensagens = on(ws, 'message', { signal: AbortSignal.timeout(5000) });
+      const mensagens = on(ws, 'message', { signal: AbortSignal.timeout(process.platform === 'win32' ? 20000 : 5000) });
       ws.send(JSON.stringify({ t: 'salvarConfigCompleta', requisicaoId, cfg: { ...configInicial, orquestracao } }));
       for await (const [raw] of mensagens) {
         const msg = JSON.parse(String(raw));

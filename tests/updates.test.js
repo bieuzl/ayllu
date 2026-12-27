@@ -106,10 +106,17 @@ test('consulta ao iniciar, sincroniza por WebSocket, protege as rotas e persiste
   const nova = semver.inc(packageInfo.version, 'major');
   const seguinte = semver.inc(nova, 'minor');
   const candidata = release(`v${nova}`);
-  github.responderCom((_q, r) => json(r, candidata));
+  // A descoberta das CLIs no Windows pode demorar mais do que o intervalo
+  // da atualização automática. Controle a resposta, sem alterar o agendador.
+  const primeiraResposta = Promise.withResolvers();
+  github.responderCom(async (_q, r) => {
+    await primeiraResposta.promise;
+    json(r, candidata);
+  });
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ayllu-updates-'));
   let app, ws;
   t.after(async () => {
+    primeiraResposta.resolve();
     ws?.terminate();
     await app?.encerrarServidorAyllu();
     fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
@@ -145,6 +152,7 @@ test('consulta ao iniciar, sincroniza por WebSocket, protege as rotas e persiste
     currentVersion: packageInfo.version, autoCheckUpdates: true, dismissedUpdateVersion: null,
     lastUpdateCheckAt: null, checkResult: 'idle', update: null
   });
+  primeiraResposta.resolve();
   for (let i = 0; !estados.length && i < 100; i++) await delay(50);
   assert.equal(github.pedidos.length, 1);
   assert.equal(estados[0]?.update.version, nova);
