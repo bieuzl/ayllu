@@ -108,18 +108,22 @@ test('consulta ao iniciar, sincroniza por WebSocket, protege as rotas e persiste
   const candidata = release(`v${nova}`);
   github.responderCom((_q, r) => json(r, candidata));
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ayllu-updates-'));
-  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  let app, ws;
+  t.after(async () => {
+    ws?.terminate();
+    await app?.encerrarServidorAyllu();
+    fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
+  });
   const reservar = net.createServer().listen(0, '127.0.0.1');
   await once(reservar, 'listening');
   const { port } = reservar.address();
   await new Promise(resolve => reservar.close(resolve));
   process.env.AYLLU_DATA_DIR = dataDir;
   process.env.AYLLU_ELECTRON_IMPORT = '1';
-  const app = await import('../server.js');
+  app = await import('../server.js');
   const sessionToken = 'ayllu-update-tests-session-token-32';
   const info = await app.iniciarServidorAyllu(port, { sessionToken });
-  t.after(app.encerrarServidorAyllu);
-  const ws = new WebSocket(info.url.replace('http:', 'ws:'), ['ayllu-v1', `ayllu-token.${sessionToken}`], {
+  ws = new WebSocket(info.url.replace('http:', 'ws:'), ['ayllu-v1', `ayllu-token.${sessionToken}`], {
     origin: info.url
   });
   const estados = [];
@@ -127,7 +131,7 @@ test('consulta ao iniciar, sincroniza por WebSocket, protege as rotas e persiste
     const evento = JSON.parse(raw);
     if (evento.t === 'update-status') estados.push(evento.status);
   });
-  await once(ws, 'open');
+  await once(ws, 'open', { signal: AbortSignal.timeout(10000) });
 
   const url = rota => info.url + '/api/updates/' + rota;
   const req = (rota, method = 'GET', dados) => fetch(url(rota), {

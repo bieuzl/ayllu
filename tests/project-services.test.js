@@ -93,8 +93,12 @@ test('cancelar a fila aborta o pedido ativo, descarta os pendentes e permite nov
 function criarFixtureProjetos(t, mcps = []) {
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'ayllu-project-services-'));
   t.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
-  const a = fs.mkdirSync(path.join(raiz, 'a'), { recursive: true });
-  const b = fs.mkdirSync(path.join(raiz, 'b'), { recursive: true });
+  // Use os caminhos normais do seletor, sem o prefixo de namespace que
+  // mkdirSync recursivo pode devolver no Windows.
+  const a = path.join(raiz, 'a');
+  const b = path.join(raiz, 'b');
+  fs.mkdirSync(a);
+  fs.mkdirSync(b);
   const cfg = {
     projetos: [{ id: 'a', pasta: a }, { id: 'b', pasta: b }],
     contas: [{ id: 'teste', adapter: 'openai', apiKey: 'chave-de-teste' }]
