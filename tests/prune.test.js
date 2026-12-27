@@ -19,9 +19,13 @@ const bundle = path.resolve('vendor/prune');
 const nodeEnv = { ...process.env };
 delete nodeEnv.NODE_TEST_CONTEXT;
 
-function pastaTemporaria(t) {
+function pastaTemporaria(t, encerrar) {
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'ayllu-prune-'));
-  t.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
+  t.after(async () => {
+    // No Windows o SQLite mantém o arquivo bloqueado até o servidor encerrar.
+    await encerrar?.();
+    fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 3 });
+  });
   return raiz;
 }
 
@@ -252,8 +256,13 @@ test('hooks oficiais são aplicados e removidos sem sobrescrever personalizaçõ
   assert.equal(JSON.parse(fs.readFileSync(caminho)).usuario, true);
 });
 
-test('WebSocket persiste ON/OFF e aplica a Skill ao fluxo real de tarefa e chat', { timeout: 25000 }, async t => {
-  const raiz = pastaTemporaria(t);
+test('WebSocket persiste ON/OFF e aplica a Skill ao fluxo real de tarefa e chat', { timeout: process.platform === 'win32' ? 90000 : 25000 }, async t => {
+  let server;
+  let ws;
+  const raiz = pastaTemporaria(t, async () => {
+    ws?.terminate();
+    await server?.encerrarServidorAyllu();
+  });
   const dataDir = path.join(raiz, 'dados');
   const projeto = path.join(raiz, 'projeto');
   fs.mkdirSync(projeto);
@@ -277,11 +286,7 @@ test('WebSocket persiste ON/OFF e aplica a Skill ao fluxo real de tarefa e chat'
   const antes = Object.fromEntries([...Object.keys(ambiente), 'NODE_TEST_CONTEXT'].map(key => [key, process.env[key]]));
   Object.assign(process.env, ambiente);
   delete process.env.NODE_TEST_CONTEXT;
-  let server;
-  let ws;
   t.after(async () => {
-    ws?.terminate();
-    await server?.encerrarServidorAyllu();
     provider.closeAllConnections();
     await new Promise(resolve => provider.close(resolve));
     for (const [key, valor] of Object.entries(antes)) {

@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import sys
 from contextvars import ContextVar
+from socketserver import TCPServer
 from threading import Thread
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -21,6 +22,13 @@ scope = ContextVar("ayllu_prune_scope", default="")
 record_run = proxy.record_run
 handle = PruneProxyHandler._handle_request_inner
 serve = PruneProxyServer.serve_forever
+
+
+def bind_local(self):
+    # HTTPServer normally resolves the hostname via reverse DNS. The Ayllu
+    # endpoint is already a numeric loopback address, even when offline.
+    TCPServer.server_bind(self)
+    self.server_name, self.server_port = self.server_address[:2]
 
 
 def authorized(self):
@@ -55,5 +63,6 @@ def serve_until_parent_closes(self, *args, **kwargs):
 
 PruneProxyHandler._handle_request_inner = authorized
 proxy.record_run = record_scoped
+PruneProxyServer.server_bind = bind_local
 PruneProxyServer.serve_forever = serve_until_parent_closes
 raise SystemExit(cli.main())

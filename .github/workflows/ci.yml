@@ -37,6 +37,10 @@ jobs:
         run: npm run typecheck
 
       - name: Run automated security and regression tests
+        env:
+          # Avoid 8.3 TEMP aliases when comparing canonical project paths on Windows.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: npm test
 
       - name: Audit dependencies

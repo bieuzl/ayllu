@@ -108,6 +108,7 @@ export function criarServicoPrune({ pasta, dataDir, executor, habilitado, alvos,
   let verificado = false;
   let encerrando = false;
   let erroProxy = false;
+  const encerramentos = new Set<Promise<void>>();
   let filaHooks = Promise.resolve();
 
   function caminhoStats(escopo?: EscopoPrune) {
@@ -151,11 +152,16 @@ export function criarServicoPrune({ pasta, dataDir, executor, habilitado, alvos,
     if (proxies.get(base) === proxy) proxies.delete(base);
     proxy.processo.stdin.end();
     const prazo = setTimeout(() => { void executor.pararProcesso(proxy.processo); }, 1500);
-    try { await proxy.fim; } finally { clearTimeout(prazo); }
+    encerramentos.add(proxy.fim);
+    try { await proxy.fim; } finally {
+      clearTimeout(prazo);
+      encerramentos.delete(proxy.fim);
+    }
   }
 
   async function pararProxies() {
     await Promise.all([...proxies].map(([base, proxy]) => pararProxy(base, proxy)));
+    await Promise.all(encerramentos);
   }
 
   function iniciarProxy(base: string) {
@@ -169,7 +175,9 @@ export function criarServicoPrune({ pasta, dataDir, executor, habilitado, alvos,
     ], { cwd: dataDir, env: { ...envPrune(), AYLLU_PRUNE_ACTIVE_FILE: marcadorHooks, AYLLU_PRUNE_PROXY_KEY: chave, AYLLU_PRUNE_STATS_DIR: pastaStatsAgentes } });
     processo.stdin.on('error', () => {});
     processo.stdout.resume();
-    const fim = new Promise<void>(resolve => processo.once('close', () => resolve()));
+    // O evento close pode chegar antes da limpeza da árvore pelo rastreador.
+    const fim = new Promise<void>(resolve => processo.once('close', () => resolve()))
+      .then(() => executor.pararProcesso(processo));
     const proxy: ProxyAtivo = { processo, fim, chave, pronto: Promise.resolve(0) };
     proxy.pronto = new Promise((resolve, reject) => {
       let dados = '';
@@ -182,6 +190,7 @@ export function criarServicoPrune({ pasta, dataDir, executor, habilitado, alvos,
         dados = (dados + chunk).slice(-2048);
         const porta = /\[prune\] cache-safe proxy listening on http:\/\/127\.0\.0\.1:(\d+) -> /.exec(dados)?.[1];
         if (!porta) return;
+        clearTimeout(prazo);
         proxy.porta = Number(porta);
         resolve(proxy.porta);
         mudou();
