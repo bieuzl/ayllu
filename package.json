@@ -24,7 +24,7 @@
     "app:reinstall": "bash scripts/reinstall-local.sh",
     "release:bump": "node scripts/prepare-release.mjs",
     "build:mac": "npm run build:ts && electron-builder --mac --arm64 --publish never",
-    "build:win": "npm run build:ts && electron-builder --win --x64 --publish never"
+    "build:win": "npm run build:ts && node scripts/build-win.mjs"
   },
   "dependencies": {
     "@hyperswarm/secret-stream": "6.9.2",
@@ -50,9 +50,6 @@
     "appId": "com.ayllu.desktop",
     "productName": "Ayllu",
     "asar": true,
-    "toolsets": {
-      "nsis": "1.2.1"
-    },
     "asarUnpack": [
       "scripts/ayllu-mcp.mjs",
       "node_modules/node-pty/**/*",
@@ -142,6 +139,7 @@
   "overrides": {
     "semver@~7.7.3": "7.8.6",
     "minimatch@>=7 <11.0.8": "11.0.31",
-    "tar": "8.2.3"
+    "tar": "8.2.3",
+    "node-gyp": "13.2.0"
   }
 }

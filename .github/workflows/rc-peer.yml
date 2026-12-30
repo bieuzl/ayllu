@@ -18,6 +18,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run build:ts
       - name: Start ephemeral host
         shell: pwsh
         env:
@@ -26,7 +27,7 @@ jobs:
           $p = Start-Process node -ArgumentList 'tests/rede-externa.mjs host .' -PassThru -NoNewWindow -RedirectStandardOutput 'host.log' -RedirectStandardError 'err.log'
           for ($i=0; $i -lt 60; $i++) {
             if (Test-Path sala.bin) { break }
-            if ($p.HasExited) { Get-Content host.log; throw 'Unable to start host' }
+            if ($p.HasExited) { Get-Content host.log; Get-Content err.log; throw 'Unable to start host' }
             Start-Sleep -Seconds 1
           }
           if (-not (Test-Path sala.bin)) { throw 'No encrypted invite' }
