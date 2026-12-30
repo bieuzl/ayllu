@@ -26,13 +26,13 @@ const aguardar = { timeout: 12000 };
 function ambiente(home) {
   return {
     HOME: home, PATH: process.env.PATH, TMPDIR: os.tmpdir(), LANG: 'pt_BR.UTF-8',
-    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull, GIT_ALLOW_PROTOCOL: 'file',
+    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_ALLOW_PROTOCOL: 'file',
     GIT_TERMINAL_PROMPT: '0', GH_CONFIG_DIR: path.join(home, '.gh')
   };
 }
 
 function git(cwd, ...args) {
-  return execFileSync('git', ['-c', 'core.hooksPath=' + os.devNull, ...args], {
+  return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
     cwd, env: ambiente(cwd), encoding:'utf8', timeout: 8000
   }).trim();
 }

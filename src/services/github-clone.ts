@@ -1,6 +1,6 @@
 import { lstat, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
 import type { Stats } from 'node:fs';
-import { devNull, homedir } from 'node:os';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { publicacaoCodigo } from '../../collaboration/codigo.js';
 import { obterRaizesSensiveisSistema, resolverCaminhoSeguro } from '../security/pathGuard.js';
@@ -96,11 +96,11 @@ export async function clonarGithub({ repositorio, destino, config, signal, bloqu
     // Perfil vazio também evita .netrc e a reescrita de URLs via insteadOf.
     const env: NodeJS.ProcessEnv = {
       ...ambiente, HOME: temporaria, USERPROFILE: temporaria, XDG_CONFIG_HOME: temporaria,
-      GIT_CEILING_DIRECTORIES: pasta.realRoot, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull,
+      GIT_CEILING_DIRECTORIES: pasta.realRoot, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_TERMINAL_PROMPT: '0', GIT_ALLOW_PROTOCOL: 'https', GIT_LFS_SKIP_SMUDGE: '1'
     };
     const url = 'https://github.com/' + repositorio + '.git';
-    const opcoes = ['-c','core.hooksPath=' + devNull, '-c','credential.helper=', '-c','http.followRedirects=false'];
+    const opcoes = ['-c','core.hooksPath=/dev/null', '-c','credential.helper=', '-c','http.followRedirects=false'];
     // Somente na chamada de rede. Nunca em argumentos, origem, configuração gravada ou saída de erro.
     const auth = token ? {
       GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraHeader',

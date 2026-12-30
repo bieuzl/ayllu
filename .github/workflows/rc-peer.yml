@@ -1,0 +1,45 @@
+name: RC - Windows peer
+on:
+  push:
+    branches: [validation/ayllu-3-rc4-20261230]
+    paths: ['.github/workflows/rc-peer.yml']
+permissions:
+  contents: read
+jobs:
+  network:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start ephemeral host
+        shell: pwsh
+        env:
+          AYLLU_PUBLIC_KEY: 'LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQm9qQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FZOEFNSUlCaWdLQ0FZRUE2bFBUNmpqSm5HQVpjaHo3RVhYSwpRRlpucWI2Wkx1SlhqRnhLY0lTdTJyNnhjY1hmNTA3ZjBPa0RyMTU5WWdjeFgwODExdEQ0YmdhOUxPdGF5WUszCmFSaUNNTFMxem5ONFU3RVcrVkNCMmNTTVV4YnRzbFNKZ0lML2pCSUJtbER6MGNaUENRdVk4LzZyNlBkWUpGMG4KL0RzZTN2NXhtM2l5aXhtdFNSZml0d0VYdDZKNERiTUtwK29OeU9QN0Q4U3ZpeDgrVE9zTGlQdTBWYlBYem4rSgptVDlISjFQNmNYWFJ0WnM3bFE1MGRVKzA3SW81cFNJeWxxMnFhWTRRSU1VSE11Q0ROL0dlU1IvcWZEVVByM1d2CjBqOWwrbDNNNE94cXhIVWtyeTZFL2xuN1k5K25zNW1PS0E2U2Y5cG16K0NsRE1ZTlRRdHNLQXBwTndSbitXdDAKRjZLWUkyd0JnbTRJeVdBSjNINzFZbk1QRHdOTjl0S2s1c2M0TmlFSFdMTnd4RFBHTnZ2bjFkNDk5QklhRzBxSgorNGpQMmZzcExqbzBJa2ZVdjlvbW5LQkI4SlVJRTZkS2crd2xqbmo4Vi9NNXpoRXd0V01seEZZOTI2b09mVmFvCksrcmZvemFNZ2MwQmlMbTQrV0c4dVFDb3FTY2lqdXZlQWpnV3BPclVYY3RsQWdNQkFBRT0KLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg=='
+        run: |
+          $p = Start-Process node -ArgumentList 'tests/rede-externa.mjs host .' -PassThru -NoNewWindow -RedirectStandardOutput 'host.log' -RedirectStandardError 'err.log'
+          for ($i=0; $i -lt 60; $i++) {
+            if (Test-Path sala.bin) { break }
+            if ($p.HasExited) { Get-Content host.log; throw 'Unable to start host' }
+            Start-Sleep -Seconds 1
+          }
+          if (-not (Test-Path sala.bin)) { throw 'No encrypted invite' }
+          "HOST_PID=$($p.Id)" >> $env:GITHUB_ENV
+      - uses: actions/upload-artifact@v7
+        with:
+          name: encrypted-envelope
+          path: sala.bin
+          retention-days: 1
+          if-no-files-found: error
+      - name: Confirm activity and revocation
+        shell: pwsh
+        run: |
+          Wait-Process -Id $env:HOST_PID -Timeout 245 -ErrorAction SilentlyContinue
+          Get-Content host.log
+          if (-not (Select-String -Path host.log -SimpleMatch 'Acesso revogado')) { throw 'No completed handshake' }

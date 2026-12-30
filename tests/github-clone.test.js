@@ -61,8 +61,8 @@ for (const metodo of ['publico','token','cli']) {
     const git = execFileSync('which',['git'],{encoding:'utf8'}).trim();
     const origem=path.join(raiz,'origem');
     fs.mkdirSync(origem);
-    const executar=(cwd,...args)=>execFileSync(git,['-c','core.hooksPath='+os.devNull,...args],{
-      cwd,encoding:'utf8',env:{PATH:process.env.PATH,GIT_CONFIG_GLOBAL:os.devNull,GIT_CONFIG_NOSYSTEM:'1'}
+    const executar=(cwd,...args)=>execFileSync(git,['-c','core.hooksPath=/dev/null',...args],{
+      cwd,encoding:'utf8',env:{PATH:process.env.PATH,GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1'}
     }).trim();
     executar(origem,'init','-q','-b','main');
     fs.writeFileSync(path.join(origem,'README.md'),'Boas-vindas');

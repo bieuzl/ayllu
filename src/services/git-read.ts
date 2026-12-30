@@ -1,5 +1,4 @@
 import { execFile } from 'node:child_process';
-import { devNull } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { ehExecutavel } from './cli-runner.js';
@@ -26,7 +25,7 @@ export function criarLeituraGitLocal(cwd: string, signal?: AbortSignal) {
   return async (pasta: string, args: readonly string[]) => {
     const { stdout } = await executar(bin, [
       '--no-optional-locks', '--no-replace-objects', '-c', 'core.fsmonitor=false',
-      '-c', 'core.untrackedCache=false', '-c', 'core.hooksPath=' + devNull, ...args
+      '-c', 'core.untrackedCache=false', '-c', 'core.hooksPath=/dev/null', ...args
     ], { cwd: pasta, env, windowsHide: true, timeout: 1500, maxBuffer: 2 * 1024 * 1024, signal });
     return stdout;
   };

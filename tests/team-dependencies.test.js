@@ -12,8 +12,8 @@ function projeto(t) {
   t.after(() => fs.rmSync(raiz, {recursive:true,force:true}));
   const cwd = path.join(raiz,'repo');
   fs.mkdirSync(cwd);
-  const git = (...args) => execFileSync('git', ['-c','core.hooksPath='+os.devNull,...args], { cwd, encoding:'utf8',
-    env:{...process.env,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:os.devNull,GIT_ALLOW_PROTOCOL:''} });
+  const git = (...args) => execFileSync('git', ['-c','core.hooksPath=/dev/null',...args], { cwd, encoding:'utf8',
+    env:{...process.env,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',GIT_ALLOW_PROTOCOL:''} });
   const gravar = (nome,conteudo='export {};') => {
     fs.mkdirSync(path.dirname(path.join(cwd,nome)),{recursive:true});
     fs.writeFileSync(path.join(cwd,nome),conteudo);

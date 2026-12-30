@@ -138,9 +138,9 @@ test('Reservas · listas inválidas, nomes inseguros, dados privados e estados i
 
 test('Reservas · escopo de sala e banco em memória com capacidade limitada',t=>{
   const dir=mkdtempSync(join(tmpdir(),'ayllu-reservas-'));
-  t.after(()=>rmSync(dir,{force:true,recursive:true}));
   const arquivo=join(dir,'piloto.sqlite');
   const { dono,sala,banco,reservar,ler }=preparar(t,arquivo);
+  t.after(()=>rmSync(dir,{force:true,recursive:true}));
   const nomes=Array.from({length:5},(_,i)=>i+'x'.repeat(189));
   const a=reserva(...nomes);
   reservar(dono,a);

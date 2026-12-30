@@ -111,9 +111,9 @@ test('Código · dados sensíveis, caminhos indevidos, campos inesperados e list
 
 test('Código · somente em memória mesmo com servidor persistente', t => {
   const dir = mkdtempSync(join(tmpdir(),'ayllu-codigo-'));
-  t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const arquivo = join(dir,'piloto.sqlite');
   const {dono,chamar,convidar,sala} = abrir(t,arquivo);
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const ana = convidar('ana');
   const dado = item();
   chamar(dono,'POST','/codigo',dado);

@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { devNull } from 'node:os';
 import { conteudoSensivel, lerTextoContexto, nomeSensivel } from '../security/context-files.js';
 import { obterRaizesSensiveisSistema, resolverCaminhoSeguro } from '../security/pathGuard.js';
 import type { CheckoutEntrega } from './delivery-worktree.js';
@@ -54,7 +53,7 @@ export function criarRevisaoWorktree(
   conferirWorktree: (wt: OutraFicha['worktree'], id: string, cwd: string) => Promise<void>
 ) {
   const git = (cwd: string, args: string[]) => ler(cwd, [
-    '--literal-pathspecs', '--no-replace-objects', '-c', 'core.fsmonitor=false', '-c', `core.hooksPath=${devNull}`,
+    '--literal-pathspecs', '--no-replace-objects', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null',
     '-c', 'core.quotepath=false', ...args
   ]);
 

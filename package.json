@@ -34,7 +34,7 @@
     "ignore": "^7.0.18",
     "node-pty": "^1.1.0",
     "semver": "^7.8.6",
-    "ws": "^8.18.0",
+    "ws": "8.23.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -138,5 +138,10 @@
     "portable": {
       "artifactName": "Ayllu-${version}-win-${arch}-portable.exe"
     }
+  },
+  "overrides": {
+    "semver@~7.7.3": "7.8.6",
+    "minimatch@>=7 <11.0.8": "11.0.31",
+    "tar": "8.2.3"
   }
 }

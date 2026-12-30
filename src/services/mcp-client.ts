@@ -130,7 +130,11 @@ function stdio(m: McpConfig, ctx: ContextoMcp): Canal {
     async fechar() {
       ctx.signal.removeEventListener('abort', interromper);
       proc.stdin.end();
-      await Promise.race([fim, esperar(150, undefined, { ref: false })]);
+      // O processo pode já ter saído com dados ainda no pipe. Mantenha a
+      // limpeza viva até o evento close ou o limite de encerramento.
+      const prazo = new AbortController();
+      try { await Promise.race([fim, esperar(150, undefined, { signal: prazo.signal })]); }
+      finally { prazo.abort(); }
       interromper();
       await rastreador.parar(proc);
     }

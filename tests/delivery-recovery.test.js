@@ -24,9 +24,9 @@ async function fixture(t, estado = 'executando') {
     db.fechar();
     fs.rmSync(raiz, { recursive:true, force:true });
   });
-  const executar = (cwd, args) => execFileSync('git', ['-c','core.hooksPath='+os.devNull, ...args], {
+  const executar = (cwd, args) => execFileSync('git', ['-c','core.hooksPath=/dev/null', ...args], {
     cwd, encoding:'utf8', stdio:['ignore','pipe','pipe'],
-    env:{ PATH:process.env.PATH, SystemRoot:process.env.SystemRoot, GIT_CONFIG_NOSYSTEM:'1', GIT_CONFIG_GLOBAL:os.devNull }
+    env:{ PATH:process.env.PATH, SystemRoot:process.env.SystemRoot, GIT_CONFIG_NOSYSTEM:'1', GIT_CONFIG_GLOBAL:'/dev/null' }
   });
   const git = criarLeitorCheckoutEntrega(async (cwd, args) => executar(cwd, args));
   const principal = (...args) => executar(projeto, args);
