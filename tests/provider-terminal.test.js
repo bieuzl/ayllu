@@ -184,18 +184,21 @@ test('shims do Windows citam o caminho fixo e bloqueiam interpolação de comand
 });
 
 test('PTY real aceita teclado e redimensionamento e emite saída e código de término', {
-  skip: process.platform === 'win32', timeout: 6000
+  timeout: 15000
 }, async t => {
   let texto = '';
   const { promise, resolve } = Promise.withResolvers();
   const { chamar, parar } = montar((_, msg) => {
     if ('exitCode' in msg) resolve(msg.exitCode);
     else texto += msg.data;
-  }, () => ({ caminho: '/bin/sh', cwd: process.cwd(), env: { PATH: '/bin:/usr/bin', ENV: '' } }));
+  }, () => process.platform === 'win32' ? {
+    caminho: process.execPath, cwd: process.cwd(), env: { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH },
+    args: ['-e', "process.stdin.once('data',()=>{console.log(process.stdout.rows,process.stdout.columns);process.exitCode=7;process.stdin.pause()})"]
+  } : { caminho: '/bin/sh', cwd: process.cwd(), env: { PATH: '/bin:/usr/bin', ENV: '' } });
   t.after(parar);
   chamar('abrir', pedido);
   chamar('redimensionar', pedido.sessaoId, 93, 36);
-  chamar('escrever', pedido.sessaoId, 'stty size; exit 7\r');
+  chamar('escrever', pedido.sessaoId, process.platform === 'win32' ? 'size\r' : 'stty size; exit 7\r');
   assert.equal(await promise, 7);
   assert.match(texto, /36 93/);
 });

@@ -43,6 +43,13 @@ jobs:
           TMP: ${{ runner.temp }}
         run: npm test
 
+      - name: Clone a public repository over HTTPS
+        if: startsWith(github.ref, 'refs/heads/validation/')
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: node --test tests/clone-publico.mjs
+
       - name: Audit dependencies
         if: runner.os == 'Linux'
         run: npm audit --omit=dev --audit-level=high
