@@ -3,6 +3,7 @@ import { detectarModoRegexLegado } from './routing.js';
 import { normalizarSkills } from './skills.js';
 import { objetoConfig } from './values.js';
 import { analisarComandoDestrutivo, GerenciadorAprovacaoComandos } from '../security/commandGuard.js';
+import { sanitizarSegredosRecursivo } from '../security/auth.js';
 import type { criarCofreSegredos } from '../security/secretVault.js';
 import { formatarErroZod, salvarContasIaPayloadSchema } from '../security/validators.js';
 import type { ConfigCidade, ContaConfig, ContaRuntime, ProjetoConfig, McpConfig } from '../services/project-runtime.js';
@@ -86,7 +87,7 @@ function normalizarPerfisCli(raw: unknown = {}) {
   return base;
 }
 
-function normalizarMcps(raw: unknown) {
+export function normalizarMcps(raw: unknown) {
   if (!Array.isArray(raw)) return [];
   const vistos = new Set();
   const out: McpConfig[] = [];
@@ -96,8 +97,19 @@ function normalizarMcps(raw: unknown) {
     const id = String(m.id || `mcp_${Math.random().toString(36).slice(2, 7)}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
     if (!id || vistos.has(id)) continue;
     vistos.add(id);
+    const ferramentas: NonNullable<McpConfig['ferramentas']> = [];
+    const permissoes: NonNullable<McpConfig['permissoes']> = Object.create(null);
+    const regras = objetoConfig(m.permissoes);
+    for (const item of Array.isArray(m.ferramentas) ? m.ferramentas.slice(0, 128) : []) {
+      const { name, description, esquema } = objetoConfig(item);
+      if (typeof name !== 'string' || !/^[a-zA-Z0-9_.-]{1,128}$/.test(name) || typeof esquema !== 'string'
+        || typeof description !== 'string' || Object.hasOwn(Object.prototype, name) || Object.hasOwn(permissoes, name)) continue;
+      const regra = regras[name];
+      permissoes[name] = regra === 'permitir' || regra === 'perguntar' ? regra : 'bloquear';
+      ferramentas.push({ name, description, esquema });
+    }
     const transporte = m.transporte === 'http' ? 'http' : 'stdio';
-    const envLimpo: Record<string, string> = {};
+    const envLimpo: Record<string, string> = Object.create(null);
     if (m.env && typeof m.env === 'object') {
       for (const [k, v] of Object.entries(m.env)) {
         const kk = String(k).trim().slice(0, 64);
@@ -113,8 +125,9 @@ function normalizarMcps(raw: unknown) {
       args: Array.isArray(m.args) ? m.args.map(x => String(x).slice(0, 200)).slice(0, 24) : [],
       url: String(m.url || '').trim().slice(0, 300),
       env: envLimpo,
-      escopo: String(m.escopo || 'global').slice(0, 64),
+      escopo: String(m.escopo || 'global').slice(0, 128),
       ativo: m.ativo !== false,
+      ferramentas, permissoes,
       template: String(m.template || '').slice(0, 32)
     });
   }
@@ -258,6 +271,8 @@ interface ConfigAyllu extends ConfigCidade, Record<string, unknown> {
 
 function defaultsOrquestracao() {
   return {
+    chamadasDia: 0,
+    tokensDia: 0,
     tetoTokensPadrao: 0,
     cooldownMinPadrao: 5,
     descansoAutoRateLimit: true,
@@ -400,6 +415,7 @@ export function criarEstadoConfig(carregarConfigCompleta: () => unknown, vault: 
     const pAlvo = nc.projetoEditadoId && Array.isArray(nc.agentes)
       ? cfg.projetos.find(p => p.id === nc.projetoEditadoId)
       : null;
+    if (pAlvo?.arquivado) throw new Error('Restaure o projeto antes de editar a equipe.');
     const pasta = typeof nc.pasta === 'string' ? nc.pasta.trim() : '';
     const pastaValidada = pAlvo && pasta && pasta !== pAlvo.pasta
       ? validarPastaExistente(pasta)
@@ -508,7 +524,7 @@ export function criarEstadoConfig(carregarConfigCompleta: () => unknown, vault: 
       sistema: sis(),
       comandosRapidos: cmdsRapidos(),
       skills: skillsLista(),
-      mcps: mcpsLista(),
+      mcps: mcpsLista().map(m => ({ ...m, env: sanitizarSegredosRecursivo(m.env), ferramentas: m.ferramentas?.map(({ name, description }) => ({ name, description })) })),
       agentesConfig: agCfg(),
       seguranca: seg()
     };

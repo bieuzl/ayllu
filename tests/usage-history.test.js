@@ -1,0 +1,53 @@
+import {diasDeSaldo} from '../public/usage-history.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import {criarHistoricoUso} from '../build-ts/src/services/usage-history.js';
+import {chaveEscopo} from '../build-ts/src/services/prune.js';
+
+test('histórico preserva período, conta e estimativas entre sessões sem duplicar o Prune',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ayllu-uso-'));
+  const db=new DatabaseSync(path.join(dir,'dados.db'));
+  t.after(()=>{db.close();fs.rmSync(dir,{recursive:true,force:true});});
+  let hoje=new Date(2026,2,4,23,55);
+  const criar=()=>criarHistoricoUso(db,dir,()=>hoje);
+  let uso=criar();
+  uso.registrar('p','a','c',51,false);
+  uso.registrar('p','a','c',13,true);
+  uso.registrar('p','a','c',NaN,true);
+  const ts=Math.floor(hoje.getTime()/1000);
+  const pasta=path.join(dir,'prune-stats-agentes');
+  fs.mkdirSync(pasta);
+  const escopos=[{projetoId:'p',agenteId:'a'}];
+  const arq=path.join(pasta,chaveEscopo(escopos[0])+'.jsonl');
+  fs.writeFileSync(arq,JSON.stringify({ts,raw_bytes:100,out_bytes:20})+'\n');
+  hoje=new Date(2026,2,5,0,5);
+  uso=criar();
+  uso.registrar('p','a','d',6,true);
+  assert.equal((await uso.listar(1,escopos)).registros.length,1);
+  const r=await uso.listar(7,escopos);
+  assert.equal(r.parcial,false);
+  assert.deepEqual(r.registros.map(a=>[a.conta,a.informados,a.estimados]),[['d',0,6],['c',51,13]]);
+  assert.deepEqual(r.prune.linhas,[{...escopos[0],bytes:80,execucoes:1}]);
+  assert.deepEqual((await uso.listar(7,[])).prune.linhas,[{bytes:80,execucoes:1}]);
+  fs.appendFileSync(arq,'quebrado\n');
+  assert.equal((await uso.listar(30,escopos)).parcial,true);
+  hoje=new Date(2026,3,3,0,5);
+  uso.registrar('p','a','c',5,true);
+  assert.equal(db.prepare('select count(*) as n from historico_uso').get().n,2);
+  assert.equal((await uso.listar(30,escopos)).prune.linhas.length,0);
+  uso.limpar();
+  assert.deepEqual((await uso.listar(30,escopos)).registros,[]);
+});
+
+test('projeção exige orçamento e dois dias anteriores da própria conta',()=>{
+  const conta={id:'A',orcamentoTokens:1500,tokensUsados:300};
+  const dados=['01','02','03'].map(dia=>({dia,conta:'A',informados:180,estimados:20}));
+  dados.push({dia:'01',conta:'B',informados:9999,estimados:0});
+  assert.equal(diasDeSaldo(conta,dados,'03'),6);
+  assert.equal(diasDeSaldo(conta,dados,'02'),null);
+  assert.equal(diasDeSaldo({...conta,orcamentoTokens:0},dados,'03'),null);
+});

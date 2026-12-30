@@ -100,8 +100,16 @@ export function prepararGravacaoConfig(db: DatabaseSync, cofre: CofreSegredos, d
 
   const salvarSettings = prepararTabela('settings', ['value_json'], 'key');
   const salvarProjetos = prepararTabela('projects', [
-    'lote', 'nome', 'pasta', 'porte', 'cor', 'stack_json', 'comando_setup', 'comando_pos_entrega', 'checkpoint_git'
+    'lote', 'nome', 'pasta', 'porte', 'cor', 'arquivado', 'stack_json', 'comando_setup', 'comando_pos_entrega', 'checkpoint_git'
   ]);
+  const stackAnterior = db.prepare('SELECT stack_json FROM projects WHERE id = ? AND pasta = ? AND deleted_at IS NULL');
+  function stackProjeto(p: ProjetoNormalizado, pasta: string): string {
+    if (p.stack) return JSON.stringify(p.stack);
+    if (!p.arquivado) return JSON.stringify(detectarStack(pasta));
+    const anterior = stackAnterior.get(p.id, pasta)?.stack_json;
+    return typeof anterior === 'string' ? anterior : '[]';
+  }
+
   const salvarEquipes = prepararTabela('teams', ['project_id', 'nome', 'config_json']);
   const salvarAgentes = prepararTabela('agents', [
     'project_id', 'nome', 'papel', 'sala', 'conta', 'ativo', 'permissoes', 'modelo',
@@ -167,7 +175,8 @@ export function prepararGravacaoConfig(db: DatabaseSync, cofre: CofreSegredos, d
       return {
         id: p.id, lote: p.lote, nome: String(p.nome || 'Projeto'),
         pasta, porte: String(p.porte || 'sede'), cor: String(p.cor || '#3b82f6'),
-        stack_json: JSON.stringify(p.stack ?? detectarStack(pasta)),
+        arquivado: p.arquivado ? 1 : 0,
+        stack_json: stackProjeto(p, pasta),
         comando_setup: String(p.comandoSetup || ''), comando_pos_entrega: String(p.comandoPosEntrega || ''),
         checkpoint_git: p.checkpointGit === false ? 0 : 1,
         criadoEm: Number.isSafeInteger(criacao) && criacao > 0 ? criacao : undefined

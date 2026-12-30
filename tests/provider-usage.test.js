@@ -4,6 +4,7 @@ import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { consultarCotasCodex, lerCotasCodex } from '../build-ts/src/services/codex-usage.js';
 import { lerCotasKimi } from '../build-ts/src/services/kimi-usage.js';
+import { criarMonitorCota } from '../build-ts/src/services/provider-usage.js';
 
 const reset = 1797624180;
 const codex = {
@@ -65,4 +66,55 @@ test('Kimi distingue ausência de login de janelas verificadas, inclusive a cota
     ['limit5h', 0.75, Date.parse(resetAt)],
     ['monthCode', 0, Date.parse('2026-12-31T19:00:00Z')]
   ]);
+});
+
+test('Codex limita uso acima de 100%, mantém frações e converte segundos para ms', () => {
+  const cotas = lerCotasCodex({ rateLimits: {
+    primary: { windowDurationMins: 300, usedPercent: 103, resetsAt: 2000000000 },
+    secondary: { windowDurationMins: 10080, usedPercent: 0.5, resetsAt: 2000000123 }
+  } });
+  assert.deepEqual(cotas.map(c => [c.fracao, c.janela, c.renovaEm]), [
+    [0, '5h', 2000000000000], [0.995, 'weekly', 2000000123000]
+  ]);
+});
+
+test('monitor de cota evita consultas simultâneas e publicação após encerrar', async () => {
+  let consultas = 0, publicacoes = 0;
+  const monitor = criarMonitorCota(async () => { consultas++; return []; }, () => true, () => publicacoes++, 10000);
+  const pedidos = Array.from({ length: 100 }, () => monitor.atualizar());
+  monitor.encerrar();
+  await Promise.all(pedidos);
+  assert.equal(consultas, 1);
+  assert.equal(publicacoes, 0);
+});
+
+test('monitor descarta a cota em cache e reconsulta ao reconectar no mesmo intervalo', async t => {
+  let conectado = true, consultas = 0;
+  const monitor = criarMonitorCota(async () => [{ id: String(++consultas) }], () => conectado, () => {}, 10000);
+  t.after(monitor.encerrar);
+  await monitor.atualizar();
+  await monitor.atualizar();
+  assert.equal(consultas, 1);
+  conectado = false;
+  await monitor.atualizar();
+  assert.equal(monitor.snapshot(), null);
+  conectado = true;
+  assert.deepEqual(monitor.snapshot(), { estado: 'aguardando', cotas: [] });
+  await monitor.atualizar();
+  assert.equal(monitor.snapshot().cotas[0].id, '2');
+});
+
+test('resposta de uma conta anterior chegando depois da nova não substitui as cotas', async t => {
+  const antiga = Promise.withResolvers();
+  let conta = 'primeira', publicacoes = 0;
+  const monitor = criarMonitorCota(async () => conta === 'primeira' ? antiga.promise : [{ id: conta }],
+    () => conta, () => publicacoes++, 30000);
+  t.after(monitor.encerrar);
+  const anterior = monitor.atualizar();
+  conta = 'segunda';
+  await monitor.atualizar();
+  antiga.resolve([{ id: 'primeira' }]);
+  await anterior;
+  assert.equal(monitor.snapshot().cotas[0].id, 'segunda');
+  assert.equal(publicacoes, 1);
 });

@@ -13,5 +13,12 @@ prune-stats.jsonl
 .ayllu-prune-*
 __pycache__/
 ayllu.db
+ayllu-runtime.lock
+vault.key
+vault.key.enc
+segundo-plano.json
+automacoes.json
+automacoes.json.*.tmp
 ayllu.db-wal
 ayllu.db-shm
+recuperacao-v*/

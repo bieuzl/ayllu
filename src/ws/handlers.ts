@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { ErroCodigoEquipe } from '../services/team-code.js';
 import type { IncomingMessage } from 'node:http';
 import { PROVEDORES_INTEGRACAO, type ProvedorIntegracao } from '../config/settings.js';
 import { objetoConfig } from '../config/values.js';
@@ -6,11 +8,20 @@ import type { criarRuntimeServidor } from '../server/runtime.js';
 import {
   buscarSessoesCidade, criarAgentesMd, lerArquivoProjeto, lerArtefatoProjeto, limparEstadoProjeto
 } from '../services/project-files.js';
-import { cancelarFilaProjeto } from '../services/project-queue.js';
+import { alterarFila, cancelarFilaProjeto, consultarFila } from '../services/project-queue.js';
+import type { ProjetoRuntime } from '../services/project-runtime.js';
 import type { ConexaoWs, EventoWs, criarConexoesWs } from './connections.js';
 import { criarHandlerMemoriaProjeto } from './project-memory.js';
 import { criarHandlerPrune } from './prune.js';
 import { criarHandlerEntregas } from './delivery-cards.js';
+
+const pedidoBase = z.strictObject({
+  projetoId: z.string().min(1).max(256), requisicao: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/)
+});
+const pedidoCodigo = z.discriminatedUnion('t', [
+  pedidoBase.extend({ t: z.literal('lerCodigoEquipe'), fichaId: z.string().regex(/^run_[a-f0-9-]{36}$/).optional() }),
+  pedidoBase.extend({ t: z.literal('consultarGithubEquipe'), repositorio: z.string().min(3).max(140) })
+]);
 
 interface DependenciasWs {
   runtime: ReturnType<typeof criarRuntimeServidor>;
@@ -41,13 +52,22 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
   } = orquestrador;
   const { abrirPastaNoApp, instalarAgenteCli, cancelarInstalacaoCli, escanearClisSistema } = cli;
   const { escanearIntegracoesSistema, testarIntegracao } = integracoes;
-  const { algumaIaConectada, testarConta, testarMcp } = conexoesIa;
+  const { algumaIaConectada, testarConta } = conexoesIa;
   const { atualizarGitInfoProjeto, iniciarGitProjeto, reverterCheckpoint } = git;
   const { listarNotasMd, lerNotaMd, salvarNotaMd } = notas;
   const { send } = conexoes;
   const tratarMemoriaProjeto = criarHandlerMemoriaProjeto(runtime, send);
   const tratarPrune = criarHandlerPrune(runtime);
   const tratarEntregas = criarHandlerEntregas(runtime);
+  const lendoCodigo = new Set<string>();
+
+  // O estado do Git é complementar. Uma consulta lenta ou falha não invalida
+  // um projeto já salvo e não atrasa o acesso à pasta.
+  function atualizarGitAposCadastro(rt: ProjetoRuntime) {
+    void atualizarGitInfoProjeto(rt).then(info => {
+      if (info.inicializado && PROJETOS.get(rt.id) === rt) snap();
+    }).catch(() => {});
+  }
 
   return function conectar(ws: ConexaoWs, req: IncomingMessage) {
     if (!verificarHandshakeWs({ req, origin: req.headers.origin }, obterSessao())) {
@@ -58,14 +78,20 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
       if (ws.readyState === 1) ws.send(JSON.stringify(evento));
     };
 
+    const inicial = new URLSearchParams((req.url ?? '').split('?')[1] ?? '').get('projeto');
+    runtime.selecoes.set(ws, inicial);
+    ws.on('close', () => runtime.selecoes.delete(ws));
     conexoes.adicionar(ws);
     responder({ t: 'pruneEstado', estado: runtime.prune.estado() });
     responder({ t: 'automacoesAtualizadas', lista: runtime.automacoes.listar() });
     snap();
+    for (const pedido of runtime.mcp.pendentes()) responder(pedido);
+    for (const pedido of orquestrador.escolhasIa.pendentes()) responder(pedido);
     for (const rt of PROJETOS.values()) {
       if (rt.revisaoAtiva) responder({ t: 'revisar', ...rt.revisaoAtiva });
     }
 
+    let lendoUso = false;
     ws.on('message', async dados => {
       let d: Record<string, unknown>;
       try {
@@ -84,8 +110,93 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
         return rt;
       }
 
+      if (d.t==='inspecaoLocal' && typeof d.requestId==='string' && d.requestId.length<=80) {
+        const base={t:'inspecaoLocal',requestId:d.requestId,projetoId:idProjeto};
+        try {
+          const dados=runtime.inspecao.executar(obterProjetoComPasta(),d.dados);
+          responder({...base,ok:true,...dados});
+        } catch {
+          responder({...base,ok:false,erro:'Confira a seleção. Arquivos privados, ignorados, binários, com mais de 64 KiB ou seleção acima de 160 KiB ficam de fora.'});
+        }
+        return;
+      }
+      if (d.t === 'historicoUso') {
+        const {dias, requestId} = d;
+        if (typeof requestId !== 'string' || requestId.length > 80 || (dias !== 1 && dias !== 7 && dias !== 30)) return;
+        const base = { t: 'historicoUso', requestId };
+        if (lendoUso) { responder({...base, erro:true}); return; }
+        lendoUso = true;
+        try {
+          const escopos = Array.from(PROJETOS.values()).flatMap(p =>
+            Object.values(p.A).map(a => ({projetoId:p.id, agenteId:a.id})));
+          responder({...base, ...await runtime.historicoUso.listar(dias, escopos)});
+        } catch { responder({...base, erro:true}); }
+        finally { lendoUso = false; }
+        return;
+      }
+      if (d.t === 'listarFila' || d.t === 'alterarFila') {
+        const base = { t: 'filaProjeto', projetoId: idProjeto, requestId: d.requestId };
+        const rt = idProjeto && PROJETOS.get(idProjeto);
+        if (!rt) {
+          responder({ ...base, erro: 'Selecione um projeto ativo.', versao: 0, rodando: false, atual: null, pendentes: [] });
+          return;
+        }
+        const alterar = d.t === 'alterarFila';
+        const erro = alterar ? alterarFila(rt, d.pedidoId, d.versao, d.acao) : '';
+        responder({ ...base, ...consultarFila(rt), ...(erro && { erro }) });
+        if (alterar && !erro) {
+          registrarAtividade(rt, d.acao === 'cancelar' ? 'Pedido retirado da fila' : 'Ordem da fila alterada', 'sistema', 'info');
+          snap();
+        }
+        return;
+      }
+      if (d.t === 'listarAuditoria') {
+        const base = { t: 'auditoriaAgentes', projetoId: idProjeto, requestId: d.requestId };
+        if (!idProjeto || !PROJETOS.has(idProjeto)) {
+          responder({ ...base, erro: 'Selecione um projeto ativo.', execucoes: [] });
+          return;
+        }
+        try {
+          responder({ ...base, execucoes: runtime.auditoria.listar(idProjeto) });
+        } catch {
+          responder({ ...base, erro: 'Não foi possível consultar a auditoria.', execucoes: [] });
+        }
+        return;
+      }
+      if (d.t === 'selecionarProjeto') {
+        if (idProjeto && PROJETOS.has(idProjeto) && runtime.selecoes.get(ws) !== idProjeto) {
+          runtime.selecoes.set(ws, idProjeto);
+          snap();
+        }
+        return;
+      }
+
       if (d.t === 'prune') {
         await tratarPrune(d, responder);
+        return;
+      }
+
+      if (d.t === 'lerCodigoEquipe' || d.t === 'consultarGithubEquipe') {
+        const pedido = pedidoCodigo.safeParse(d);
+        const base = { t: d.t === 'lerCodigoEquipe' ? 'codigoEquipe' : 'githubEquipe', projetoId: idProjeto, requisicao: d.requisicao };
+        const rt = idProjeto && PROJETOS.get(idProjeto);
+        if (!pedido.success || !rt) return responder({ ...base, erro: 'Selecione um projeto e uma tarefa válidos.' });
+        if (lendoCodigo.has(rt.id)) return responder({ ...base, erro: 'Aguarde a leitura do projeto.' });
+        lendoCodigo.add(rt.id);
+        rt.operacoesPendentes = (rt.operacoesPendentes || 0) + 1;
+        try {
+          const dados = pedido.data.t === 'lerCodigoEquipe'
+            ? { codigo: await runtime.entregas.codigoEquipe(rt, pedido.data.fichaId) }
+            : { github: await runtime.entregas.githubEquipe(rt, pedido.data.repositorio) };
+          if (PROJETOS.get(rt.id) !== rt) throw new Error();
+          responder({ ...base, ...dados });
+        } catch (e) {
+          responder({ ...base, erro: e instanceof ErroCodigoEquipe ? e.message :
+            'Confira o Git, a pasta raiz do repositório e a branch selecionada. É preciso ter pelo menos um commit.' });
+        } finally {
+          lendoCodigo.delete(rt.id);
+          rt.operacoesPendentes--;
+        }
         return;
       }
 
@@ -167,13 +278,18 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
             return;
           }
         }
-        enfileirarPedidoProjeto(rt, {
-          texto: String(d.texto).trim().slice(0, 4000),
-          modo: d.modo === 'chat' ? 'chat' : d.modo === 'tarefa' || (onboarding && d.modo === 'revisar') ? 'tarefa' : 'auto',
-          revisarPrompt: d.revisarPrompt === true || d.modo === 'revisar',
-          salaAlvo: String(d.salaAlvo || 'auto'),
-          agenteAlvo: d.agenteAlvo ? String(d.agenteAlvo) : ''
-        });
+        try {
+          enfileirarPedidoProjeto(rt, {
+            texto: String(d.texto).trim().slice(0, 4000),
+            modo: d.modo === 'chat' ? 'chat' : d.modo === 'tarefa' || (onboarding && d.modo === 'revisar') ? 'tarefa' : 'auto',
+            revisarPrompt: d.revisarPrompt === true || d.modo === 'revisar',
+            salaAlvo: String(d.salaAlvo || 'auto'),
+            agenteAlvo: d.agenteAlvo ? String(d.agenteAlvo) : ''
+          });
+        } catch (err) {
+          avisar('fila', mensagemErro(err));
+          return;
+        }
         if (onboarding) responder({ t: 'onboardingPedido', ok: true });
       } else if (d.t === 'definirRevisaoPadrao' && typeof d.valor === 'boolean') {
         try {
@@ -199,7 +315,11 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
         const alvos = d.todos ? [...PROJETOS.values()] : [localizarProjeto(idProjeto)];
         for (const rt of alvos) {
           if (!rt) continue;
-          cancelarFilaProjeto(rt);
+          try { cancelarFilaProjeto(rt); }
+          catch (err) {
+            responder({ t: 'avisoSistema', tipo: 'fila', mensagem: rt.bloqueioFila || mensagemErro(err) });
+            continue;
+          }
           registrarAtividade(rt, 'Execução interrompida pelo usuário', 'sistema', 'warn');
           send({ t: 'parado', projetoId: rt.id });
         }
@@ -212,11 +332,13 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
       } else if (d.t === 'acordar') {
         const par = localizarAgenteGlobal(String(d.id));
         if (par) acorda(par.rt, par.ag, true);
+      } else if (d.t === 'responderEscolhaIa') {
+        orquestrador.escolhasIa.responder(d);
       } else if (d.t === 'definirCliAgente') {
         const agId = String(d.agenteId || '');
         const cliId = String(d.cliId || '');
         const par = localizarAgenteGlobal(agId);
-        if (!par || !cliId) return;
+        if (!par || !cliId || par.rt.id !== idProjeto) return;
         const contaCli = Object.values(CONTAS).find(c =>
           c.adapter === 'cli' && (c.cliId === cliId || c.comando === cliId)
         );
@@ -237,33 +359,41 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
       } else if (d.t === 'criarProjetoLote') {
         const onboarding = d.onboarding === true;
         try {
-          let loteLivre = 0;
-          if (onboarding) {
-            const ocupados = new Set([...PROJETOS.values()].map(rt => rt.lote));
-            while (ocupados.has(loteLivre)) loteLivre++;
-          }
           const { id, lote, existente } = criarProjetoLote(onboarding
-            ? { ...d, lote: loteLivre, equipeInicial: 'estrutura', criarPasta: d.criarPasta === true }
-            : { ...d, criarPasta: false });
+            ? { ...d, lote: undefined, equipeInicial: 'estrutura', criarPasta: d.criarPasta === true }
+            : { ...d, abrirExistente: true, criarPasta: false });
           if (existente) {
             responder({ t: 'projetoCriado', ok: true, projetoId: id, lote, onboarding, existente });
             return;
           }
           try {
             if (onboarding) salvarOnboarding('pendente');
-            sincronizarCidade();
+            sincronizarCidade(id);
             persistirConfigDisco();
           } catch (err) {
             removerProjeto(id);
-            sincronizarCidade();
+            sincronizarCidade(id);
             throw err;
           }
           const novoRt = PROJETOS.get(id);
-          if (novoRt) await atualizarGitInfoProjeto(novoRt);
           snap();
           responder({ t: 'projetoCriado', ok: true, projetoId: id, lote, onboarding });
+          if (novoRt?.pastaValida) atualizarGitAposCadastro(novoRt);
         } catch (err) {
           responder({ t: 'projetoCriado', ok: false, erro: mensagemErro(err), onboarding });
+        }
+      } else if (d.t === 'arquivarProjeto' || d.t === 'restaurarProjeto') {
+        const resposta = { t: 'resultadoAcao', acao: d.t, projetoId: idProjeto };
+        try {
+          if (!idProjeto) throw new Error('Projeto não encontrado.');
+          const arquivar = d.t === 'arquivarProjeto';
+          runtime.alterarArquivoProjeto(idProjeto, arquivar);
+          snap();
+          responder({ ...resposta, ok: true, detalhe: arquivar ? 'Projeto arquivado.' : 'Projeto restaurado.' });
+          const rt = PROJETOS.get(idProjeto);
+          if (rt) atualizarGitAposCadastro(rt);
+        } catch (err) {
+          responder({ ...resposta, ok: false, detalhe: mensagemErro(err) });
         }
       } else if (d.t === 'removerProjeto') {
         responderAcao(d.t, () => {
@@ -272,16 +402,20 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
           const anteriores = configuracao.projetos;
           removerProjeto(idProjeto);
           try { persistirConfigDisco(); } catch (err) { configuracao.projetos = anteriores; throw err; }
-          sincronizarCidade();
+          runtime.auditoria.limpar(idProjeto);
+          sincronizarCidade(idProjeto);
           snap();
           return 'Projeto removido.';
         });
       } else if (d.t === 'salvarConfigCompleta' && d.cfg && typeof d.cfg === 'object') {
         const requisicaoId = typeof d.requisicaoId === 'string' ? d.requisicaoId : undefined;
         try {
-          config.aplicarConfigCompleta(objetoConfig(d.cfg), CONTAS, validarPastaExistente);
+          const nova = objetoConfig(d.cfg);
+          if (Array.isArray(nova.mcps)) nova.mcps = runtime.mcp.autorizarConfig(nova.mcps);
+          config.aplicarConfigCompleta(nova, CONTAS, pasta => projetos.validarMudancaDePasta(pasta, nova.projetoEditadoId));
           sincronizarCidade();
           persistirConfigDisco();
+          consultarCotas();
           await escanearClisSistema();
           void runtime.sincronizarPruneConfig().catch(() => {});
           await atualizarGitInfoCidade();
@@ -296,6 +430,7 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
           config.salvarContasIa(d.contas, d.agentePadrao, CONTAS);
           sincronizarCidade();
           persistirConfigDisco();
+          consultarCotas();
           void runtime.sincronizarPruneConfig().catch(() => {});
           snap();
           responder({ t: 'contasIaAtualizadas', ok: true, total: Object.keys(CONTAS).length, onboarding });
@@ -305,7 +440,9 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
       } else if (d.t === 'testarConta' && d.conta) {
         responder({ t: 'resultadoTesteConta', onboarding: d.onboarding === true, ...await testarConta(d.conta as Parameters<typeof testarConta>[0]) });
       } else if (d.t === 'testarMcp' && d.mcp) {
-        responder({ t: 'resultadoTesteMcp', ...await testarMcp(d.mcp as Parameters<typeof testarMcp>[0]) });
+        responder(await runtime.mcp.testar(d.mcp, d.projetoId, d.requestId));
+      } else if (d.t === 'decisaoFerramentaMcp' && typeof d.id === 'string') {
+        runtime.mcp.decidir(d.id, d.permitir === true);
       } else if (d.t === 'verificarIntegracoes') {
         try {
           await escanearIntegracoesSistema(!d.provedor || d.provedor === 'github');
@@ -365,22 +502,27 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
       } else if (d.t === 'gitInit' || d.t === 'atualizarGit' || d.t === 'reverterCheckpoint') {
         try {
           const rt = obterProjetoComPasta();
-          let detalhe: string;
-          if (d.t === 'gitInit') {
-            await iniciarGitProjeto(rt);
-            detalhe = 'Repositório Git inicializado.';
-            registrarAtividade(rt, detalhe, 'sistema', 'ok');
-          } else if (d.t === 'reverterCheckpoint') {
-            const alvo = await reverterCheckpoint(rt);
-            if (!alvo) throw new Error('É necessário ter ao menos 2 commits no repositório para reverter o último checkpoint.');
-            detalhe = `Checkpoint ${alvo.hash} revertido.`;
-            registrarAtividade(rt, detalhe, 'sistema', 'warn');
-          } else {
-            await atualizarGitInfoProjeto(rt, true);
-            detalhe = 'Status do Git atualizado.';
-          }
-          snap();
-          responder({ t: 'resultadoGit', ok: true, detalhe });
+          rt.operacoesPendentes = (rt.operacoesPendentes ?? 0) + 1;
+          try {
+            let detalhe: string;
+            if (d.t === 'gitInit') {
+              await iniciarGitProjeto(rt);
+              detalhe = 'Repositório Git inicializado.';
+              registrarAtividade(rt, detalhe, 'sistema', 'ok');
+            } else if (d.t === 'reverterCheckpoint') {
+              if (rt.rodando || Object.values(rt.A).some(a => a.ctrl)) throw new Error('Aguarde a tarefa terminar antes de reverter.');
+              if (typeof d.commit !== 'string' || !d.commit) throw new Error('Confirme o último commit antes de reverter.');
+              const alvo = await reverterCheckpoint(rt, d.commit);
+              if (!alvo) throw new Error('É necessário ter ao menos 2 commits no repositório para reverter o último checkpoint.');
+              detalhe = `Checkpoint ${alvo.hash} revertido.`;
+              registrarAtividade(rt, detalhe, 'sistema', 'warn');
+            } else {
+              await atualizarGitInfoProjeto(rt, true);
+              detalhe = 'Status do Git atualizado.';
+            }
+            snap();
+            responder({ t: 'resultadoGit', ok: true, detalhe });
+          } finally { rt.operacoesPendentes--; }
         } catch (err) {
           responder({ t: 'resultadoGit', ok: false, detalhe: mensagemErro(err) });
         }

@@ -7,6 +7,12 @@ const CATEGORIAS = {
 
 const ESTADOS_TAREFA = {
   running: 'Em execução',
+  interrupted: 'Interrompida',
+  scheduled: 'Agendada',
+  preparing: 'Em preparação',
+  setup_failed: 'Falha na preparação',
+  awaiting_review: 'Aguardando revisão',
+  verifying: 'Em verificação',
   completed: 'Concluída',
   cancelled: 'Interrompida',
   failed: 'Com erro',
@@ -147,7 +153,7 @@ export function criarPainelMemoriaProjeto({ $, enviar, pedirConfirmacao, esc }) 
       const { id, prompt, status: estado, agente_nome: agente, created_at: criadaEm, memorias = [] } = execucao;
       const quantidade = new Set(memorias.flatMap(etapa => etapa.entradas.map(entrada => entrada.id))).size;
       const data = new Date(criadaEm);
-      const classe = estado === 'completed' ? 'ok' : estado === 'failed' ? 'warn' : '';
+      const classe = estado === 'completed' ? 'ok' : ['failed', 'interrupted', 'setup_failed'].includes(estado) ? 'warn' : '';
       return `<details class="cfg-group prj-memoria-tarefa" data-run-id="${esc(id)}"${id === runDestacado || abertas.has(id) ? ' open' : ''}>
         <summary>
           <span class="prj-memoria-tarefa-pedido">${esc(prompt)}</span>
@@ -158,6 +164,7 @@ export function criarPainelMemoriaProjeto({ $, enviar, pedirConfirmacao, esc }) 
             <span>${quantidade ? rotuloMemoriasUsadas(quantidade) : 'Sem memórias usadas'}</span>
           </span>
         </summary>
+        ${estado === 'interrupted' ? '<p class="prj-memoria-conteudo">Confira as alterações locais antes de repetir o pedido. Para uma ficha de entrega, use Retomar em Entregas.</p>' : ''}
         ${quantidade ? memorias.map(({ etapa, entradas }) => `<section class="prj-memoria-etapa">
           <h4>${esc(etapa)}</h4>
           <ul>${entradas.map(item => `<li>
@@ -342,5 +349,14 @@ export function criarPainelMemoriaProjeto({ $, enviar, pedirConfirmacao, esc }) 
     status('Servidor desconectado. Aguarde a reconexão.', true, destino);
   }
 
-  return { abrir, receber, desconectar, reconectar: atualizarAba };
+  function rascunhar(ficha) {
+    if (projetoId !== ficha.projetoId || ficha.estado !== 'aceita') return;
+    selecionarAba('memoria');
+    editar({
+      titulo: ficha.pedido.trim().replace(/\s+/g,' ').slice(0,160),
+      conteudo: ['Entrega aceita', ficha.pedido, ...ficha.criterios.map(c=>'• '+c)].join('\n').slice(0,12000)
+    });
+    status('Revise o que os agentes devem lembrar e remova informações privadas antes de salvar.');
+  }
+  return { abrir, receber, desconectar, rascunhar, reconectar: atualizarAba };
 }

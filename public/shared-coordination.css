@@ -1,0 +1,54 @@
+#codigo-abas { flex-wrap:wrap; row-gap:0; }
+#coord-contagem { color:var(--work-accent); font-variant-numeric:tabular-nums; }
+#coord-painel:not([hidden]) { display:grid; grid-template-columns:39% minmax(0,1fr); }
+#coord-painel > * { padding:19px 21px; min-width:0; overflow:auto; height:min(655px,calc(100dvh - 230px)); }
+#coord-painel aside { background:var(--work-sidebar); border-right:1px solid var(--work-line); }
+#coord-painel h4 { margin:0; font-weight:620; font-size:15px; }
+#coord-painel h5 { margin:22px 0 5px; font-size:13px; color:var(--work-sub); font-weight:500; }
+#coord-painel .coord-linha, #coord-painel .coord-acoes, #coord-painel strong, #coord-painel .coord-caminho, #coord-painel .coord-dep {
+  display:flex; gap:8px; align-items:center; min-width:0;
+}
+#coord-painel .coord-linha { justify-content:space-between; }
+#coord-painel .coord-icon { display:inline-flex; margin:0; flex:none; color:var(--work-sub); }
+#coord-painel .coord-origem { margin:15px 0; padding-bottom:13px; border-bottom:1px solid var(--work-line); }
+#coord-painel .coord-origem strong { flex:1; font-size:12px; }
+#coord-painel :is(#coord-origem,#coord-atualizar,#coord-sugestao button) { padding:3px 0; background:transparent; color:var(--work-accent); border:none; }
+#coord-painel :is(#coord-origem,#coord-sugestao button):hover { text-decoration:underline; }
+#coord-painel #coord-atualizar { color:var(--work-sub); display:flex; padding:4px 6px; }
+#coord-painel #coord-atualizar:hover { color:var(--work-text); background:var(--work-hover); }
+#coord-painel #coord-agente { margin:6px 0 20px; background:var(--work-bg); }
+#coord-painel #coord-arquivos { max-height:180px; overflow-y:auto; margin:8px 0; }
+#coord-painel .coord-caminho { padding:5px 0; }
+#coord-painel label.coord-caminho { cursor:pointer; }
+#coord-painel .coord-caminho input { flex:none; margin:0; width:14px; height:14px; accent-color:var(--work-accent); }
+#coord-painel code { font:12px/1.5 var(--font-mono,monospace); overflow-wrap:anywhere; }
+#coord-painel #coord-incluir { flex-direction:row; gap:7px; }
+#coord-painel #coord-caminho { background:var(--work-bg); font:12px var(--font-mono,monospace); }
+#coord-painel #coord-sugestao:not(:empty) { margin-top:14px; color:var(--work-sub); font-size:12px; }
+#coord-sugestao button { display:block; }
+#coord-reservar { margin:15px 0 9px; }
+#coord-painel .coord-online, #coord-painel .coord-ok { color:#8bd6ba; }
+#coord-painel .coord-online::before { content:''; display:inline-block; width:6px; height:6px; background:currentColor; border-radius:50%; margin-right:6px; vertical-align:middle; }
+#coord-painel .coord-fila, #coord-painel #coord-erro { color:var(--work-accent); }
+#coord-painel :is(.coord-fila,.coord-ok) { font-size:12px; white-space:nowrap; }
+#coord-painel #coord-erro:not(:empty) { margin-top:13px; }
+#coord-resumo:not(:empty) { padding:12px 14px; background:#ecae5512; border:1px solid #ecae5538; border-radius:7px; margin-top:16px; }
+#coord-painel #coord-resumo strong, #coord-resumo .coord-icon { color:var(--work-accent); }
+#coord-painel #coord-resumo p { margin-top:4px; }
+#coord-painel .coord-grupo { border-top:1px solid var(--work-line); padding-top:11px; }
+#coord-painel .coord-grupo + .coord-grupo { margin-top:13px; }
+#coord-painel .coord-grupo .coord-linha { margin-bottom:4px; }
+#coord-painel .coord-acoes { margin-top:9px; flex-wrap:wrap; }
+#coord-painel .coord-acoes button[data-iniciar] { color:var(--work-accent); }
+#coord-painel .coord-dep { flex-wrap:wrap; font-size:12px; color:var(--work-sub); margin-top:6px; }
+#coord-painel .coord-dep code { color:var(--work-text); }
+#coord-painel #coord-nota { margin-top:19px; border-top:1px solid var(--work-line); padding-top:12px; }
+#ficha-form #ficha-reserva:not([hidden]) { color:var(--work-accent); overflow-wrap:anywhere; }
+@media(max-width:740px),(max-height:550px) {
+  #coord-painel:not([hidden]) { display:block; }
+  #coord-painel > * { height:auto; overflow:visible; }
+  #coord-painel aside { border-right:0; border-bottom:1px solid var(--work-line); }
+}
+#coord-painel .coord-retrato { width:28px; height:28px; border-radius:5px; image-rendering:pixelated; }
+#coord-painel #coord-incluir button { flex:none; }
+#coord-painel #coord-incluir input { flex:1; }

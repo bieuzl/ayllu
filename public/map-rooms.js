@@ -1,7 +1,7 @@
 // Ordem física da planta, inclusive para o Tab. Cada porte tem um conjunto diferente.
-const siglas = {
-  copa: 'Café', presidencia: 'Dir', prompt: 'Esc', core: 'Dev', frontend: 'UI',
-  lounge: 'Zzz', qa: 'QA', dados: 'BD', entrega: 'Ops', devops: 'Infra'
+export const siglas = {
+  copa: 'Café', presidencia: 'Direção', prompt: 'Escopo', core: 'Dev', frontend: 'Design',
+  lounge: 'Pausa', qa: 'QA', dados: 'Dados', entrega: 'Ops', devops: 'Infra'
 };
 
 export function salasDaPlanta(projeto, geometria, agentes) {
@@ -17,42 +17,78 @@ export function salasDaPlanta(projeto, geometria, agentes) {
     });
 }
 
-export function criarPlanta(card, focar) {
+// Uma única cópia reduzida do interior em cache. As regiões clicáveis seguem a planta.
+function desenharPlanta(canvas, geom, interior) {
+  const { x, y, w, h } = geom.predioBox;
+  canvas.width = 768;
+  canvas.height = Math.round(canvas.width * h / w);
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(interior, x - geom.lote.x, y - geom.lote.y, w, h, 0, 0, canvas.width, canvas.height);
+}
+
+export function criarPlanta(card, focar, redimensionar) {
   const planta = card.querySelector('.mini-planta');
   const dica = card.querySelector('.mini-dica');
   const modos = card.querySelectorAll('[data-mini-modo]');
-  let ultima = 0, anterior, alvo;
+  const toggle = card.querySelector('#mini-toggle');
+  const conteudo = card.querySelector('#mini-conteudo');
+  const fundo = document.createElement('canvas');
+  fundo.setAttribute('aria-hidden', 'true');
+  let ultima = 0, anterior, alvo, imagem, equipe = 0;
+  function expandir(aberto) {
+    conteudo.hidden = !aberto;
+    toggle.setAttribute('aria-expanded', String(aberto));
+    toggle.setAttribute('aria-label', (aberto ? 'Recolher' : 'Expandir') + ' minimapa');
+    mostrar();
+    ultima = 0;
+    redimensionar();
+  }
+  toggle.onclick = () => expandir(conteudo.hidden);
   for (const botao of modos) {
     botao.onclick = () => {
       card.dataset.modo = botao.dataset.miniModo;
       for (const b of modos) b.setAttribute('aria-pressed', String(botao === b));
-      alvo = undefined;
-      ultima = 0;
+      expandir(true);
     };
   }
   function mostrar(sala) {
     alvo = sala;
-    dica.textContent = sala
-      ? sala.nome + ' · ' + sala.total + (sala.total === 1 ? ' agente' : ' agentes')
-      : 'Escolha uma sala para ampliar';
+    const total = sala ? sala.total : equipe;
+    dica.textContent = (sala ? sala.nome + ' · ' : '') + total + (total === 1 ? ' agente' : ' agentes')
+      + (sala?.ativos ? ' · ' + sala.ativos + ' em atividade' : '');
+    dica.title = dica.textContent;
   }
-  function atualizar(projeto, geom, agentes, tempo) {
-    if (!geom || card.dataset.modo !== 'salas') return;
-    if (anterior !== geom) {
-      anterior = geom;
-      mostrar();
-      planta.replaceChildren();
-      ultima = 0;
-    }
-    if (ultima && tempo - ultima < 250) return;
+  function atualizar(projeto, geom, agentes, tempo, obterInterior) {
+    if (!geom || conteudo.hidden || card.dataset.modo !== 'salas' || (ultima && tempo - ultima < 250 && anterior === geom)) return;
     ultima = tempo;
     const salas = salasDaPlanta(projeto, geom, agentes);
-    if (!planta.children.length) planta.style.gridTemplateColumns = 'repeat(' + (salas.length / 2) + ', 1fr)';
+    const interior = obterInterior();
+    if (imagem !== interior || anterior !== geom) {
+      imagem = interior;
+      desenharPlanta(fundo, geom, imagem);
+    }
+    if (anterior !== geom) {
+      anterior = geom;
+      planta.replaceChildren(fundo);
+      planta.dataset.porte = geom.porte;
+      mostrar();
+    }
+    const total = Object.values(agentes).filter(a => a.projetoId === projeto.id).length;
+    if (equipe !== total) {
+      equipe = total;
+      if (!alvo) mostrar();
+    }
     salas.forEach((s, i) => {
-      let b = planta.children[i];
+      let b = planta.children[i + 1];
       if (!b) {
+        const box = geom.predioBox;
         b = document.createElement('button');
         b.type = 'button';
+        b.style.left = (s.r.x - box.x) / box.w * 100 + '%';
+        b.style.top = (s.r.y - box.y) / box.h * 100 + '%';
+        b.style.width = s.r.w / box.w * 100 + '%';
+        b.style.height = s.r.h / box.h * 100 + '%';
         b.textContent = s.sigla;
         b.append(document.createElement('span'));
         b.onfocus = b.onpointerenter = () => mostrar(b.sala);
@@ -65,9 +101,8 @@ export function criarPlanta(card, focar) {
       b.sala = s;
       if (alvo?.r === s.r) mostrar(s);
       b.setAttribute('aria-label', 'Ampliar ' + s.nome + '. Agentes presentes ' + s.total + ', trabalhando ' + s.ativos);
-      b.classList.toggle('ocupada', !!s.total);
       b.classList.toggle('ativa', !!s.ativos);
-      b.lastElementChild.textContent = s.total > 5 ? String(s.total) : '•'.repeat(s.total);
+      b.lastElementChild.textContent = s.total ? String(s.total) : '';
     });
   }
   return { atualizar, destaque: () => alvo?.r };

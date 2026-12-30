@@ -1,6 +1,6 @@
 const mensagens = {
   pt: {
-    amostra: 'Diagnóstico local', amostraInfo: 'Amostra de 100 testes. A redução fica fora da economia registrada.',
+    amostra: 'Diagnóstico local', amostraInfo: 'Verifica os arquivos instalados do Prune. A redução do teste fica fora do histórico.',
     testar: 'Testar compactação', testando: 'Testando…', falhaTeste: 'O teste falhou. Verifique o Python e tente de novo.',
     resultado: (a, b, pct) => `${a} → ${b} bytes · ${pct > 0 ? pct + '% de redução' : 'sem redução'}`,
     toggle: 'Prune em todos os projetos', perfil: 'Nível de economia', conexoes: 'Integrações', diagnostico: 'Diagnóstico',
@@ -29,7 +29,7 @@ const mensagens = {
     hooksEstado: (n, p) => `${n} ${n === 1 ? 'instalado' : 'instalados'}${p ? ` · ${p} arquivos existentes preservados` : ''}`,
   },
   en: {
-    amostra: 'Local diagnostic', amostraInfo: 'Sample of 100 tests. Excluded from recorded savings.',
+    amostra: 'Local diagnostic', amostraInfo: 'Checks installed Prune files. Test savings are excluded from the history.',
     testar: 'Test compression', testando: 'Testing…', falhaTeste: 'Test failed. Check Python and try again.',
     resultado: (a, b, pct) => `${a} → ${b} bytes · ${pct > 0 ? pct + '% reduction' : 'no reduction'}`,
     toggle: 'Prune for all projects', perfil: 'Compression level', conexoes: 'Integrations', diagnostico: 'Diagnostics',

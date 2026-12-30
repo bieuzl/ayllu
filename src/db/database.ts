@@ -10,6 +10,7 @@ import { backupImportBodySchema, formatarErroZod } from '../security/validators.
 import { memoriasExecucaoSchema } from '../services/project-memory.js';
 import { fichaEntregaSchema } from '../services/delivery-schema.js';
 import { CHAVE_SETTINGS_ATUALIZACOES, prepararGravacaoConfig, TABELAS_CONFIG } from './config-writes.js';
+import { protegerMigracao } from './recovery.js';
 import { aplicarMigracoes } from './migrations.js';
 import {
   agentRows, chatInput, chatRows, countRow, integrationRows, journalRow, limiteConsulta,
@@ -65,6 +66,8 @@ export function abrirBancoAyllu({ dataDir, vault, ...opcoes }: OpcoesBanco) {
   const db = new DatabaseSync(dbPath);
   try {
     db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;');
+    if (process.platform !== 'win32') fs.chmodSync(dbPath, 0o600);
+    protegerMigracao(db, dataDir);
     const schemaVersion = aplicarMigracoes(db);
     return criarRepositorio(db, dbPath, schemaVersion, cofre, opcoes);
   } catch (erro) {
@@ -86,8 +89,21 @@ function criarRepositorio(
     const entrada = configPersistidaSchema.parse(cfgBruta);
     db.exec('BEGIN IMMEDIATE');
     try {
-      const cfg = restaurarBackup
-        ? cofre.mesclarRedacted({ ...criarConfigPadrao?.(), ...entrada }, lerConfigPersistida(true))
+      const anterior = restaurarBackup ? lerConfigPersistida(true) : undefined;
+      if (anterior && entrada.mcps) {
+        // Um backup não concede permissões nem redireciona credenciais salvas para outro destino.
+        const destino = (m: Record<string, unknown>) =>
+          JSON.stringify([m.id, m.transporte, m.comando, m.args, m.url, m.escopo]);
+        const salvos = Array.isArray(anterior.mcps) ? anterior.mcps.map(objetoConfig) : [];
+        entrada.mcps = entrada.mcps.map(m => {
+          const original = salvos.find(s => destino(s) === destino(m));
+          const restaurado = cofre.mesclarRedacted(m, original || {});
+          return { ...restaurado, ativo: false, ferramentas: [], permissoes: {} };
+        });
+        anterior.mcps = [];
+      }
+      const cfg = anterior
+        ? cofre.mesclarRedacted({ ...criarConfigPadrao?.(), ...entrada }, anterior)
         : entrada;
       gravarConfig(cofre.cifrarObjetoConfig(cfg).valor, Date.now());
       db.exec('COMMIT');
@@ -149,6 +165,7 @@ function criarRepositorio(
     base.projetos = rowsProj.map(p => ({
       id: p.id,
       lote: p.lote,
+      ...(p.arquivado && { arquivado: true }),
       nome: p.nome,
       pasta: p.pasta,
       porte: p.porte,
@@ -318,6 +335,13 @@ function criarRepositorio(
     } catch { return false; }
   }
 
+  function recuperarTarefasInterrompidas(agora = Date.now()) {
+    // As fichas têm retomada própria e os pedidos comuns nunca devem ser reenviados sozinhos.
+    return Number(db.prepare(`UPDATE tasks_runs SET status = 'interrupted',
+      finished_at = MAX(created_at, ?), updated_at = MAX(updated_at, ?)
+      WHERE status = 'running' AND finished_at IS NULL AND entrega_json IS NULL`).run(agora, agora).changes);
+  }
+
   function listarExecucoesTarefas(projectId = '', limite = 40) {
     try {
       const maximo = limiteConsulta.parse(limite);
@@ -337,6 +361,20 @@ function criarRepositorio(
   const buscarFichas = db.prepare(`SELECT entrega_json FROM tasks_runs WHERE project_id = $projeto AND status = 'scheduled' AND entrega_json IS NOT NULL
     UNION ALL SELECT entrega_json FROM (SELECT entrega_json FROM tasks_runs
       WHERE project_id = $projeto AND status <> 'scheduled' AND entrega_json IS NOT NULL ORDER BY created_at DESC LIMIT 30)`);
+  // Uma ficha ativa pode ser mais antiga do que o histórico visível. A 13ª sinaliza cobertura parcial.
+  const buscarParalelas = db.prepare(`SELECT entrega_json FROM tasks_runs
+    WHERE project_id = ? AND id <> ? AND entrega_json IS NOT NULL
+      AND status IN ('running','interrupted','awaiting_review','verifying') AND json_valid(entrega_json)
+      AND json_extract(entrega_json, '$.preparo.concluido') = 1
+    ORDER BY CASE WHEN status = 'running' THEN 0 ELSE 1 END, created_at DESC LIMIT 13`);
+  function fichasParalelas(projetoId: string, id: string) {
+    return fichaRow.array().parse(buscarParalelas.all(projetoId, id)).flatMap(({ entrega_json }) => {
+      const ficha = lerJson(entrega_json, fichaEntregaSchema, null);
+      if (!ficha?.worktree) return [];
+      const { id, cwd, base, worktree } = ficha;
+      return [{ id, cwd, base, worktree, origem: (ficha.tentativas.at(-1)?.agente || 'Tarefa') + ' · ' + id.slice(4, 12) }];
+    });
+  }
   const buscarFichasAgendadas = db.prepare(`SELECT entrega_json FROM tasks_runs
     WHERE status = 'scheduled' AND json_valid(entrega_json) AND json_extract(entrega_json, '$.agendamento.para') <= ?
     ORDER BY json_extract(entrega_json, '$.agendamento.para'), created_at`);
@@ -349,6 +387,7 @@ function criarRepositorio(
       const ficha = lerJson(entrega_json, fichaEntregaSchema, null);
       return ficha ? [{ id: ficha.id, pedido: ficha.pedido, estado: ficha.estado, atualizadoEm: ficha.atualizadoEm,
         agente: ficha.tentativas.at(-1)?.agente || ficha.agendamento?.agente || '', agenteId: ficha.tentativas.at(-1)?.agenteId || ficha.preparo?.agenteId,
+        branchIsolada: ficha.preparo?.concluido && ficha.worktree?.branch === 'ayllu/' + ficha.id ? ficha.worktree.branch : undefined,
         motivo: ficha.motivo }] : [];
     });
   }
@@ -425,9 +464,11 @@ function criarRepositorio(
     registrarMensagemChat,
     listarMensagensChat,
     registrarExecucaoTarefa,
+    recuperarTarefasInterrompidas,
     listarExecucoesTarefas,
     lerFichaEntrega,
     listarFichasEntrega,
+    fichasParalelas,
     listarFichasAgendadas,
     limparHistorico,
     obterPreferenciasAtualizacao,

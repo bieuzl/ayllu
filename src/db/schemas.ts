@@ -10,7 +10,7 @@ const numeroOuNulo = numero.nullable();
 export const settingsRows = z.array(z.object({ key: texto, value_json: texto }));
 
 export const projectRows = z.array(z.object({
-  id: texto, lote: numeroOuNulo, nome: texto, pasta: texto, porte: texto,
+  id: texto, lote: numeroOuNulo, arquivado: numero, nome: texto, pasta: texto, porte: texto,
   cor: textoOuNulo, stack_json: textoOuNulo, comando_setup: textoOuNulo,
   comando_pos_entrega: textoOuNulo, checkpoint_git: numeroOuNulo, created_at: numero
 }));

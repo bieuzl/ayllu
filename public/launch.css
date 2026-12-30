@@ -1,0 +1,70 @@
+#abertura {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  outline: none;
+  background: #071821;
+  color: white;
+  overflow: hidden;
+  --tempo: 420ms;
+  --saida: cubic-bezier(.22, 1, .36, 1);
+}
+#abertura::backdrop { background: transparent; }
+#abertura[open] { animation: abrir-rapido var(--tempo) both; }
+#abertura.estreia { --tempo: 2600ms; animation-name: abrir-app; }
+#abertura canvas { display: block; width: 100%; height: 100%; }
+#abertura .amanhecer {
+  position: absolute;
+  height: 25vh;
+  top: 31%;
+  left: 50%;
+  translate: -50% 0;
+  filter: drop-shadow(0 5px 9px #05172570);
+}
+#abertura strong {
+  outline: none;
+  position: absolute;
+  left: 50%;
+  top: 64%;
+  translate: -50% 0;
+  font: 650 6vh/1.2 'Plus Jakarta Sans', sans-serif;
+  letter-spacing: -.058em;
+  text-shadow: 0 2px 12px #051522;
+}
+#abertura button {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  color: #d9e7eb;
+  background: transparent;
+  cursor: pointer;
+  font: 13px var(--font-sans);
+}
+#abertura button:hover { background: #ffffff14; }
+#abertura kbd { font: 11px var(--font-sans); border: 1px solid #ffffff50; border-radius: 4px; padding: 2px 5px; }
+#abertura:not(.estreia) button { display: none; }
+#abertura.estreia .amanhecer { animation: subir-marca 1s .34s var(--saida) both; }
+#abertura.estreia strong { animation: subir-marca .8s .75s var(--saida) both; }
+@keyframes subir-marca {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes abrir-rapido {
+  0%, 45% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes abrir-app {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}

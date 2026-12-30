@@ -11,6 +11,8 @@ import type { CotasProvedor } from './provider-usage.js';
 
 interface DependenciasSnapshot {
   PROJETOS: ReadonlyMap<string, ProjetoRuntime>;
+  arquivados?: { id?: string; lote?: number; nome?: string; pasta?: string }[];
+  detalhar?: ReadonlySet<string>;
   CONTAS: Readonly<Record<string, ContaRuntime>>;
   config: Pick<ReturnType<typeof criarEstadoConfig>, 'montarConfigSnapshot' | 'estatisticas'>;
   serializarProjeto: ReturnType<typeof criarOrquestradorProjetos>['serializarProjeto'];
@@ -24,10 +26,11 @@ interface DependenciasSnapshot {
 }
 
 export function montarSnapshotCidade({
-  PROJETOS, CONTAS, config, serializarProjeto, contaEstaPronta, versao,
+  PROJETOS, arquivados = [], detalhar, CONTAS, config, serializarProjeto, contaEstaPronta, versao,
   obterResumoBanco, clisDetectadas, integracoesStatus, onboarding, cotasProvedores
 }: DependenciasSnapshot) {
-  const projs = [...PROJETOS.values()].sort((a, b) => a.lote - b.lote).map(serializarProjeto);
+  const projs = [...PROJETOS.values()].sort((a, b) => a.lote - b.lote)
+    .map(rt => serializarProjeto(rt, !detalhar || detalhar.has(rt.id)));
   const primeiro = projs[0];
   const contasSnap = Object.values(CONTAS).map(({ apiKey, ...c }) => ({
     ...c,
@@ -52,6 +55,7 @@ export function montarSnapshotCidade({
     contas: contasSnap,
     cotasProvedores,
     projetos: projs,
+    arquivados,
     // Compatibilidade direta para painéis que leem o 1º projeto como fallback
     salas: primeiro?.salas || [],
     agentes: primeiro?.agentes || [],

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 
-const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 function criarSchemaV1(db: DatabaseSync) {
   db.exec(`
@@ -326,6 +326,11 @@ export function aplicarMigracoes(db: DatabaseSync) {
         END;
       `);
       registrar.run(7, Date.now());
+    }
+    if (versao < 8) {
+      // Arquivar reserva o lote e preserva a linha original, as equipes e o histórico.
+      db.exec('ALTER TABLE projects ADD COLUMN arquivado INTEGER NOT NULL DEFAULT 0 CHECK (arquivado IN (0, 1))');
+      registrar.run(8, Date.now());
     }
     db.exec('COMMIT');
     return SCHEMA_VERSION;

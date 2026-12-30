@@ -63,8 +63,18 @@ function detectarRmRecursivoForcado(tokens: string[]): boolean {
 function detectarGitDestrutivo(tokens: string[]): { regra: string; motivo: string } | null {
   for (let i = 0; i < tokens.length; i++) {
     if (extrairNomeBinario(tokens[i] || '') !== 'git') continue;
-    const sub = (tokens[i + 1] || '').toLowerCase();
-    const resto = tokens.slice(i + 2);
+    let j = i + 1;
+    while (tokens[j]?.startsWith('-')) {
+      if (['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env'].includes(tokens[j]!)) j++;
+      j++;
+    }
+    const sub = (tokens[j] || '').toLowerCase();
+    const resto = tokens.slice(j + 1);
+    if ((sub === 'restore' && (!resto.includes('--staged') || resto.includes('--worktree'))) ||
+        (sub === 'checkout' && (resto.includes('--') || resto.includes('-f') || resto.includes('--force'))) ||
+        (sub === 'branch' && resto.includes('-D'))) {
+      return { regra: 'git-discard', motivo: 'A operação pode descartar alterações locais ou excluir uma branch.' };
+    }
     if (sub === 'push') {
       for (const arg of resto) {
         if (arg === '--' || arg === '&&' || arg === ';') break;
@@ -89,8 +99,8 @@ function detectarGitDestrutivo(tokens: string[]): { regra: string; motivo: strin
           if (/d/.test(arg)) temD = true;
         }
       }
-      if (temF && temD) {
-        return { regra: 'git-clean-fd', motivo: 'git clean -fd remove arquivos e diretorios nao rastreados permanentemente.' };
+      if (temF && !resto.some(a => a === '--dry-run' || /^-[a-zA-Z]*n[a-zA-Z]*$/.test(a))) {
+        return { regra: temD ? 'git-clean-fd' : 'git-clean-f', motivo: 'git clean com força remove arquivos não rastreados.' };
       }
     }
   }

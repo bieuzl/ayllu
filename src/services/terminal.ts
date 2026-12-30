@@ -95,6 +95,7 @@ export function criarTerminalIntegrado({ executorCli, config, dataDir, registrar
       const proc = spawnSeguro(reduzido?.bin ?? bin, reduzido?.args ?? args, {
         cwd: cwdExec, env: reduzido?.env ?? { ...montarEnvCli(), FORCE_COLOR: '1' }
       });
+      rt.terminaisAbertos = (rt.terminaisAbertos ?? 0) + 1;
       const tmr = setTimeout(() => { void pararProcesso(proc); }, 30000);
       proc.stdout.on('data', chunk => {
         emitir({ t: 'terminalSaida', sessaoId, tipo: 'out', texto: chunk.toString() });
@@ -107,6 +108,7 @@ export function criarTerminalIntegrado({ executorCli, config, dataDir, registrar
         emitir({ t: 'terminalSaida', sessaoId, tipo: 'err', texto: `Erro ao executar "${cmdRaw}": ${err.message}\n` });
       });
       proc.on('close', code => {
+        rt.terminaisAbertos = (rt.terminaisAbertos ?? 1) - 1;
         clearTimeout(tmr);
         emitir({ t: 'terminalSaida', sessaoId, tipo: 'done', codigo: code ?? 1 });
       });

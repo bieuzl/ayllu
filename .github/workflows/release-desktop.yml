@@ -119,6 +119,34 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: false
         run: npm run build:win
 
+      - name: Start packaged Windows app in an isolated profile
+        shell: pwsh
+        timeout-minutes: 7
+        env:
+          AYLLU_SMOKE_TEST: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Test-AylluStartup([string]$exe, [string]$name) {
+            $profileDir = Join-Path $env:RUNNER_TEMP "ayllu-test-$name"
+            $env:AYLLU_DATA_DIR = Join-Path $profileDir 'data'
+            $app = Start-Process -FilePath $exe -ArgumentList ('--user-data-dir="' + $profileDir + '"') -PassThru
+            if (-not $app.WaitForExit(90000)) {
+              $app.Kill($true)
+              throw "Timeout opening $name"
+            }
+            if ($app.ExitCode -ne 0 -or -not (Test-Path (Join-Path $env:AYLLU_DATA_DIR 'ayllu.db'))) {
+              throw "Startup failed for $name with exit code $($app.ExitCode)"
+            }
+            Write-Host "Verified $name"
+          }
+          Test-AylluStartup (Resolve-Path 'dist\win-unpacked\Ayllu.exe').Path 'unpacked'
+          $installer = (Resolve-Path 'dist\Ayllu-Setup-*-win-x64.exe').Path
+          $dest = Join-Path $env:RUNNER_TEMP 'ayllu-installed'
+          $setup = Start-Process -FilePath $installer -ArgumentList "/S /D=$dest" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer failed with exit code $($setup.ExitCode)" }
+          Test-AylluStartup (Join-Path $dest 'Ayllu.exe') 'installed'
+          Test-AylluStartup (Resolve-Path 'dist\Ayllu-*-win-x64-portable.exe').Path 'portable'
+
       - name: List Windows artifacts
         run: Get-ChildItem dist\*.exe | Format-Table Name, Length
 

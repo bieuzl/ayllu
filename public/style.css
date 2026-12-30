@@ -24,7 +24,7 @@
   --glass-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
   --glass-shadow-raised: 0 20px 48px rgba(0, 0, 0, 0.62);
   --glass-blur: blur(10px);
-  --glass-scrim: rgba(6, 7, 10, 0.74);
+  --glass-scrim: rgba(7, 8, 10, 0.58);
   --control-border: #858592;
   --focus-ring: #fde68a;
   --focus-edge: #09090b;
@@ -983,28 +983,6 @@ button.log-row:hover {
   gap: 6px;
   padding: 6px 11px;
   border-bottom: 1px solid var(--glass-border);
-}
-.chat-view-toggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.chat-view-toggle button {
-  min-height: 30px;
-  padding: 3px 10px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--mt);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.chat-view-toggle button:hover { color: var(--tx); }
-.chat-view-toggle button[aria-pressed="true"] {
-  color: var(--tx);
-  background: rgba(255, 255, 255, 0.09);
-  border-color: var(--control-border);
 }
 .chat-live {
   display: flex;
@@ -2184,11 +2162,9 @@ input::placeholder, textarea::placeholder {
 }
 .modal-card {
   width: min(620px, 100%);
-  background: #141418;
-  border: 1px solid #28282f;
-  border-radius: 12px;
-  padding: 18px;
-  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.65);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 20px;
   user-select: text;
   color: var(--cfg-tx);
 }
@@ -4203,8 +4179,25 @@ body.chat-recolhido #minimapa-card {
   font-weight: 550;
   font-size: 12px;
 }
-.uso-janela[data-cota="baixa"] { --uso-cor: #ecc18b; }
-.uso-janela[data-cota="esgotada"] { --uso-cor: #f29a91; }
+[data-cota="normal"] { --uso-cor: #78d8ac; }
+[data-cota="media"] { --uso-cor: #efcd64; }
+[data-cota="baixa"], [data-cota="esgotada"] { --uso-cor: #ff9186; }
+#btn-topbar-uso[data-cota] svg,
+.uso-conta-orcamento span:nth-child(2) { color: var(--uso-cor, currentColor); }
+#uso-saldo {
+  color: var(--uso-cor);
+  font: 600 12px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.uso-reserva {
+  border-left: 2px solid var(--uso-cor);
+  padding-left: 10px;
+  margin: 0 0 14px;
+  color: var(--uso-medio);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.uso-reserva strong { display: block; font-size: 12px; color: var(--uso-cor); margin-bottom: 2px; }
 .uso-medidor {
   appearance: none;
   display: block;
@@ -4261,11 +4254,8 @@ body.chat-recolhido #minimapa-card {
 /* Command Palette (Cmd+K / Ctrl+K) */
 .cmdk-card {
   width: min(580px, 94vw);
-  background: #111113;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 13px;
+  max-height: calc(100dvh - 32px);
   overflow: hidden;
-  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.82);
   display: flex;
   flex-direction: column;
 }
@@ -4277,7 +4267,10 @@ body.chat-recolhido #minimapa-card {
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   color: var(--cfg-sub);
 }
+.cmdk-input-wrap:focus-within { border-bottom-color: var(--work-accent); }
+.cmdk-input-wrap input:focus-visible { outline: none; box-shadow: none; }
 .cmdk-input-wrap input {
+  min-width: 0;
   flex: 1;
   background: transparent;
   border: 0;
@@ -4293,12 +4286,9 @@ body.chat-recolhido #minimapa-card {
   gap: 2px;
 }
 .cmdk-grp {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--cfg-muted);
-  padding: 8px 10px 4px;
+  font: 550 12px var(--font-sans);
+  color: var(--work-sub);
+  padding: 10px 11px 5px;
 }
 .cmdk-item {
   width: 100%;
@@ -4315,8 +4305,9 @@ body.chat-recolhido #minimapa-card {
   cursor: pointer;
   text-align: left;
 }
+.cmdk-item.ativo svg { color: var(--work-accent); }
 .cmdk-item:hover, .cmdk-item.ativo {
-  background: #202026;
+  background: var(--work-hover);
   color: #ffffff;
 }
 .cmdk-item-l {
@@ -4325,9 +4316,16 @@ body.chat-recolhido #minimapa-card {
   gap: 9px;
   min-width: 0;
 }
+.cmdk-item-l svg { flex-shrink: 0; }
+.cmdk-item-l span, .cmdk-item small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .cmdk-item small {
-  font-size: 11px;
-  color: var(--cfg-muted);
+  max-width: 48%;
+  font-size: 12px;
+  color: var(--work-sub);
 }
 
 /* ============================================================================
@@ -4971,12 +4969,11 @@ body:has(#btn-visao-cidade.ativa) :is(#painel-esq, #painel-cmd, #painel-ativ, #b
 .pill-switch input:focus-visible + i {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--focus-edge);
 }
 
 :is(.fw-tab, .ativ-toggle, .card-agente, .log-row):focus-visible {
   outline-offset: -2px;
-  box-shadow: inset 0 0 0 4px var(--focus-edge);
+  box-shadow: none;
 }
 
 @media (forced-colors: active) {

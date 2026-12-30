@@ -70,6 +70,13 @@ test('adaptadores HTTP preservam endpoint, parâmetros, sinal e leitura da respo
   }
 });
 
+test('Ollama distingue consumo parcial estimado de um total informado', async t => {
+  const { ad } = criarFixture(t);
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ response: 'Oi', eval_count: 4 }));
+  const r = await ad.ollama('Pergunta', new AbortController().signal, {});
+  assert.deepEqual(r, { texto: 'Oi', tokens: 6, estimado: true });
+});
+
 test('adaptador HTTP propaga o motivo do abort e mantém o erro de rate limit', async t => {
   const { ad } = criarFixture(t);
   const ctrl = new AbortController();

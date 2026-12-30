@@ -35,11 +35,6 @@ const SLOTS_COPA = [
   { x: 195, y: 362 }, { x: 245, y: 362 }, { x: 310, y: 362 }
 ];
 
-const SLOTS_CAMA = [
-  { x: 176, y: 565 }, { x: 176, y: 625 }, { x: 176, y: 688 },
-  { x: 244, y: 565 }, { x: 244, y: 625 }, { x: 244, y: 688 }
-];
-
 // ============================================================================
 // PRIMITIVAS DE PIXEL ART & ILUMINAÇÃO
 // ============================================================================
@@ -978,7 +973,62 @@ function desenharSalaFrontend(ctx, r) {
 // 6. LOUNGE & DORMITÓRIO (SANTUÁRIO DE DESCANSO)
 // ============================================================================
 
-function desenharLoungeDormitorio(ctx, r) {
+// Os dois leitos de cada beliche compartilham pilares e escada. A mesma
+// grade posiciona a mobília no interior, os personagens e as áreas de clique.
+function gradeDormitorio(total) {
+  const pares = Math.ceil(total / 2);
+  const colunas = pares <= 6 ? 2 : pares <= 9 ? 3 : Math.ceil(Math.sqrt(pares * 4 / 3));
+  const linhas = Math.max(2, Math.ceil(pares / colunas));
+  const largura = colunas === 2 ? 152 : 252;
+  const dx = largura / colunas, dy = 192 / linhas;
+  return { colunas, linhas, largura, dx, dy, escala: Math.min(1, dx / 63, dy / 64) };
+}
+
+function centroBeliche(sala, grade, i) {
+  return [
+    sala.x + 12 + Math.round((i % grade.colunas + .5) * grade.dx),
+    sala.y + 56 + Math.round((Math.floor(i / grade.colunas) + .5) * grade.dy)
+  ];
+}
+
+const ALTURA_LEITO = 14;
+
+function desenharBeliche(ctx, x, y, escala, estilo) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(escala, escala);
+  R(ctx, 'rgba(0,0,0,.3)', -27, 24, 58, 7);
+  R(ctx, '#38281f', -30, -29, 60, 58);
+  R(ctx, '#191f25', -27, -26, 54, 50);
+  for (const lado of [-29, 26]) {
+    R(ctx, '#975937', lado, -28, 3, 56);
+    R(ctx, '#dda463', lado, -27, 1, 53);
+  }
+  for (const cy of [-ALTURA_LEITO, ALTURA_LEITO]) {
+    // Travesseiro, manta, dobra de linho e faixa na cor do prédio.
+    R(ctx, '#c6cec9', -25, cy - 10, 48, 19);
+    R(ctx, '#fff2ce', -24, cy - 9, 46, 15);
+    R(ctx, '#c9c2ad', -21, cy - 7, 13, 14);
+    R(ctx, '#fffdf1', -22, cy - 8, 13, 13);
+    R(ctx, '#28606a', -6, cy - 10, 29, 19);
+    R(ctx, '#367f83', -5, cy - 9, 27, 14);
+    R(ctx, '#d1e2da', -6, cy - 9, 4, 16);
+    R(ctx, estilo.cor, 12, cy - 10, 5, 18);
+    R(ctx, estilo.clara, 13, cy - 9, 1, 14);
+    R(ctx, '#b67143', -26, cy + 9, 52, 3);
+    R(ctx, '#e9b879', -25, cy + 9, 50, 1);
+  }
+  // Guarda-corpo do leito de cima e escada junto aos pés.
+  R(ctx, '#dba063', -26, -8, 22, 2);
+  R(ctx, '#dba063', -6, -8, 2, 5);
+  for (const cx of [18, 24]) R(ctx, '#d99f61', cx, -10, 2, 39);
+  for (let cy = -8; cy < 29; cy += 7) R(ctx, '#f2c686', 18, cy, 8, 2);
+  R(ctx, '#ffcd6d', -29, -27, 4, 4);
+  haloLuz(ctx, -27, -25, 14, 'rgba(255,191,80,.35)');
+  ctx.restore();
+}
+
+function desenharLoungeDormitorio(ctx, r, estilo, grade) {
   // Piso em nogueira aconchegante
   desenharPisoTabuasMadeira(ctx, r, '#784e33', '#6d452c', '#84573a', 'rgba(42, 24, 12, 0.35)', 12);
   desenharParedesSetor(ctx, r, {
@@ -986,30 +1036,11 @@ function desenharLoungeDormitorio(ctx, r) {
     rodape: '#2c1b10', soleira: '#84573a', batente: '#4a2f1d', ripado: true
   });
 
-  // Tapete macio sob a ala das 6 cabines de descanso à esquerda
-  R(ctx, '#1e293b', r.x + 12, r.y + 44, 148, 206);
-  R(ctx, '#283548', r.x + 16, r.y + 48, 140, 198);
-
-  // 6 Cabines/Camas de descanso com divisórias acústicas ripadas, roupa azul-petróleo/linho e luzinha suave
-  for (const c of SLOTS_CAMA) {
-    const bx = c.x - 25, by = c.y - 18;
-    // Divisória acústica superior/cabeceira em madeira ripada
-    R(ctx, '#3b2314', bx - 2, by - 4, 56, 4);
-    for (let rx0 = bx; rx0 < bx + 52; rx0 += 4) R(ctx, '#8c5a38', rx0, by - 4, 2, 3);
-    R(ctx, '#3b2314', bx - 2, by - 4, 4, 36);
-
-    // Colchão de linho natural + edredom azul-petróleo
-    R(ctx, 'rgba(0,0,0,0.28)', bx + 2, by + 28, 52, 5);
-    R(ctx, '#4a2f1d', bx, by, 52, 29);
-    R(ctx, '#f1f5f9', bx + 3, by + 3, 16, 23); // lençol/travesseiro de linho
-    R(ctx, '#ffffff', bx + 4, by + 5, 11, 19);
-    R(ctx, '#155e75', bx + 18, by + 3, 31, 23); // edredom azul-petróleo
-    R(ctx, '#0e7490', bx + 22, by + 3, 25, 23);
-    R(ctx, '#cbd5e1', bx + 18, by + 3, 5, 23); // dobra de linho
-
-    // Luzinha de cabeceira âmbar suave
-    R(ctx, '#fde68a', bx + 1, by - 2, 3, 3);
-    haloLuz(ctx, bx + 3, by, 20, 'rgba(251, 191, 36, 0.16)');
+  R(ctx, '#192a34', r.x + 9, r.y + 52, grade.largura + 6, 200);
+  R(ctx, '#344852', r.x + 12, r.y + 55, grade.largura, 194);
+  for (let i = 0; i < grade.colunas * grade.linhas; i++) {
+    const [x, y] = centroBeliche(r, grade, i);
+    desenharBeliche(ctx, x, y, grade.escala, estilo);
   }
 
   // Área de Descompressão à Direita: Fliperama Retrô + Estante com Vitrola
@@ -1035,6 +1066,9 @@ function desenharLoungeDormitorio(ctx, r) {
   for (let lx = vx + 6, i = 0; lx < vx + 44; lx += 4, i++) {
     R(ctx, ['#f59e0b', '#38bdf8', '#f43f5e', '#a855f7', '#eab308'][i % 5], lx, vy + 20, 3, 8);
   }
+
+  // Em equipes maiores essa faixa recebe a terceira coluna de beliches.
+  if (grade.colunas > 2) return;
 
   // Mesa de Sinuca em Feltro Azul-Safira com caçapas de latão e tacos
   const sx = r.x + 178, sy = r.y + 66;
@@ -1624,10 +1658,11 @@ export function obterGeometriaPredio(loteIdx = 0, porte = 'sede') {
 
 // Cache de Interiores por Porte (Estúdio 4 salas, Agência 6 salas, Sede 10 salas)
 const cacheInteriorPorte = new Map();
-export function obterCanvasInteriorPredio(porte = 'sede', tipo) {
+export function obterCanvasInteriorPredio(porte = 'sede', tipo, total = 14) {
   const tamanho = SPECS_PORTE[porte] ? porte : 'sede';
   tipo ??= ['estudio', 'agencia', 'sede'].indexOf(tamanho);
-  const chave = tamanho + tipo;
+  const grade = gradeDormitorio(total);
+  const chave = tamanho + tipo + ':' + grade.colunas + 'x' + grade.linhas;
   if (cacheInteriorPorte.has(chave)) return cacheInteriorPorte.get(chave);
 
   const sp = SPECS_PORTE[tamanho];
@@ -1677,7 +1712,7 @@ export function obterCanvasInteriorPredio(porte = 'sede', tipo) {
   };
   for (const r of Object.values(sp.salasLocais)) {
     const fn = mapaRender[r.render] || desenharSalaCore;
-    fn(ctx, r, estilo);
+    fn(ctx, r, estilo, grade);
     // Molduras nas paredes e tapeçarias nas duas laterais da porta.
     R(ctx, estilo.escura, r.x + 2, r.y + 1, r.w - 4, 7);
     R(ctx, estilo.clara, r.x + 3, r.y + 2, r.w - 6, 2);
@@ -1710,6 +1745,8 @@ export function obterCanvasInteriorPredio(porte = 'sede', tipo) {
   }
 
   ctx.restore();
+  // Limita a memória mesmo ao redimensionar repetidamente equipes personalizadas.
+  if (cacheInteriorPorte.size >= 9) cacheInteriorPorte.delete(cacheInteriorPorte.keys().next().value);
   cacheInteriorPorte.set(chave, c);
   return c;
 }
@@ -2148,13 +2185,15 @@ export function calcularRotaNoPredio(x1, y1, x2, y2, geom) {
   return pts;
 }
 
-export function atribuirPosicoesAgentesCidade(agentesMap, listaProjetos = []) {
+export function atribuirPosicoesAgentesCidade(agentesMap, listaProjetos = [], posicao = p => p.lote) {
   const idsVivos = new Set();
 
   for (const proj of listaProjetos) {
-    const geom = obterGeometriaPredio(proj.lote, proj.porte);
+    const lugar = posicao(proj);
+    const geom = obterGeometriaPredio(lugar, proj.porte);
     const ox = geom.lote.x + geom.offsetX, oy = geom.lote.y + geom.offsetY;
     const contadoresSala = {};
+    const grade = gradeDormitorio(proj.agentes?.length || 0);
     let idxCopa = 0, idxCama = 0;
 
     for (const s of (proj.agentes || [])) {
@@ -2170,21 +2209,24 @@ export function atribuirPosicoesAgentesCidade(agentesMap, listaProjetos = []) {
         mesa = [r.x + slot.dx, r.y + slot.dy + 12];
       }
       const copa = SLOTS_COPA[idxCopa++ % SLOTS_COPA.length];
-      const cama = SLOTS_CAMA[idxCama++ % SLOTS_CAMA.length];
+      const [bx, by] = centroBeliche(geom.salasMundo.lounge, grade, Math.floor(idxCama / 2));
+      const andar = idxCama++ % 2 ? 1 : -1;
 
       let a = agentesMap[s.id];
       if (!a) {
         a = agentesMap[s.id] = { x: mesa[0], y: mesa[1], q: [], wait: 0, carry: 0, walk: 0 };
-      } else if ((a.sala !== s.sala || a.lote !== proj.lote) && !a.walk) {
+      } else if (a.posicaoMapa !== lugar || (a.sala !== s.sala && !a.walk)) {
         a.x = mesa[0]; a.y = mesa[1]; a.q = [];
       }
       Object.assign(a, s);
       a.projetoId = proj.id;
       a.lote = proj.lote;
+      a.posicaoMapa = lugar;
       a.mesa = mesa;
       a.pontoVisita = (s.papel === 'lider' || s.sala === 'presidencia') ? [r.x + 187, r.y + 184] : null;
       a.postoCopa = [ox + copa.x, oy + copa.y];
-      a.cama = [ox + cama.x, oy + cama.y];
+      a.cama = [bx, by + andar * ALTURA_LEITO * grade.escala];
+      a.escalaCama = grade.escala;
     }
   }
 
@@ -2196,6 +2238,16 @@ export function atribuirPosicoesAgentesCidade(agentesMap, listaProjetos = []) {
 // ============================================================================
 // SPRITES DE PERSONAGENS EM PIXEL ART 16-BIT COM SOMBREAMENTO REFINADO
 // ============================================================================
+
+export function agenteDeitado(a) {
+  return a.estado === 'dormindo' && !!a.cama && Math.hypot(a.cama[0] - a.x, a.cama[1] - a.y) < 6;
+}
+
+export function atingeAgente(a, x, y) {
+  if (!agenteDeitado(a)) return Math.abs(a.x - x) < 20 && y <= a.y + 8 && y >= a.y - 52;
+  const escala = a.escalaCama ?? 1;
+  return Math.abs(a.x - x) <= 24 * escala && Math.abs(a.y - y) <= 11 * escala;
+}
 
 export function desenharSpritePersonagem(ctx, X, Y, v = {}, op = {}) {
   const pele = v.pele || '#f1c29b';
@@ -2211,14 +2263,26 @@ export function desenharSpritePersonagem(ctx, X, Y, v = {}, op = {}) {
   const { dormindo = false, andando = false, trabalhando = false, lider = false, t = 0 } = op;
 
   if (dormindo) {
-    R(ctx, camisa, X - 4, Y - 6, 22, 12);
-    R(ctx, camisaClara, X - 4, Y - 6, 20, 2);
-    R(ctx, camisaEscura, X - 4, Y + 4, 22, 2);
-    R(ctx, pele, X - 16, Y - 8, 13, 13);
-    R(ctx, peleEscura, X - 6, Y - 8, 2, 13);
-    R(ctx, cabelo, X - 18, Y - 9, 8, 14);
-    R(ctx, cabeloClaro, X - 17, Y - 7, 2, 8);
-    R(ctx, '#1e1b18', X - 11, Y - 3, 4, 1);
+    ctx.save();
+    ctx.translate(X, Y);
+    ctx.scale(op.escalaCama ?? 1, op.escalaCama ?? 1);
+    // Rosto no travesseiro e a cor do uniforme acima da manta.
+    R(ctx, camisaEscura, -7, -6, 21, 13);
+    R(ctx, camisa, -7, -6, 20, 10);
+    R(ctx, camisaClara, -4, -6, 14, 2);
+    R(ctx, peleEscura, -18, -7, 14, 13);
+    R(ctx, pele, -18, -8, 13, 12);
+    R(ctx, cabelo, -19, -8, 7, 13);
+    R(ctx, cabelo, -17, -9, 10, 3);
+    R(ctx, cabelo, -17, 3, 9, 3);
+    R(ctx, cabeloClaro, -18, -6, 2, 7);
+    R(ctx, '#30241c', -10, -4, 1, 2);
+    R(ctx, '#30241c', -10, 0, 1, 2);
+    R(ctx, '#28606a', 4, -9, 14, 17);
+    R(ctx, '#367f83', 6, -9, 12, 13);
+    R(ctx, '#d1e2da', 4, -9, 3, 16);
+    R(ctx, pele, 1, 0, 4, 4);
+    ctx.restore();
     return;
   }
 

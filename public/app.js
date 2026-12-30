@@ -1,5 +1,11 @@
+import { criarHistoricoUso } from './usage-history.js';
+import { configurarInspecao, receberInspecao, abrirArvoreLocal } from './inspection.js';
+import { criarCompartilhamento } from './shared.js';
+import { criarAtlas } from './atlas.js';
+import { CAPACIDADE } from './regions.js';
 import { estilos, estiloProjeto, escolherEstilo } from './project-identity.js';
 import { criarEncontros, desenharEncontro } from './project-meetings.js';
+import { criarEscolhaIa } from './agent-choice.js';
 import { criarTerminal, caminhoCurto } from './cli.js';
 import { aiIcon, aiGroup } from './ai-icons.js';
 import {
@@ -7,15 +13,19 @@ import {
   obterCanvasInteriorPredio, obterCanvasTelhadoPredio,
   obterGeometriaPredio, desenharJanelasAcesasFachada,
   desenharDetalhesDinamicosPredio, calcularRotaNoPredio, atribuirPosicoesAgentesCidade,
-  desenharSpritePersonagem, gerarRetratoDataURL,
+  agenteDeitado, atingeAgente, desenharSpritePersonagem, gerarRetratoDataURL,
   obterEstadoSolar, desenharSombrasDinamicasCidade, desenharIluminacaoEAnimacoesCidade
 } from './world.js?v=2.0.0';
-import { criarPlanta } from './map-rooms.js';
-import { criarRotulosMapa } from './map-labels.js';
+import { criarPlanta, siglas as siglasSalas } from './map-rooms.js';
+import { criarRotulosMapa, exibirNomeProjeto } from './map-labels.js';
 import { animarArquipelago, pintarMiniArquipelago } from './archipelago.js';
 import { criarCacheMapa, desenharCamadaMapa } from './map-cache.js';
 import { icone, anelProgressoSVG, injetarIcones } from './icons.js?v=2.0.0';
+import { resumirCotas, saldoJanela, saldoLocal, nivelCota } from './usage-status.js';
 import { criarPainelPrune } from './prune.js';
+import { criarFilaPedidos } from './project-queue.js';
+import { criarAuditoria } from './agent-audit.js';
+import { criarPermissoesMcp, mudouConexao } from './mcp-permissions.js';
 import { criarPainelEntregas } from './delivery-cards.js';
 import { criarPainelComunicacao } from './project-comms.js';
 import { criarOnboarding } from './onboarding.js';
@@ -75,10 +85,14 @@ let projetoDetalheId = '', popRecTab = 'recursos';
 let ws = null, revId = 0, revisaoPendente = null, promptOriginalRevisao = '';
 let selecionadoId = null, agenteAlvoDireto = '';
 const execucoesChat = new Map();
-let modoChat = 'chat', projetoFeedChat = '', saidaChatAgendada = false;
+let projetoFeedChat = '', saidaChatAgendada = false;
 let execucaoDetalhes = null, ultimaEntradaTerminal, tempoFeedbackDetalhes;
+const setoresRecolhidos = new Set();
+const setoresDaBusca = new Set();
+let ultimaBuscaSetores;
 let filtroAtivo = '', termoBusca = '', somAtivo = false, audioCtx = null;
-let loteHoverIdx = -1, loteConstrucaoIdx = 0;
+let agenteSobCursor = null;
+let loteHoverIdx = -1, arquivados = [], projetosLocais = [], agentesLocais = [], detalheSolicitado;
 
 // Estado da Aba de Configurações
 let rascunho = null, camposFixosHidratados = false, agEditIdx = 0, autoSaveTimer = null, saveFadeTimer = null, resolverConfirm = null;
@@ -103,19 +117,78 @@ let arrastando = null, moveuDrag = false;
 const projetoAtivo = () => projetos.find(p => p.id === projetoAtivoId) || projetos[0] || null;
 const salasAtivas = () => projetoAtivo()?.salas || [];
 
+if (window.aylluBridge?.segundoPlano) {
+  const configurar = window.aylluBridge.segundoPlano;
+  const campos = ['ativo','iniciarComSistema','manterAcordado'];
+  const aviso = $('execucao-aviso');
+  const campo = chave => $('execucao-'+chave);
+  let estado;
+  function aplicar() {
+    for (const chave of campos) {
+      campo(chave).checked=estado[chave];
+      campo(chave).disabled=chave==='manterAcordado' && !estado.ativo;
+    }
+    campo('iniciarComSistema').closest('.cfg-row').hidden=!estado.podeIniciarComSistema;
+    $('execucao-desktop').hidden=false;
+  }
+  async function atualizar(chave) {
+    const valor=chave && campo(chave).checked;
+    campos.forEach(c=>campo(c).disabled=true);
+    aviso.textContent='';
+    try {
+      estado=await configurar(chave ? {[chave]:valor} : undefined);
+      if (chave && estado[chave]!==valor) aviso.textContent=msgConfig(
+        'Confira os itens de início nas configurações do sistema.',
+        'Check login items in system settings.');
+    } catch {
+      aviso.textContent=msgConfig('Não foi possível aplicar o ajuste de execução.','Unable to apply the background setting.');
+    } finally { if (estado) aplicar(); }
+  }
+  for (const chave of campos) campo(chave).onchange=()=>atualizar(chave);
+  void atualizar();
+}
+
+configurarInspecao(enviar);
+const compartilhar = criarCompartilhamento({
+  novo: adicionarProjeto, abrirProjeto: abrirProjetoNaCidade,
+  $, t: msgConfig, projetos: () => projetos, projetoAtivo, agente: id => ag[id], avisar: exibirFeedbackAcao,
+  enviarLocal: enviar, tarefa: (id, dados = {}) => id ? painelEntregas.abrirDaCidade(id) : painelEntregas.isolar(dados)
+});
+const atlas = criarAtlas({
+  compartilhar,
+  $, esc, t: msgConfig, enviar, abrir: abrirProjetoNaCidade, novo: adicionarProjeto,
+  viajar(p) {
+    alternarSuperficie('campus');
+    focarPredio(p.id, false);
+    mostrarVisaoPanoramicaCidade(false);
+  },
+  reposicionar() {
+    atualizarMalhaCidade();
+    atribuirPosicoesAgentesCidade(ag, projetos, atlas.posicao);
+    aplicarEstadoTerminaisNaCidade(false);
+    reenquadrarMapa();
+  }
+});
+
 function atualizarMalhaCidade() {
-  const anteriores = projetosPorLote;
-  projetosPorLote = new Map(projetos.map(p => [p.lote, p]));
-  geometriasPorLote = new Map(projetos.map(({ lote, porte }) => {
-    const anterior = geometriasPorLote.get(lote);
-    return [lote, anterior && anterior.porte === porte ? anterior : obterGeometriaPredio(lote, porte)];
+  const anterior = projetosPorLote;
+  atlas.carregar(projetos, arquivados, projetoAtivo(), recentes);
+  projetosLocais = atlas.projetos();
+  projetosPorLote = new Map(projetosLocais.map(p => [atlas.posicao(p), p]));
+  agentesLocais = projetosLocais.flatMap(p => p.agentes || []);
+  const regiao = atlas.regiao(projetoAtivo());
+  if (cidade.regiao === regiao && anterior.size === projetosPorLote.size &&
+    projetosLocais.every(p => {
+      const antes = anterior.get(atlas.posicao(p));
+      return antes?.id === p.id && antes.porte === p.porte && antes.lote === p.lote;
+    })) return false;
+  geometriasPorLote = new Map(projetosLocais.map(p => {
+    const antes = geometriasPorLote.get(p.lote);
+    const pos = atlas.posicao(p);
+    return [p.lote, antes?.porte === p.porte && antes.lote.idx === pos ? antes : obterGeometriaPredio(pos,p.porte)];
   }));
-  const maiorLote = projetos.reduce((maior, p) => Math.max(maior, p.lote), -1);
-  // Mantém o endereço dos projetos e abre outro lote quando todos estão ocupados.
-  const qtd = Math.max(6, maiorLote + 1, projetos.length + 1);
-  if (qtd === cidade.lotes.length && projetos.length === anteriores.size &&
-      projetos.every(p => anteriores.get(p.lote)?.porte === p.porte && anteriores.has(p.lote))) return false;
-  cidade = obterLotesCidade(qtd, projetosPorLote);
+  cidade = { ...obterLotesCidade(CAPACIDADE, projetosPorLote), regiao };
+  estadoMinimapa = null;
   return true;
 }
 
@@ -130,7 +203,7 @@ function medirAreaMapa() {
   const x = !modoVisaoCidade && esquerda.width ? esquerda.right - r.left + 12 : 18;
   const fimX = !modoVisaoCidade && direita.width && !chat.classList.contains('expandido')
     ? direita.left - r.left - 12 : r.width - 18;
-  const y = mini.height ? mini.bottom - r.top + 12 : 18;
+  const y = modoVisaoCidade ? 68 : mini.height ? mini.bottom - r.top + 12 : 18;
   const fimY = !modoVisaoCidade && atividade.height
     ? Math.min(atividade.top - r.top - 12, r.height - 64)
     : r.height - 64;
@@ -153,14 +226,18 @@ function limitarCamera(vista = cam) {
   vista.y = minY > maxY ? (minY + maxY) / 2 : Math.max(minY, Math.min(maxY, vista.y));
 }
 
+function ajustarMinimapa() {
+  miniCanvas.width = Math.max(1, Math.round(miniCanvas.clientWidth * dprMapa));
+  miniCanvas.height = Math.max(1, Math.round(miniCanvas.clientHeight * dprMapa));
+  estadoMinimapa = null;
+}
+
 function ajustarCanvas() {
   dprMapa = window.devicePixelRatio || 1;
   medirAreaMapa();
   canvas.width = Math.max(1, Math.round(telaMapa.width * dprMapa));
   canvas.height = Math.max(1, Math.round(telaMapa.height * dprMapa));
-  miniCanvas.width = Math.max(1, Math.round(miniCanvas.clientWidth * dprMapa));
-  miniCanvas.height = Math.max(1, Math.round(miniCanvas.clientHeight * dprMapa));
-  estadoMinimapa = null;
+  ajustarMinimapa();
   const p = projetoAtivo();
   if (enquadramento === 'predio' && p && precisaRecolherChat(caixaPredio(p))) definirChatDirRecolhido(true);
   else reenquadrarMapa();
@@ -276,7 +353,7 @@ function mostrarVisaoPanoramicaCidade(suave = true) {
   enquadrarMapa(caixaProjetosNoMapa(), 0.55, suave);
 }
 
-function focarAgente(id, { abrirTerminal = true } = {}) {
+function focarAgente(id, { abrirTerminal = true, centralizar = true } = {}) {
   const a = ag[id];
   if (!a) return;
   alternarSuperficie('campus');
@@ -286,16 +363,19 @@ function focarAgente(id, { abrirTerminal = true } = {}) {
     sincronizarContextoProjetoUI();
   }
   selecionadoId = id;
-  enquadramento = null;
-  medirAreaMapa();
-  const z = Math.max(cam.z, 0.95);
-  const vista = { x: areaMapa.x + areaMapa.w / 2 - a.x * z, y: areaMapa.y + areaMapa.h / 2 - a.y * z, z };
-  limitarCamera(vista);
-  moverCamera(vista, true);
-  if (painelCli.ativo()) {
+  if (centralizar) {
+    enquadramento = null;
+    medirAreaMapa();
+    const z = Math.max(cam.z, 0.95);
+    const vista = { x: areaMapa.x + areaMapa.w / 2 - a.x * z, y: areaMapa.y + areaMapa.h / 2 - a.y * z, z };
+    limitarCamera(vista);
+    moverCamera(vista, true);
+  }
+  if (abrirTerminal && a.fichaEntregaId && painelCli.tarefaAgente(a.projetoId, id)?.runId !== a.fichaEntregaId) {
+    painelEntregas.abrirDaCidade(a.fichaEntregaId);
+  } else if (painelCli.ativo()) {
     $('inspetor').style.display = 'none';
     if ($('painel-cmd').classList.contains('recolhido')) definirChatDirRecolhido(false);
-    abrirModoChat('cli', false);
     if (abrirTerminal) painelCli.selecionarAgente(id, { autoAbrir: false });
   } else {
     abrirInspetor(id);
@@ -607,6 +687,8 @@ function exibirFeedbackAcao(texto, tipo = '') {
   statusAcaoTimer = setTimeout(() => { status.hidden = true; }, tipo === 'erro' ? 5200 : 3200);
 }
 
+const escolhaIa = criarEscolhaIa(enviar);
+
 function enviar(mensagem) {
   if (ws?.readyState === WebSocket.OPEN) {
     try {
@@ -622,7 +704,45 @@ function enviar(mensagem) {
 
 const painelPrune = criarPainelPrune({ $, enviar, pedirConfirmacao, agenteInspecionado: () =>
   !document.body.classList.contains('config-aberta') && $('inspetor').style.display === 'block' ? ag[selecionadoId] : null });
-const painelEntregas = criarPainelEntregas({ $, esc, enviar, projetoAtivo });
+const painelMcp = criarPermissoesMcp({ $, t: msgConfig, enviar, alterar: marcarAlteracaoConfig,
+  projeto: projetoAtivo, projetos: () => projetos });
+if (compartilhar) {
+  $('btn-salas-equipe').hidden = false;
+  $('btn-salas-equipe').onclick = () => {
+    $('opcoes-app').hidePopover();
+    compartilhar.abrir(projetoAtivo());
+  };
+}
+// A fila pertence ao compositor web. O Electron despacha pelo terminal de cada agente.
+const usaTerminal = Boolean(window.aylluBridge?.terminal);
+const receberHistorico = criarHistoricoUso({ enviar, projetos:()=>projetos, contas:()=>contas, fechar:fecharTodosPopovers, esc, traduzir:msgConfig });
+const filaPedidos = usaTerminal ? null : criarFilaPedidos({ enviar, projetoAtivo, msgConfig, icone });
+if (filaPedidos) {
+  $('btn-fila').hidden = false;
+  $('btn-fila').onclick = () => {
+    $('opcoes-app').hidePopover();
+    filaPedidos.abrir();
+  };
+  $('chat-abrir-fila').onclick = () => filaPedidos.abrir();
+}
+const auditoria = criarAuditoria({
+  enviar, projeto: projetoAtivo, ingles: () => idiomaIngles, icone,
+  retrato: (id, projetoId) => ag[id]?.projetoId === projetoId ? gerarRetratoDataURL(id, ag[id].visual) : ''
+});
+$('btn-ativ-auditoria').title = msgConfig('Auditoria dos agentes', 'Agent audit');
+$('btn-ativ-auditoria').setAttribute('aria-label', $('btn-ativ-auditoria').title);
+$('btn-ativ-auditoria').onclick = () => auditoria.abrir();
+$('btn-auditoria').onclick = () => {
+  $('opcoes-app').hidePopover();
+  auditoria.abrir();
+};
+const painelEntregas = criarPainelEntregas({ $, esc, enviar, projetoAtivo, uso:()=>({contas,cotas:cotasProvedores}), coordenacao: compartilhar?.coordenacao,
+  memorizar(ficha) {
+    alternarSuperficie('config', 'pane-workspaces');
+    abrirEditorInlineProjeto(ficha.projetoId);
+    painelMemoriaProjeto.rascunhar(ficha);
+  }
+});
 const painelComunicacao = criarPainelComunicacao({ $, esc, enviar, msgConfig, icone,
   rever(raiz, projetoId) {
     if (projetoAtivoId !== projetoId) return false;
@@ -747,7 +867,9 @@ const interfaceAtualizacoes = criarInterfaceAtualizacoes(fetchApi);
 // =========================================================================
 async function conecta() {
   const token = await obterTokenSessaoAyllu();
-  const wsUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+  detalheSolicitado = projetoAtivoId || recentes[0] || '';
+  const wsUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host +
+    '/?projeto=' + encodeURIComponent(detalheSolicitado);
   const protocolos = token ? ['ayllu-v1', `ayllu-token.${token}`] : ['ayllu-v1'];
   ws = new WebSocket(wsUrl, protocolos);
   ws.onopen = () => {
@@ -755,15 +877,21 @@ async function conecta() {
     painelMemoriaProjeto.reconectar();
     painelEntregas.reconectar();
     painelComunicacao.reconectar();
+    filaPedidos?.sincronizar(true);
+    auditoria.sincronizar(true);
     if (document.querySelector('#aba-config.aberta #pane-prune.ativa')) painelPrune.abrir();
     painelPrune.atualizarMetricas();
   };
   ws.onclose = () => {
+    compartilhar?.suspender();
+    painelCli.desconectarTarefas();
+    escolhaIa.desconectar();
     onboarding.desconectar();
     definirEnvioProjeto(false);
     painelMemoriaProjeto.desconectar();
     painelPrune.desconectar();
     painelEntregas.desconectar();
+    painelMcp.desconectar();
     painelComunicacao.desconectar();
     for (const [id, status] of Object.entries(instalacaoCliEstado)) {
       if (status.estado === 'instalando') {
@@ -792,19 +920,32 @@ async function conecta() {
   };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
+    if (m.t==='inspecaoLocal') { receberInspecao(m); return; }
+    if (m.t === 'codigoEquipe' || m.t === 'githubEquipe') { compartilhar?.receberCodigo(m); return; }
     if (m.t === 'update-status') {
       interfaceAtualizacoes.receber(m.status);
       return;
     }
     if (m.t === 'fichaEntregaResultado' || m.t === 'fichaEntregaAlterada') {
+      if (m.acao==='disponibilidade') { compartilhar?.delegacao.receber(m); return; }
+      compartilhar?.coordenacao.entrega(m);
       painelEntregas.receber(m);
+      return;
+    }
+    if (m.t === 'historicoUso') return receberHistorico(m);
+    if (m.t === 'filaProjeto') {
+      filaPedidos?.receber(m);
+      return;
+    }
+    if (m.t === 'auditoriaAgentes' || m.t === 'auditoriaAlterada') {
+      auditoria.receber(m);
       return;
     }
     if (m.t === 'comunicacaoLista' || m.t === 'comunicacaoAlterada') {
       painelComunicacao.receber(m);
       return;
     }
-    if (onboarding.receber(m)) return;
+    if (escolhaIa.receber(m) || onboarding.receber(m)) return;
     if (m.t === 'pruneEstado' || m.t === 'pruneResultado') painelPrune.receber(m);
     if ((m.t === 'execucaoIa' && m.tipo === 'fim') || (m.t === 'terminalSaida' && m.tipo === 'done')) {
       painelPrune.atualizarMetricas();
@@ -812,18 +953,22 @@ async function conecta() {
     if (m.t === 'snap') {
       const primeiraVez = !recebeuCidade;
       recebeuCidade = true;
-      const ocupacaoAnterior = projetosPorLote;
+      const projetoAnterior = projetoAtivoId;
+      arquivados = m.arquivados || [];
       versaoAtual = m.versao || 'v1.7.0';
       if ($('sobre-versao-lbl')) $('sobre-versao-lbl').textContent = versaoAtual;
       iaConectada = Boolean(m.iaConectada);
       projetos = m.projetos || [];
       painelPrune.atualizarProjetos(projetos);
       if (projetoDetalheId && !projetos.some(p => p.id === projetoDetalheId)) fecharEditorInlineProjeto();
-      const malhaMudou = atualizarMalhaCidade();
-      const ocupacaoMudou = ocupacaoAnterior.size !== projetosPorLote.size ||
-        projetos.some(p => ocupacaoAnterior.get(p.lote)?.id !== p.id);
       if (!projetoAtivoId || !projetos.some(p => p.id === projetoAtivoId)) {
         projetoAtivoId = recentes.find(id => projetos.some(p => p.id === id)) || projetos[0]?.id || '';
+      }
+      const malhaMudou = atualizarMalhaCidade();
+      if (projetoAnterior !== projetoAtivoId) {
+        selecionadoId = null;
+        $('inspetor').style.display = 'none';
+        if (!projetoAtivoId) definirPanoramica(false);
       }
       contas = {};
       (m.contas || []).forEach(c => { contas[c.id] = c; });
@@ -839,21 +984,32 @@ async function conecta() {
       if (m.agentProfiles) agentProfiles = m.agentProfiles;
       integracoesStatus = m.integracoesStatus || {};
       if (m.estatisticas) estatisticas = m.estatisticas;
+      if (m.fusoHorario) $('auto-fuso').textContent=msgConfig(
+        'Horário do computador que executa o Ayllu · ', 'Time zone of the computer running Ayllu · ')+m.fusoHorario;
+      if (m.usoDiario) {
+        const {chamadas,tokens,bloqueado,falha} = m.usoDiario;
+        const situacao = falha ? msgConfig('Falha de registro. Confira o disco.','Recording failed. Check storage.') :
+          bloqueado ? msgConfig('Limite atingido','Limit reached') : msgConfig('Hoje','Today');
+        $('orq-uso-diario').textContent=[situacao,
+          chamadas.toLocaleString()+(chamadas===1 ? msgConfig(' chamada',' call') : msgConfig(' chamadas',' calls')), tokens.toLocaleString()+' tokens'].join(' · ');
+      }
       cotasProvedores = m.cotasProvedores || {};
+      atualizarIndicadorUso();
       if (m.dbInfo) { dbInfoServidor = m.dbInfo; renderizarInfoBancoLocal(); }
       if (m.ipLan) ipLan = m.ipLan;
 
-      atribuirPosicoesAgentesCidade(ag, projetos);
+      atribuirPosicoesAgentesCidade(ag, projetos, atlas.posicao);
       for (const a of Object.values(ag)) {
         a.estadoServidor = a.estado;
         a.statusTextoServidor = a.statusTexto;
         a.statusTipoServidor = a.statusTipo;
       }
       aplicarEstadoTerminaisNaCidade(false);
+      compartilhar?.sincronizar();
       if (primeiraVez) {
         if (projetoAtivoId) focarPredio(projetoAtivoId, false);
         else reenquadrarMapa();
-      } else if (malhaMudou || ocupacaoMudou) {
+      } else if (malhaMudou || projetoAnterior !== projetoAtivoId) {
         if (enquadramento === 'inicial' && projetoAtivoId) focarPredio(projetoAtivoId);
         else reenquadrarMapa();
       }
@@ -912,10 +1068,11 @@ async function conecta() {
       }
     } else if (m.t === 'cotasProvedores') {
       cotasProvedores = m.cotas || {};
+      atualizarIndicadorUso();
       if ($('pop-uso').classList.contains('aberto')) renderizarPopoverUso();
     } else if (m.t === 'execucaoIa') {
-      receberExecucaoChat(m);
-      void painelCli.receberExecucaoDelegada(m, projetos);
+      if (usaTerminal) void painelCli.receberExecucaoDelegada(m, projetos);
+      else receberExecucaoChat(m);
     } else if (m.t === 'automacoesAtualizadas') {
       automacoesLista = Array.isArray(m.lista) ? m.lista : [];
       renderizarAutomacoesConfig();
@@ -926,10 +1083,11 @@ async function conecta() {
         if (m.acao === 'criar' && $('auto-form')) {
           $('auto-form').hidden = true;
           $('auto-form').reset();
-          if ($('auto-cron')) $('auto-cron').value = $('auto-preset')?.value || '0 9 * * 1-5';
+          sincronizarHorario();
         }
       } else if (errEl) {
         errEl.textContent = m.erro || 'Não foi possível concluir a ação.';
+        if ($('auto-form').hidden) exibirFeedbackAcao(errEl.textContent,'erro');
       }
     } else if (['memoriaProjetoResultado', 'memoriaProjetoAlterada', 'memoriaProjetoExecucaoAtualizada'].includes(m.t)) {
       painelMemoriaProjeto.receber(m);
@@ -944,6 +1102,7 @@ async function conecta() {
         (a.visitas ??= []).push({ agenteId: b.id, bastao: m.bastao });
       }
     } else if (m.t === 'revisar') {
+      $('fila-projeto')?.close();
       revId = m.id;
       revisaoPendente = m;
       promptOriginalRevisao = m.prompt || '';
@@ -962,6 +1121,7 @@ async function conecta() {
     } else if (m.t === 'projetoCriado') {
       definirEnvioProjeto(false);
       if (m.ok) {
+        if (!m.existente && $('modal-lote').open) atlas.adicionar(m.projetoId);
         $('modal-lote').close();
         abrirProjetoNaCidade(m.projetoId);
         beep(680, 0.1, 'triangle');
@@ -1014,7 +1174,8 @@ async function conecta() {
     } else if (m.t === 'resultadoGit') {
       atualizarIndicadorSave(m.detalhe || (m.ok ? 'Git atualizado' : 'Erro Git'), m.ok ? 'salvo' : 'erro');
     } else if (m.t === 'resultadoAcao') {
-      if (!m.ok && ['lerArquivo', 'lerArtefato'].includes(m.acao)) {
+      if (['arquivarProjeto','restaurarProjeto'].includes(m.acao)) atlas.resultado(m);
+      else if (!m.ok && ['lerArquivo', 'lerArtefato'].includes(m.acao)) {
         finalizarLeituraArquivo(m.requisicaoId, '', m.detalhe, true);
       } else {
         atualizarIndicadorSave(m.detalhe, m.ok ? 'salvo' : 'erro');
@@ -1050,12 +1211,8 @@ async function conecta() {
         el.className = 'st-tag ' + (m.ok ? 'ok' : 'warn');
         el.textContent = m.ok ? `Conectado (${m.ms}ms): ${m.detalhe}` : `Falha (${m.ms}ms): ${m.detalhe}`;
       }
-    } else if (m.t === 'resultadoTesteMcp') {
-      const el = document.querySelector(`[data-mcp-res="${m.id}"]`);
-      if (el) {
-        el.className = 'st-tag ' + (m.ok ? 'ok' : 'warn');
-        el.textContent = m.ok ? `OK (${m.ms}ms): ${m.detalhe}` : `Falha (${m.ms}ms): ${m.detalhe}`;
-      }
+    } else if (['resultadoTesteMcp', 'aprovarFerramentaMcp', 'fimAprovacaoMcp'].includes(m.t)) {
+      painelMcp.receber(m);
     } else if (m.t === 'resultadoTesteIntegracao') {
       if (m.provedor !== integModalAtual?.id || m.metodo !== integModalMetodo) return;
       const box = $('integ-modal-teste-res');
@@ -1109,6 +1266,8 @@ async function conecta() {
       }
     } else if (m.t === 'estadoResetado') {
       if (m.ok) {
+        compartilhar?.suspender();
+        atlas.limpar();
         clearTimeout(autoSaveTimer);
         autoSaveTimer = null;
         configAlterada = false;
@@ -1134,7 +1293,7 @@ async function conecta() {
 let recentes;
 try {
   const ids = JSON.parse(localStorage.getItem('ayllu:recentes') || '[]');
-  recentes = Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [];
+  recentes = Array.isArray(ids) ? ids.filter(id => typeof id === 'string' && id.length <= 256) : [];
 } catch { recentes = []; }
 
 function abrirProjetoNaCidade(id, pedido = false) {
@@ -1143,12 +1302,10 @@ function abrirProjetoNaCidade(id, pedido = false) {
   if ($('painel-cmd').classList.contains('recolhido')) definirChatDirRecolhido(false);
   if (painelCli.ativo()) painelCli.focar();
   else if (pedido) focarCompositorChat();
-  else if (modoChat === 'cli' && painelCli.temSessao(id)) painelCli.focar();
 }
 
-function adicionarProjeto() {
-  const livre = cidade.visiveis.find(lote => !projetosPorLote.has(lote.idx));
-  if (livre) abrirModalConstruirLote(livre.idx);
+function adicionarProjeto(regiao) {
+  abrirModalConstruirLote(Number.isInteger(regiao) ? regiao : undefined);
 }
 
 const projetosMenu = $('menu-projetos');
@@ -1156,8 +1313,9 @@ const filtroProjetos = $('buscar-projetos');
 const botaoProjetos = $('sel-projeto-hud');
 function sincronizarSeletorProjetosTopbar() {
   const p = projetoAtivo();
-  $('projeto-hud-nome').textContent = p?.nome || 'Projetos';
-  botaoProjetos.setAttribute('aria-label', p ? 'Trocar de projeto · ' + p.nome : 'Projetos');
+  const nome = p?.nome || msgConfig('Projetos', 'Projects');
+  exibirNomeProjeto($('projeto-hud-nome'), nome);
+  botaoProjetos.setAttribute('aria-label', p ? msgConfig('Trocar de projeto · ', 'Switch project · ') + nome : nome);
   $('cidade-inicio').hidden = !!p;
   document.body.classList.toggle('sem-projeto', !p);
   if (p && recentes[0] !== p.id) {
@@ -1179,10 +1337,10 @@ function listarProjetos() {
     btn.dataset.abrirProjeto = p.id;
     btn.setAttribute('aria-current', String(p.id === projetoAtivoId));
     const qtdTerm = painelCli.qtdSessoesProjeto(p.id);
-    const estado = !p.pastaValida ? 'Pasta indisponível'
-      : qtdTerm > 1 ? `${qtdTerm} terminais abertos`
-      : qtdTerm === 1 ? 'Terminal aberto'
-      : p.trabalhandoQtd ? 'Em execução' : '';
+    const estado = !p.pastaValida ? msgConfig('Pasta indisponível', 'Folder unavailable')
+      : qtdTerm > 1 ? qtdTerm + msgConfig(' terminais abertos', ' open terminals')
+      : qtdTerm === 1 ? msgConfig('Terminal aberto', 'Terminal open')
+      : p.trabalhandoQtd ? msgConfig('Em execução', 'Working') : '';
     btn.title = p.pasta;
     btn.innerHTML = icone('folder',16) + '<span><strong>' + esc(p.nome) + '</strong><small>' + esc(caminhoCurto(p.pasta)) + '</small></span>' +
       (estado ? '<small>'+estado+'</small>' : '') + (p.id === projetoAtivoId ? icone('check',15) : '');
@@ -1192,7 +1350,7 @@ function listarProjetos() {
     };
     itens.append(btn);
   }
-  if (!lista.length && q) itens.textContent = 'Nenhum projeto encontrado.';
+  if (!lista.length && q) itens.textContent = msgConfig('Nenhum projeto encontrado.', 'No projects found.');
 }
 projetosMenu.addEventListener('beforetoggle', e => {
   if (e.newState !== 'open') return;
@@ -1311,6 +1469,7 @@ function atualizarRespostaChat() {
 }
 
 function renderizarFeedChatDiretor() {
+  if (usaTerminal) return;
   const feed = $('chat-feed');
   const p = projetoAtivo();
   const foco = feed.contains(document.activeElement) && document.activeElement.dataset.execucao;
@@ -1375,6 +1534,7 @@ function renderizarFeedChatDiretor() {
 }
 
 function atualizarIndicadorChat() {
+  if (usaTerminal) return;
   const estado = execucoesChat.get(projetoAtivoId);
   const execucao = estado?.execucao;
   const rodando = execucao?.estado === 'running';
@@ -1545,6 +1705,7 @@ function aplicarEstadoTerminaisNaCidade(renderizar = true) {
     const baseEstado = a.estadoServidor ?? a.estado;
     const baseTexto = a.statusTextoServidor ?? a.statusTexto;
     const baseTipo = a.statusTipoServidor ?? a.statusTipo;
+    const tarefa = painelCli.tarefaAgente(a.projetoId, a.id);
     if (baseEstado === 'dormindo') {
       a.estado = baseEstado;
       a.statusTipo = baseTipo;
@@ -1552,7 +1713,11 @@ function aplicarEstadoTerminaisNaCidade(renderizar = true) {
     } else if (painelCli.trabalhandoAgente(a.id)) {
       a.estado = 'trabalhando';
       a.statusTipo = 'work';
-      a.statusTexto = 'Trabalhando no terminal';
+      a.statusTexto = tarefa?.estado === 'em-curso' ? tarefa.titulo : 'Trabalhando no terminal';
+    } else if (tarefa && baseEstado === 'ocioso') {
+      a.estado = baseEstado;
+      a.statusTipo = tarefa.estado === 'ok' ? 'ok' : 'warn';
+      a.statusTexto = tarefa.resumo;
     } else if (painelCli.temSessaoAgente(a.id) && baseEstado === 'ocioso') {
       a.estado = baseEstado;
       a.statusTipo = '';
@@ -1576,10 +1741,11 @@ function aplicarEstadoTerminaisNaCidade(renderizar = true) {
 
 const painelCli = criarTerminal({
   configurar: (pane, agId) => alternarSuperficie('config', pane, agId),
+  aoIsolar: dados => painelEntregas.isolar(dados),
   confirmar: pedirConfirmacao,
   esc,
   retrato: a => gerarRetratoDataURL(a.id, a.visual),
-  aoMudarEstado: () => aplicarEstadoTerminaisNaCidade(true),
+  aoMudarEstado: () => { aplicarEstadoTerminaisNaCidade(true); compartilhar?.sincronizar(); atlas.atualizar(); },
   aoSelecionarAgente: id => {
     selecionadoId = id;
     renderizarSidebar();
@@ -1591,8 +1757,10 @@ const painelCli = criarTerminal({
 if (painelCli.ativo()) {
   document.body.classList.add('modo-desktop-terminal');
   $('ins-pedir').hidden = true;
+  $('chat-conversa').hidden = true;
+  $('chat-titulo').hidden = true;
+  $('cli-panel').hidden = false;
 }
-$('cli-tab').onclick = () => abrirModoChat('cli');
 $('cli-agent-info')?.addEventListener('click', () => {
   const id = painelCli.agenteAtivoId() || selecionadoId;
   if (!id || !ag[id]) return;
@@ -1605,49 +1773,15 @@ $('cli-agent-info')?.addEventListener('click', () => {
   }
 });
 
-function abrirModoChat(modo, sessaoSolicitada = true) {
-  if (painelCli.ativo()) modo = 'cli';
-  if (execucaoDetalhes) definirDetalhesExecucao(null, false);
-  modoChat = modo;
-  const cli = modo === 'cli';
-  $('chat-conversa').hidden = modo !== 'chat';
-  $('cli-panel').hidden = !cli;
-  $('painel-cmd').classList.toggle('com-cli', cli);
-  $('cli-tab').setAttribute('aria-pressed', String(cli));
-  $('btn-cmd-expandir').title = $('painel-cmd').classList.contains('expandido') ? 'Restaurar tamanho' : 'Expandir painel';
-  $('btn-cmd-expandir').setAttribute('aria-label', $('btn-cmd-expandir').title);
-  if (cli && sessaoSolicitada) painelCli.focar();
-  medirAreaMapa();
-  $('chat-modo-chat').setAttribute('aria-pressed', String(modo === 'chat'));
-  clearTimeout(tempoFeedbackDetalhes);
-  $('chat-terminal-feedback').textContent = '';
-  atualizarIndicadorChat();
-  if (sessaoSolicitada && projetoAtivoId) {
-    localStorage.setItem('ayllu:painel:' + projetoAtivoId, modo);
-  }
-  if (modo === 'chat') {
-    ajustarAlturaPromptDiretor();
-    $('chat-feed').scrollTop = $('chat-feed').scrollHeight;
-    if (sessaoSolicitada) $('t').focus();
-  }
-}
-
 function focarCompositorChat() {
   if ($('painel-cmd').classList.contains('recolhido')) definirChatDirRecolhido(false);
-  if (painelCli.ativo()) {
-    abrirModoChat('cli');
-    painelCli.focar();
-    return $('t');
-  }
-  if (modoChat !== 'chat') abrirModoChat('chat');
-  const compositor = $('t');
-  compositor.focus();
-  return compositor;
+  if (painelCli.ativo()) return painelCli.focar();
+  $('t').focus();
+  return $('t');
 }
 
-$('chat-modo-chat').onclick = () => abrirModoChat('chat');
 $('chat-conversa').addEventListener('click', e => {
-  const botao = e.target.closest('.chat-ver-execucao');
+  const botao = e.target.closest('.chat-ver-execucao[data-execucao]');
   if (botao) definirDetalhesExecucao(botao.dataset.execucao === execucaoDetalhes?.execucaoId ? null : botao.dataset.execucao);
 });
 $('chat-terminal-voltar').onclick = () => definirDetalhesExecucao(null);
@@ -1681,36 +1815,25 @@ $('chat-terminal-copiar').onclick = async () => {
     if (selecionada === execucaoDetalhes) feedbackDetalhes('Não foi possível copiar a saída.');
   }
 };
-setInterval(atualizarIndicadorChat, 1000);
+if (!usaTerminal) setInterval(atualizarIndicadorChat, 1000);
 
 // Os textos ainda não enviados só existem na memória desta janela.
 const mensagensPendentes = new Map();
 let projetoDoCompositor;
-const botoesEstilo = [...document.querySelectorAll('.mini-estilos button')];
-function mostrarEstilo(p) {
-  if (!p) return;
-  const tipo = estiloProjeto(p);
-  $('mini-estilo').textContent = estilos[tipo].nome;
-  botoesEstilo.forEach((b, i) => b.setAttribute('aria-pressed', String(i === tipo)));
-}
-botoesEstilo.forEach((b, i) => {
-  b.style.setProperty('--tinta', estilos[i].cor);
-  b.onclick = () => {
-    const p = projetoAtivo();
-    escolherEstilo(p, i);
-    mostrarEstilo(p);
-  };
-});
 
 function sincronizarContextoProjetoUI() {
   const p = projetoAtivo();
-  mostrarEstilo(p);
+  if (p && detalheSolicitado !== p.id && enviar({t:'selecionarProjeto', projetoId:p.id})) detalheSolicitado = p.id;
+  if (p && !projetosLocais.includes(p)) atualizarMalhaCidade();
+  else if (p) atlas.carregar(projetos, arquivados, p, recentes);
   painelEntregas.sincronizar(p);
   painelComunicacao.sincronizar(p);
-  const tinhaCli = painelCli.disponivel();
+  $('btn-fila').disabled = !p;
+  filaPedidos?.sincronizar();
+  $('btn-auditoria').disabled = $('btn-ativ-auditoria').disabled = !p;
+  auditoria.sincronizar();
   painelCli.sincronizar(p, contas, agentProfiles, projetos);
   const mudou = projetoDoCompositor?.id !== p?.id || projetoDoCompositor?.pasta !== p?.pasta;
-  const preferencia = p && localStorage.getItem('ayllu:painel:' + p.id);
   if (mudou && projetoDoCompositor) {
     mensagensPendentes.set(projetoDoCompositor.id, {
       pasta: projetoDoCompositor.pasta, texto: $('t').value, modo: $('modo-pedido').value,
@@ -1737,12 +1860,8 @@ function sincronizarContextoProjetoUI() {
     abrirOpcoesChat(false);
     termoBusca = $('busca').value = '';
     filtroAtivo = '';
-    abrirModoChat(painelCli.ativo() || (painelCli.disponivel() && preferencia !== 'chat') ? 'cli' : 'chat', false);
-    if (painelCli.ativo() && p) {
-      selecionadoId = painelCli.agenteAtivoId() || selecionadoId;
-    }
-  } else if (!tinhaCli && painelCli.disponivel() && !preferencia && !$('t').value && modoChat === 'chat') {
-    abrirModoChat('cli', false);
+    if (execucaoDetalhes) definirDetalhesExecucao(null, false);
+    if (painelCli.ativo() && p) selecionadoId = painelCli.agenteAtivoId() || selecionadoId;
   }
   if (!p) {
     sincronizarSeletorProjetosTopbar();
@@ -1782,18 +1901,25 @@ function motorIaConfigurado() {
 }
 
 function atualizarEstadoCaixaComando() {
+  if (usaTerminal) return;
   const p = projetoAtivo();
   const estado = execucoesChat.get(p?.id);
-  const rodando = Boolean(p && (p.trabalhandoQtd || p.filaTamanho || p.revisaoAtiva ||
+  const rodando = Boolean(p && (p.trabalhandoQtd || p.pedidoEmExecucao || p.filaTamanho || p.revisaoAtiva ||
     estado?.execucao?.estado === 'running'));
   $('par').hidden = !rodando;
   $('chat-andamento').hidden = !rodando && $('chat-detalhes').hidden;
-  const fila = p?.filaTamanho ? p.filaTamanho + ' na fila' : '';
+  const fila = p?.filaTamanho ? p.filaTamanho + msgConfig(' na fila', ' queued') : '';
+  const abrirFila = $('chat-abrir-fila');
+  abrirFila.hidden = !fila;
+  if (abrirFila.textContent !== fila) abrirFila.textContent = fila;
+  abrirFila.title = msgConfig('Organizar fila de pedidos', 'Manage request queue');
+  $('chat-fila').hidden = Boolean(fila);
   const ultima = estado?.saida.at(-1)?.execucao;
   const resultado = ultima && !$('chat-detalhes').hidden ? statusExecucaoChat(ultima) : '';
-  const status = rodando ? fila || (p?.revisaoAtiva ? 'Aguardando revisão' : $('chat-live').hidden ? 'Em execução' : '') : resultado;
+  const andamento = p?.revisaoAtiva ? 'Aguardando revisão' : $('chat-live').hidden ? 'Em execução' : '';
+  const status = rodando ? (fila ? '' : andamento) : resultado;
   if ($('chat-fila').textContent !== status) $('chat-fila').textContent = status;
-  const acao = rodando ? 'Enfileirar' : 'Enviar';
+  const acao = $('modo-pedido').value === 'isolada' ? 'Abrir ficha' : rodando ? 'Enfileirar' : 'Enviar';
   if ($('env').textContent !== acao) $('env').textContent = acao;
   $('env').disabled = !p || !motorIaConfigurado() || !p.agentes?.length;
   atualizarDestinoChat();
@@ -1804,13 +1930,15 @@ function atualizarTopbarCidade() {
   const trab = todosAg.filter(a => a.estado === 'trabalhando').length;
   const prec = projetos.reduce((s, p) => s + (p.precisamDeVoce || 0), 0);
   if ($('k-resumo-cidade')) {
-    $('k-resumo-cidade').textContent = `${projetos.length} ${projetos.length === 1 ? 'prédio' : 'prédios'} · ${todosAg.length} ${todosAg.length === 1 ? 'agente' : 'agentes'}`;
+    const predio = msgConfig('prédio', 'building');
+    const agente = msgConfig('agente', 'agent');
+    $('k-resumo-cidade').textContent = `${projetos.length} ${predio}${projetos.length === 1 ? '' : 's'} · ${todosAg.length} ${agente}${todosAg.length === 1 ? '' : 's'}`;
   }
   if ($('k-trab')) $('k-trab').textContent = trab;
   if ($('box-trab')) $('box-trab').style.display = trab > 0 ? 'inline-flex' : 'none';
   $('k-prec').textContent = prec;
-  $('lbl-prec').textContent = prec === 1 ? 'revisão' : 'revisões';
-  if ($('box-prec')) $('box-prec').style.display = prec > 0 ? 'inline-flex' : 'none';
+  $('lbl-prec').textContent = prec === 1 ? msgConfig('revisão', 'review') : msgConfig('revisões', 'reviews');
+  $('box-prec').hidden = prec === 0;
   if ($('btn-arqs')) $('btn-arqs').style.display = projetos.length > 0 ? 'inline-grid' : 'none';
   atualizarEstadoCaixaComando();
 }
@@ -1851,7 +1979,7 @@ vincularSeletorPastaProjeto('btn-lote-escolher-pasta', 'lote-pasta', 'lote-erro'
 vincularSeletorPastaProjeto('btn-prj-escolher-pasta', 'prj-det-pasta', 'prj-det-erro');
 
 const onboarding = criarOnboarding({
-  $, enviar, vincularSeletorPasta: vincularSeletorPastaProjeto,
+  $, enviar, usaTerminal, vincularSeletorPasta: vincularSeletorPastaProjeto,
   conectarCli: item => alternarCliComoConta(item, true, { onboarding: true }),
   focarProjeto: abrirProjetoNaCidade
 });
@@ -1862,18 +1990,17 @@ const nomeLote = $('lote-nome');
 const confirmarLote = $('btn-confirmar-lote');
 let nomeLoteEditado = false;
 
-function abrirModalConstruirLote(loteIdx) {
-  const lt = cidade.lotes[loteIdx];
-  if (!lt || modalLote.open) return;
-  loteConstrucaoIdx = loteIdx;
+function abrirModalConstruirLote(regiao) {
+  if (modalLote.open) return;
   $('lote-form').reset();
   $('lote-equipe').open = false;
-  $('lote-end-sub').textContent = `${lt.endereco} · Lote ${loteIdx + 1}`;
+  atlas.preparar(regiao);
   $('lote-erro').textContent = '';
   nomeLoteEditado = false;
   const lista = Object.values(contas);
   const conta = $('lote-conta');
   conta.replaceChildren(...lista.map(c => new Option(`${c.nome || c.id} · ${(c.adapter || 'cli').toUpperCase()}`, c.id)));
+  if (lista.length > 1) conta.prepend(new Option('Escolher no primeiro pedido', '', true, true));
   if (!lista.length) conta.add(new Option('Nenhuma IA conectada', ''));
   conta.disabled = !lista.length;
   atualizarEquipeLote();
@@ -1942,7 +2069,6 @@ $('lote-form').addEventListener('submit', e => {
   if (enviar({
     t: 'criarProjetoLote',
     abrirExistente: true,
-    lote: loteConstrucaoIdx,
     nome,
     pasta,
     porte: $('lote-porte').value,
@@ -1979,7 +2105,7 @@ function renderizarContasTopbar() {
   const conectadas = obterContasOficiais().filter(c => c.pronta);
   const prontas = conectadas.length;
   $('ias-icons').innerHTML = aiGroup(conectadas);
-  $('ias-label').textContent = prontas ? prontas + (prontas === 1 ? ' IA' : ' IAs') : 'Sem IA';
+  $('ias-label').textContent = prontas ? prontas + msgConfig(' IA', ' AI') + (prontas === 1 ? '' : 's') : msgConfig('Sem IA', 'No AI');
   if ($('pop-topbar-ias').classList.contains('aberto')) renderizarPopoverTopbarIas();
 }
 
@@ -2132,7 +2258,15 @@ function formatarContagemAte(instante) {
 }
 
 function formatarTempoRelativo(a) {
-  if (a.estado === 'trabalhando') return 'trabalhando';
+  if (a.estado === 'trabalhando') {
+    const tarefa = painelCli.tarefaAgente(a.projetoId, a.id);
+    if (tarefa?.estado !== 'em-curso' || !tarefa.inicio) return 'trabalhando';
+    const segundos = Math.max(0, Math.floor((Date.now() - tarefa.inicio) / 1000));
+    return Math.floor(segundos / 60) + ':' + String(segundos % 60).padStart(2, '0');
+  }
+  if (a.estado === 'dormindo' && a.descansoPorCota) {
+    return a.acordaEm ? formatarContagemAte(a.acordaEm) : '';
+  }
   if (a.estado === 'dormindo' && a.acordaEm) {
     return `dormindo ${formatarContagemAte(a.acordaEm)}`;
   }
@@ -2152,9 +2286,13 @@ function iconePorStatusTipo(tipo) {
 }
 
 function renderizarSidebar() {
+  compartilhar?.atualizarMapa();
   const cont = $('lista-salas');
   const buscaBox = $('esq-busca-box');
   const agenteFocado = document.activeElement?.dataset.cardAgente;
+  const setorFocado = document.activeElement?.dataset.setorAgentes;
+  let rolagem = cont.scrollTop;
+  let total = 0;
   cont.innerHTML = '';
   const p = projetoAtivo();
   if (!p) {
@@ -2163,10 +2301,17 @@ function renderizarSidebar() {
   }
   if (buscaBox) buscaBox.style.display = '';
   const q = termoBusca.toLowerCase().trim();
+  const busca = JSON.stringify([p.id, q, filtroAtivo]);
+  if (busca !== ultimaBuscaSetores) {
+    setoresDaBusca.clear();
+    ultimaBuscaSetores = busca;
+    rolagem = 0;
+  }
+  const recolhidos = q || filtroAtivo ? setoresDaBusca : setoresRecolhidos;
   const salasOrd = [...(p.salas || [])].sort((a, b) => (a.id === 'presidencia' ? -1 : b.id === 'presidencia' ? 1 : 0));
 
   for (const s of salasOrd) {
-    const membros = Object.values(ag).filter(a => {
+    const membros = agentesLocais.map(s => ag[s.id]).filter(a => {
       if (a.projetoId !== p.id) return false;
       const salaVisual = a.estado === 'dormindo' ? 'lounge' : (a.estado === 'cansado' ? 'copa' : a.sala);
       if (salaVisual !== s.id) return false;
@@ -2181,7 +2326,21 @@ function renderizarSidebar() {
     const grupo = document.createElement('div');
     grupo.className = 'grupo-sala';
 
-    const tit = document.createElement('div');
+    total += membros.length;
+    const chave = JSON.stringify([p.id, s.id]);
+    const tit = document.createElement('button');
+    tit.type = 'button';
+    tit.dataset.setorAgentes = s.id;
+    tit.disabled = !membros.length;
+    tit.innerHTML = icone('chevronDown', 14);
+    const aberto = !recolhidos.has(chave);
+    tit.setAttribute('aria-expanded', String(aberto));
+    tit.onclick = () => {
+      const recolher = tit.getAttribute('aria-expanded') === 'true';
+      tit.setAttribute('aria-expanded', String(!recolher));
+      if (recolher) recolhidos.add(chave);
+      else recolhidos.delete(chave);
+    };
     tit.className = 'grupo-titulo' + (s.id === 'presidencia' ? ' vip' : '');
     tit.title = s.caminho || '';
     const nomeS = document.createElement('span');
@@ -2231,16 +2390,22 @@ function renderizarSidebar() {
       const nm = document.createElement('span');
       nm.className = 'ag-nome';
       nm.textContent = a.nome;
-      card.title = [a.nome, contas[a.conta]?.nome || a.conta, a.statusTexto].filter(Boolean).join(' · ');
+      const tarefa = painelCli.tarefaAgente(a.projetoId, a.id);
+      card.title = [a.nome, contas[a.conta]?.nome || a.conta, tarefa?.estado === 'em-curso' ? tarefa.resumo : a.statusTexto].filter(Boolean).join(' · ');
       card.dataset.estado = a.estado;
       card.setAttribute('aria-pressed', String(isSel));
       const tmp = document.createElement('span');
       tmp.className = 'ag-tempo';
       tmp.dataset.agTempo = a.id;
+      if (tarefa?.estado === 'em-curso') {
+        tmp.setAttribute('aria-hidden', 'true');
+        card.setAttribute('aria-label', card.title);
+        card.dataset.tarefa = 'ativa';
+      }
       tmp.textContent = formatarTempoRelativo(a);
       l1.append(nm);
       // O tempo ocioso continua disponível no inspetor.
-      if (a.estado !== 'ocioso') l1.append(tmp);
+      if (a.estado !== 'ocioso' && tmp.textContent) l1.append(tmp);
 
       const l2 = document.createElement('span');
       l2.className = `ag-linha2 ${a.statusTipo || ''}`;
@@ -2248,6 +2413,10 @@ function renderizarSidebar() {
       stSpan.style.cssText = 'overflow:hidden;text-overflow:ellipsis';
       stSpan.textContent = a.statusTexto && a.statusTexto !== 'Aguardando instruções'
         ? a.statusTexto : 'Disponível';
+      if (a.estado === 'dormindo' && a.descansoPorCota) {
+        const tipo = a.statusTexto?.startsWith('Orçamento') ? msgConfig('Orçamento esgotado','Budget exhausted') : msgConfig('Sem cota','Out of quota');
+        stSpan.textContent = [tipo, contas[a.conta]?.nome].filter(Boolean).join(' · ');
+      }
       if (contas[a.conta]) l2.insertAdjacentHTML('beforeend', aiIcon(contas[a.conta], 13, a.modeloProprio));
       l2.append(stSpan);
 
@@ -2263,6 +2432,9 @@ function renderizarSidebar() {
     vazio.textContent = q || filtroAtivo ? 'Nenhum agente corresponde à busca ou ao filtro.' : 'Nenhum agente configurado.';
     cont.append(vazio);
   }
+  $('ag-total').textContent = String(total);
+  cont.scrollTop = rolagem;
+  if (setorFocado) cont.querySelector(`[data-setor-agentes="${CSS.escape(setorFocado)}"]`)?.focus({ preventScroll: true });
   if (agenteFocado) cont.querySelector(`[data-card-agente="${CSS.escape(agenteFocado)}"]`)?.focus();
 }
 
@@ -2272,6 +2444,11 @@ setInterval(() => {
     if (a) el.textContent = formatarTempoRelativo(a);
   });
   if (selecionadoId && ag[selecionadoId]) atualizarDadosInspetor(ag[selecionadoId]);
+  if (Date.now() >= resumoUso.proxima) {
+    atualizarIndicadorUso();
+    if ($('pop-uso').classList.contains('aberto')) renderizarPopoverUso();
+    if (ws?.readyState === WebSocket.OPEN) enviar({ t: 'consultarCotas' });
+  }
   document.querySelectorAll('#pop-uso [data-renova-em]').forEach(el => {
     const texto = textoRenovacaoCota(Number(el.dataset.renovaEm));
     if (el.textContent !== texto) el.textContent = texto;
@@ -2386,7 +2563,7 @@ function atualizarDadosInspetor(a) {
   $('ins-entrega').hidden = !a.ultimaEntrega;
   $('ins-prev').textContent = a.ultimaEntrega || '';
   $('ins-dormir').style.display = a.papel === 'lider' || a.estado === 'dormindo' ? 'none' : 'inline-flex';
-  $('ins-acordar').style.display = (a.estado === 'dormindo' || a.usados > 0) && a.papel !== 'lider' ? 'inline-flex' : 'none';
+  $('ins-acordar').style.display = !a.descansoPorCota && (a.estado === 'dormindo' || a.usados > 0) && a.papel !== 'lider' ? 'inline-flex' : 'none';
 }
 
 function exibirAcoesAgente(aberto) {
@@ -2426,7 +2603,9 @@ function preencherAgentesFormAutomacao(projetoId) {
   if (!selAg) return;
   const p = projetos.find(x => x.id === projetoId) || projetos[0];
   const ags = p?.agentes || [];
+  const anterior=selAg.value;
   selAg.replaceChildren(...ags.map(a => new Option(a.nome, a.id)));
+  if (ags.some(a=>a.id===anterior)) selAg.value=anterior;
 }
 
 function renderizarAutomacoesConfig() {
@@ -2453,12 +2632,16 @@ function renderizarAutomacoesConfig() {
     const row = document.createElement('div');
     row.className = 'cfg-row';
     row.dataset.automacaoId = item.id;
+    const partes = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5|1)$/.exec(item.cron);
+    const frequencia = partes ? [partes[3]==='*'?msgConfig('Todos os dias','Every day'):partes[3]==='1-5'?msgConfig('Seg–Sex','Mon–Fri'):msgConfig('Segunda','Monday'),
+      partes[2].padStart(2,'0')+':'+partes[1].padStart(2,'0')].join(' · ') :
+      [...$('auto-preset').options].find(o=>o.value===item.cron)?.textContent || item.cron;
     const statusTxt = item.ultimoStatus === 'executando' ? ' · Executando…'
       : item.ultimaExecucaoEm ? ` · Última: ${new Date(item.ultimaExecucaoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} (${item.ultimoStatus || 'ok'})` : '';
     const resumo = item.ultimoResumo ? `<div class="cfg-row-desc" style="margin-top:4px;opacity:.85">${esc(item.ultimoResumo)}</div>` : '';
     row.innerHTML = `
       <div class="cfg-row-info">
-        <div class="cfg-row-title">${esc(item.titulo)} <span class="st-tag mono">${esc(item.cron)}</span></div>
+        <div class="cfg-row-title">${esc(item.titulo)} <span class="st-tag mono">${esc(frequencia)}</span></div>
         <div class="cfg-row-desc">${esc(p?.nome || item.projetoId)} · ${esc(a?.nome || item.agenteId)}${esc(statusTxt)}</div>
         ${resumo}
       </div>
@@ -2489,12 +2672,23 @@ $('btn-auto-cancelar')?.addEventListener('click', () => {
   if ($('auto-form')) $('auto-form').hidden = true;
 });
 $('auto-projeto')?.addEventListener('change', e => preencherAgentesFormAutomacao(e.target.value));
-$('auto-preset')?.addEventListener('change', e => {
-  if (e.target.value !== 'custom' && $('auto-cron')) $('auto-cron').value = e.target.value;
-});
+function sincronizarHorario() {
+  const preset=$('auto-preset').value;
+  const hora=$('auto-horario'), cron=$('auto-cron');
+  const diario=['0 9 * * 1-5','0 9 * * *','30 8 * * 1'].includes(preset);
+  $('auto-horario-campo').hidden=hora.disabled=!diario;
+  $('auto-cron-campo').hidden=cron.disabled=preset!=='custom';
+  if (diario && hora.value) {
+    const [h,m]=hora.value.split(':').map(Number);
+    cron.value=[m,h,...preset.split(' ').slice(2)].join(' ');
+  } else if (preset!=='custom') cron.value=preset;
+}
+$('auto-horario').addEventListener('input',sincronizarHorario);
+$('auto-preset').addEventListener('change',sincronizarHorario);
 $('auto-form')?.addEventListener('submit', e => {
   e.preventDefault();
   $('auto-erro').textContent = '';
+  sincronizarHorario();
   enviar({
     t: 'automacao',
     acao: 'criar',
@@ -2563,7 +2757,7 @@ $('cfg-novo-projeto').onclick = adicionarProjeto;
 function renderizarLotesCidadeSettings() {
   const grp = $('cfg-lotes-cidade-group');
   grp.replaceChildren();
-  $('cfg-novo-projeto').disabled = !cidade.livre;
+  $('cfg-novo-projeto').disabled = false;
   if (!projetos.length) {
     const vazio = document.createElement('p');
     vazio.className = 'cfg-row-desc';
@@ -2627,7 +2821,10 @@ function renderizarChecklist() {
     { ok: temProjeto, tit: msgConfig('Criar um projeto', 'Create a project'), desc: msgConfig('Escolha a pasta onde a equipe vai trabalhar.', 'Choose the folder where the team will work.'), pane: 'pane-workspaces', acao: msgConfig('Projetos', 'Projects') },
     { ok: Boolean(p?.gitInicializado), tit: msgConfig('Inicializar o Git', 'Initialize Git'), desc: msgConfig('Registre as alterações para recuperar versões anteriores.', 'Track changes so you can restore earlier versions.'), pane: 'pane-git', acao: 'Git' },
     { ok: temAgentesMd, tit: msgConfig('Definir instruções para a equipe', 'Set team instructions'), desc: msgConfig('Descreva as regras do projeto em AGENTS.md ou CLAUDE.md.', 'Describe project rules in AGENTS.md or CLAUDE.md.'), pane: 'pane-skills', acao: 'Skills' },
-    { ok: jaEntregou, tit: msgConfig('Concluir a primeira tarefa', 'Finish your first task'), desc: msgConfig('Envie um pedido à equipe e acompanhe a entrega.', 'Send a request to the team and follow its progress.'), pane: null, acao: msgConfig('Equipe', 'Team') }
+    { ok: jaEntregou, tit: msgConfig('Concluir a primeira tarefa', 'Finish your first task'), desc: usaTerminal
+      ? msgConfig('Peça ao Diretor que delegue uma tarefa pelo terminal.', 'Ask the Director to delegate a task in the terminal.')
+      : msgConfig('Envie um pedido à equipe e acompanhe a entrega.', 'Send a request to the team and follow its progress.'),
+      pane: null, acao: usaTerminal ? 'Terminal' : msgConfig('Equipe', 'Team') }
   ];
 
   const concluidos = itens.filter(i => i.ok).length;
@@ -2753,6 +2950,8 @@ function preencherCamposFixos() {
   $('orq-commits').value = o.commitsBriefing ?? 5;
   $('orq-modo-regex').checked = Boolean(o.modoRegex);
   $('orq-timeout').value = o.timeoutExecucaoSeg ?? 180;
+  $('orq-chamadas-dia').value = Number(o.chamadasDia || 0);
+  $('orq-tokens-dia').value = Number(o.tokensDia || 0);
   $('orq-teto-padrao').value = Number(o.tetoTokensPadrao || 0);
   $('orq-cooldown-padrao').value = Number(o.cooldownMinPadrao ?? 5);
   $('orq-auto-429').checked = o.descansoAutoRateLimit !== false;
@@ -2823,6 +3022,11 @@ function coletarCamposFixosNoRascunho() {
   o.commitsBriefing = Number($('orq-commits').value) || 5;
   o.modoRegex = $('orq-modo-regex').checked;
   o.timeoutExecucaoSeg = Number($('orq-timeout').value) || 180;
+  for (const [id, chave] of [['orq-chamadas-dia','chamadasDia'],['orq-tokens-dia','tokensDia']]) {
+    const valor = $(id).valueAsNumber;
+    if (Number.isSafeInteger(valor) && valor >= 0) o[chave] = valor;
+    else $(id).value = o[chave] || 0;
+  }
   o.tetoTokensPadrao = Math.max(0, Number($('orq-teto-padrao')?.value) || 0);
   o.cooldownMinPadrao = Math.max(1, Number($('orq-cooldown-padrao')?.value) || 5);
   o.descansoAutoRateLimit = $('orq-auto-429')?.checked !== false;
@@ -2850,7 +3054,7 @@ function coletarCamposFixosNoRascunho() {
   'conf-parar', 'conf-descartar', 'conf-limpar', 'conf-excluir',
   'sim-plaquetas', 'sim-baloes', 'sim-carros', 'sim-vel', 'sim-vol',
   'ws-escrita', 'ws-git', 'ws-prefixo',
-  'orq-prompter', 'orq-revisao', 'orq-qa', 'orq-fallback', 'orq-ctxarqs', 'orq-ctxkb', 'orq-bfestado', 'orq-bfgit', 'orq-commits', 'orq-timeout', 'orq-teto-padrao', 'orq-cooldown-padrao', 'orq-auto-429',
+  'orq-prompter', 'orq-revisao', 'orq-qa', 'orq-fallback', 'orq-ctxarqs', 'orq-ctxkb', 'orq-bfestado', 'orq-bfgit', 'orq-commits', 'orq-timeout', 'orq-chamadas-dia', 'orq-tokens-dia', 'orq-teto-padrao', 'orq-cooldown-padrao', 'orq-auto-429',
   'seg-bloquear-destr', 'seg-aprovar-term',
   'flx-agentesmd', 'flx-skillssetor', 'flx-artefatos', 'flx-verif', 'flx-cmdpos',
   'ntf-ativas', 'ntf-concluir', 'ntf-aprovacao', 'ntf-bastao', 'ntf-som',
@@ -3785,7 +3989,7 @@ function renderizarSidebarAgentes() {
           <div class="ag-item-nome">${esc(a.nome)}</div>
           <div class="ag-item-sub">
             <span>${esc(a.especializacao || ROTULO_PAPEL[a.papel] || a.papel)}</span>
-            <span class="ag-conta-pill">${aiIcon(cObj, 13, a.modelo)}${esc(cObj?.nome || ('Conta ' + a.conta))}</span>
+            <span class="ag-conta-pill">${aiIcon(cObj, 13, a.modelo)}${esc(cObj?.nome || (a.conta ? 'Conta ' + a.conta : 'IA automática ou a escolher'))}</span>
           </div>
         </div>
       `;
@@ -3860,11 +4064,12 @@ function renderizarConfigAgentes() {
   if (ehLider) a.sala = 'presidencia';
   else if (a.sala === 'presidencia' || !salasTrab.some(s => s.id === a.sala)) a.sala = salasTrab[0]?.id || 'core';
 
-  const contaAtual = rascunho.contas.find(c => c.id === a.conta) || rascunho.contas[0];
+  const contaAtual = rascunho.contas.find(c => c.id === a.conta) || (rascunho.contas.length === 1 ? rascunho.contas[0] : undefined);
 
 
   const opcoesContas = rascunho.contas.length
-    ? rascunho.contas.map(c => `<option value="${esc(c.id)}" ${a.conta === c.id ? 'selected' : ''}>${esc(c.id)} — ${esc(c.nome)} (${esc((c.adapter || 'cli').toUpperCase())})</option>`).join('')
+    ? '<option value="">Escolher ao iniciar · automática se houver só uma IA</option>' +
+      rascunho.contas.map(c => `<option value="${esc(c.id)}" ${a.conta === c.id ? 'selected' : ''}>${esc(c.id)} — ${esc(c.nome)} (${esc((c.adapter || 'cli').toUpperCase())})</option>`).join('')
     : '<option value="">Nenhuma IA conectada</option>';
   const opcoesSalas = ehLider
     ? `<option value="presidencia" selected>${msgConfig("Orquestração", "Orchestration")}</option>`
@@ -3929,12 +4134,12 @@ function renderizarConfigAgentes() {
         </div>
         <div class="ag-grid-2">
           <div class="cfg-field">
-            <label>Nome</label>
-            <input class="cfg-input" data-ak="nome" value="${esc(a.nome)}">
+            <label for="ag-campo-nome">Nome</label>
+            <input class="cfg-input" id="ag-campo-nome" data-ak="nome" value="${esc(a.nome)}">
           </div>
           <div class="cfg-field">
-            <label>Especialização</label>
-            <input class="cfg-input" list="dl-especializacoes" data-ak="especializacao" placeholder="${esc(ROTULO_PAPEL[a.papel] || a.papel)}" value="${esc(a.especializacao || '')}">
+            <label for="ag-campo-especializacao">Especialização</label>
+            <input class="cfg-input" list="dl-especializacoes" id="ag-campo-especializacao" data-ak="especializacao" placeholder="${esc(ROTULO_PAPEL[a.papel] || a.papel)}" value="${esc(a.especializacao || '')}">
             <datalist id="dl-especializacoes">
               <option value="Arquiteto de Software"></option>
               <option value="Engenheiro Frontend / UI"></option>
@@ -3952,8 +4157,8 @@ function renderizarConfigAgentes() {
         </div>
         <div class="ag-grid-2">
           <div class="cfg-field">
-            <label>Papel</label>
-            <select class="cfg-select" data-ak="papel" ${ehLider ? 'disabled' : ''}>
+            <label for="ag-campo-papel">Papel</label>
+            <select class="cfg-select" id="ag-campo-papel" data-ak="papel" ${ehLider ? 'disabled' : ''}>
               ${ehLider ? `<option value="lider" selected>${msgConfig('Líder de orquestração', 'Orchestration lead')}</option>` : ''}
               <option value="engenheiro-de-prompt" ${a.papel === 'engenheiro-de-prompt' ? 'selected' : ''}>Engenheiro de Prompt</option>
               <option value="codador" ${a.papel === 'codador' ? 'selected' : ''}>Desenvolvedor (Codador)</option>
@@ -3961,8 +4166,8 @@ function renderizarConfigAgentes() {
             </select>
           </div>
           <div class="cfg-field">
-            <label>${msgConfig('Setor no projeto', 'Project team')}</label>
-            <select class="cfg-select" data-ak="sala" ${ehLider ? 'disabled' : ''}>${opcoesSalas}</select>
+            <label for="ag-campo-sala">${msgConfig('Setor no projeto', 'Project team')}</label>
+            <select class="cfg-select" id="ag-campo-sala" data-ak="sala" ${ehLider ? 'disabled' : ''}>${opcoesSalas}</select>
           </div>
         </div>
       </section>
@@ -3975,11 +4180,11 @@ function renderizarConfigAgentes() {
         </div>
         <div class="ag-grid-2">
           <div class="cfg-field">
-            <label style="display:flex;align-items:center;gap:6px">
+            <label for="ag-campo-conta" style="display:flex;align-items:center;gap:6px">
               ${aiIcon(contaAtual, 15)}
               <span>Conta vinculada</span>
             </label>
-            <select class="cfg-select" data-ak="conta">${opcoesContas}</select>
+            <select class="cfg-select" id="ag-campo-conta" data-ak="conta">${opcoesContas}</select>
           </div>
           <div class="cfg-field">
             <label for="ag-modelo-sel"><span id="ag-modelo-marca">${aiIcon(contaAtual, 15, modVal)}</span>Modelo específico</label>
@@ -4028,7 +4233,7 @@ function renderizarConfigAgentes() {
               </div>
               <div class="ag-grid-2">
                 <div class="cfg-field">
-                  <label>Teto de energia (proteção por ciclo)</label>
+                  <label for="ag-limite-inp">Teto de energia (proteção por ciclo)</label>
                   <div class="ag-suffix-wrap">
                     <input type="number" class="cfg-input mono-in" min="0" step="5000" data-ak="limite" id="ag-limite-inp" value="${limAg}">
                     <span class="ag-suffix-tag">tok</span>
@@ -4039,9 +4244,9 @@ function renderizarConfigAgentes() {
                   </div>
                 </div>
                 <div class="cfg-field">
-                  <label>Tempo de descanso / Cooldown</label>
+                  <label for="ag-campo-resetMin">Tempo de descanso / Cooldown</label>
                   <div class="ag-suffix-wrap ${limAg === 0 ? 'ag-field-dimmed' : ''}">
-                    <input type="number" class="cfg-input mono-in" min="1" max="1440" data-ak="resetMin" value="${coolAg}" ${limAg === 0 ? 'disabled' : ''}>
+                    <input type="number" class="cfg-input mono-in" min="1" max="1440" id="ag-campo-resetMin" data-ak="resetMin" value="${coolAg}" ${limAg === 0 ? 'disabled' : ''}>
                     <span class="ag-suffix-tag">min</span>
                   </div>
                   <div class="ag-helper">${limAg === 0 ? 'Sem pausa manual — descansa apenas em caso de rate limit da CLI.' : msgConfig('Intervalo antes de retomar a execução.', 'Wait time before resuming execution.')}</div>
@@ -4569,7 +4774,7 @@ function abrirModalNovoAgente() {
       .map(s => `<option value="${esc(s.id)}">${esc(s.nome)}</option>`).join('');
   }
   if (selConta) {
-    selConta.innerHTML = rascunho.contas
+    selConta.innerHTML = '<option value="">Escolher ao iniciar · automática se houver só uma IA</option>' + rascunho.contas
       .map(c => `<option value="${esc(c.id)}">${esc(c.id)} — ${esc(c.nome)} (${esc((c.adapter || 'cli').toUpperCase())})</option>`).join('');
   }
   if ($('na-busca-preset')) $('na-busca-preset').value = '';
@@ -4617,7 +4822,7 @@ $('btn-na-confirmar')?.addEventListener('click', () => {
   const esp = $('na-esp')?.value.trim() || '';
   const papel = $('na-papel')?.value || 'codador';
   const sala = $('na-sala')?.value || resolverSalaCompativel('core');
-  const conta = $('na-conta')?.value || rascunho.contas[0]?.id || 'A';
+  const conta = $('na-conta')?.value || '';
   const promptSistema = $('na-prompt')?.value.trim() || 'Escreva código limpo, seguro e aderente à arquitetura do projeto.';
   const pick = arr => arr[Math.floor(Math.random() * arr.length)];
   const visual = naVisualSel ? structuredClone(naVisualSel) : {
@@ -5006,7 +5211,7 @@ function renderizarArtefatosPills() {
   const p = projetoAtivo();
 
   if (!q && !itensBusca && !p?.artefatosRecentes?.length) {
-    cont.innerHTML = '<p class="cfg-row-desc">' + msgConfig('Nenhum relatório salvo neste projeto. Delegue uma tarefa na aba Equipe para gerar o primeiro.', 'No saved reports here. Delegate a task from Team to create one.') + '</p>';
+    cont.innerHTML = '<p class="cfg-row-desc">' + msgConfig('Nenhum relatório salvo neste projeto.', 'No saved reports for this project.') + '</p>';
     return;
   }
   const lista = [];
@@ -5129,9 +5334,9 @@ $('btn-git-reverter')?.addEventListener('click', async () => {
   const head = p?.gitInfo?.commits?.[0];
   const ok = await pedirConfirmacao(
     'Reverter último checkpoint',
-    `Deseja reverter o commit ${head?.hash || 'HEAD'} ("${head?.msg || ''}") em "${p?.nome || ''}"? Esta ação executa git reset --hard HEAD~1.`
+    `Deseja reverter o commit ${head?.hash || 'HEAD'} ("${head?.msg || ''}") em "${p?.nome || ''}"? A branch voltará ao commit anterior. Alterações locais impedem a reversão.`
   );
-  if (ok) enviar({ t: 'reverterCheckpoint', projetoId: projetoAtivoId });
+  if (ok && p && head) enviar({ t: 'reverterCheckpoint', projetoId: p.id, commit: head.hash });
 });
 
 function renderizarSegurancaPadroes() {
@@ -5390,16 +5595,16 @@ const ALT_KEY = EH_MAC ? '⌥' : 'Alt';
 document.querySelectorAll('[data-mod-key]').forEach(el => { el.textContent = MOD_KEY; });
 
 const LISTA_ATALHOS = [
-  { id: 'ajuda', tecla: '/', keys: [MOD_KEY, '/'], alias: '?', desc: 'Abrir ou fechar atalhos', cat: 'Global', alvos: ['btn-ajuda'] },
-  { id: 'panoramica', tecla: 'p', keys: [MOD_KEY, ALT_KEY, 'P'], desc: 'Alternar Panorâmica', cat: 'Cidade', alvos: ['btn-visao-cidade'] },
-  { id: 'agentes', tecla: 'a', keys: [MOD_KEY, ALT_KEY, 'A'], desc: 'Buscar agentes', cat: 'Cidade', alvos: ['busca', 'btn-reabrir-esq'] },
-  { id: 'diretor', tecla: 'm', keys: [MOD_KEY, ALT_KEY, 'M'], desc: 'Escrever para a equipe', cat: 'Cidade', alvos: ['t', 'btn-reabrir-chat'] },
-  { id: 'abrir-pasta', tecla: 'o', keys: [MOD_KEY, 'O'], desc: 'Abrir pasta de projeto', cat: 'Cidade', alvos: ['adicionar-pasta','projeto-adicionar'] },
-  { id: 'projeto', tecla: 'o', keys: [MOD_KEY, ALT_KEY, 'O'], desc: 'Trocar de projeto', cat: 'Cidade', alvos: ['sel-projeto-hud'] },
-  { id: 'enviar', tecla: 'Enter', keys: [MOD_KEY, 'Enter'], desc: 'Enviar pedido à equipe', cat: 'Cidade', alvos: ['env', 'onboarding-texto'] },
-  { id: 'paleta', tecla: 'k', keys: [MOD_KEY, 'K'], desc: 'Abrir paleta de comandos', cat: 'Global' },
-  { id: 'config', tecla: 'f', keys: [MOD_KEY, 'F'], desc: 'Buscar nas Configurações', cat: 'Configurações', alvos: ['cfg-busca-input'] },
-  { id: 'fechar', keys: ['Esc'], desc: 'Fechar o modal ou voltar à Cidade', cat: 'Global', alvos: ['ajuda-fechar', 'btn-voltar-app'] }
+  { id: 'ajuda', tecla: '/', keys: [MOD_KEY, '/'], alias: '?', desc: msgConfig('Abrir ou fechar atalhos', 'Toggle shortcuts'), cat: 'Global', alvos: ['btn-ajuda'] },
+  { id: 'panoramica', tecla: 'p', keys: [MOD_KEY, ALT_KEY, 'P'], desc: msgConfig('Alternar Panorâmica', 'Toggle overview'), cat: 'Cidade', alvos: ['btn-visao-cidade'] },
+  { id: 'agentes', tecla: 'a', keys: [MOD_KEY, ALT_KEY, 'A'], desc: msgConfig('Buscar agentes', 'Find agents'), cat: 'Cidade', alvos: ['busca', 'btn-reabrir-esq'] },
+  { id: 'diretor', tecla: 'm', keys: [MOD_KEY, ALT_KEY, 'M'], desc: usaTerminal ? msgConfig('Focar o terminal do agente', 'Focus agent terminal') : msgConfig('Escrever para a equipe', 'Write to the team'), cat: 'Cidade', alvos: ['t', 'btn-reabrir-chat'] },
+  { id: 'abrir-pasta', tecla: 'o', keys: [MOD_KEY, 'O'], desc: msgConfig('Abrir pasta de projeto', 'Open project folder'), cat: 'Cidade', alvos: ['adicionar-pasta','projeto-adicionar'] },
+  { id: 'projeto', tecla: 'o', keys: [MOD_KEY, ALT_KEY, 'O'], desc: msgConfig('Trocar de projeto', 'Switch project'), cat: 'Cidade', alvos: ['sel-projeto-hud'] },
+  ...(usaTerminal ? [] : [{ id: 'enviar', tecla: 'Enter', keys: [MOD_KEY, 'Enter'], desc: msgConfig('Enviar pedido à equipe', 'Send request to team'), cat: 'Cidade', alvos: ['env', 'onboarding-texto'] }]),
+  { id: 'paleta', tecla: 'k', keys: [MOD_KEY, 'K'], desc: msgConfig('Abrir paleta de comandos', 'Open command palette'), cat: 'Global', alvos: ['comandos-hud', 'btn-comandos'] },
+  { id: 'config', tecla: 'f', keys: [MOD_KEY, 'F'], desc: msgConfig('Buscar nas Configurações', 'Search settings'), cat: 'Configurações', alvos: ['cfg-busca-input'] },
+  { id: 'fechar', keys: ['Esc'], desc: msgConfig('Fechar o modal ou voltar à Cidade', 'Close dialog or return to city'), cat: 'Global', alvos: ['ajuda-fechar', 'btn-voltar-app'] }
 ];
 
 function correspondeAtalho(e, atalho) {
@@ -5470,6 +5675,13 @@ $('inp-filtro-atalhos')?.addEventListener('input', e => renderizarAtalhos(e.targ
 // Editor Inline de Projeto dentro da aba Projetos (zero redirecionamento)
 const painelMemoriaProjeto = criarPainelMemoriaProjeto({ $, enviar, pedirConfirmacao, esc });
 
+const estiloPredio = $('prj-det-estilo');
+estilos.forEach(({ nome }, indice) => estiloPredio.add(new Option(nome, String(indice))));
+estiloPredio.onchange = () => {
+  const projeto = projetos.find(p => p.id === projetoDetalheId);
+  escolherEstilo(projeto, Number(estiloPredio.value));
+};
+
 function abrirEditorInlineProjeto(projId, runId = '') {
   const p = projetos.find(x => x.id === projId);
   const box = $('prj-inline-editor');
@@ -5478,6 +5690,7 @@ function abrirEditorInlineProjeto(projId, runId = '') {
   box.style.display = 'flex';
   $('prj-det-titulo').textContent = `${p.nome} · Lote ${p.lote + 1}`;
   $('prj-det-nome').value = p.nome || '';
+  estiloPredio.value = String(estiloProjeto(p));
   $('prj-det-pasta').value = p.pasta || '';
   $('prj-det-erro').textContent = '';
   $('prj-det-setup').value = p.comandoSetup || '';
@@ -5789,19 +6002,23 @@ $('integ-subtabs')?.addEventListener('click', e => {
 
 const TEMPLATES_MCP = [
   { id: 'context7', nome: 'Context7', desc: 'Documentação atualizada de bibliotecas e frameworks direto no contexto.', transporte: 'stdio', comando: 'npx', args: ['-y', '@upstash/context7-mcp'], env: {}, exigeConfig: false },
-  { id: 'github', nome: 'GitHub', desc: 'Issues, PRs, branches e leitura de repositórios no GitHub.', transporte: 'stdio', comando: 'npx', args: ['-y', '@modelcontextprotocol/server-github'], env: { GITHUB_PERSONAL_ACCESS_TOKEN: '' }, exigeConfig: true, dicaConfig: 'Requer token do GitHub' },
-  { id: 'playwright', nome: 'Playwright', desc: 'Automação de navegador, inspeção visual e testes E2E.', transporte: 'stdio', comando: 'npx', args: ['-y', '@playwright/mcp@latest'], env: {}, exigeConfig: false },
+  { id: 'github', nome: 'GitHub', desc: 'Issues, PRs, branches e leitura de repositórios no GitHub.', transporte: 'http', url: 'https://api.githubcopilot.com/mcp/', comando: '', args: [], env: { MCP_BEARER_TOKEN: '' }, exigeConfig: true, dicaConfig: 'Requer token do GitHub' },
+  { id: 'playwright', nome: 'Playwright', desc: 'Automação de navegador. Cada chamada inicia uma nova sessão.', transporte: 'stdio', comando: 'npx', args: ['-y', '@playwright/mcp@latest'], env: {}, exigeConfig: false },
   { id: 'filesystem', nome: 'Filesystem', desc: 'Leitura e manipulação estruturada de diretórios locais autorizados.', transporte: 'stdio', comando: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '/caminho/da/pasta'], env: {}, exigeConfig: true, dicaConfig: 'Informe a pasta autorizada' },
   { id: 'supabase', nome: 'Supabase', desc: 'Consultas SQL, migrações, edge functions e gestão do projeto Supabase.', transporte: 'stdio', comando: 'npx', args: ['-y', '@supabase/mcp-server-supabase@latest'], env: { SUPABASE_ACCESS_TOKEN: '' }, exigeConfig: true, dicaConfig: 'Requer token do Supabase' },
-  { id: 'postgres', nome: 'Postgres', desc: 'Inspeção de schema e consultas seguras em bancos PostgreSQL.', transporte: 'stdio', comando: 'npx', args: ['-y', '@modelcontextprotocol/server-postgres', 'postgresql://localhost:5432/db'], env: {}, exigeConfig: true, dicaConfig: 'Informe a URL do banco' }
 ];
 
-let mcpEditId = null, mcpPresetSel = '';
+let mcpEditId = null, mcpPresetSel = '', listaMcpDesenhada, contextoMcpDesenhado = '';
 
-function renderizarMcps() {
+function renderizarMcps(forcar = false) {
   const box = $('mcp-lista-box'), catBox = $('mcp-catalogo-box'), qtdAtivos = $('mcp-ativos-qtd');
   if (!box || !rascunho) return;
   const lista = (rascunho.mcps ||= []);
+  // Snapshots frequentes do mapa não devem apagar um filtro, foco ou seletor aberto.
+  const contexto = JSON.stringify([idiomaIngles, projetos.map(p => [p.id, p.nome])]);
+  if (!forcar && listaMcpDesenhada === lista && contextoMcpDesenhado === contexto) return;
+  listaMcpDesenhada = lista;
+  contextoMcpDesenhado = contexto;
   if (qtdAtivos) qtdAtivos.textContent = String(lista.filter(m => m.ativo).length);
   box.innerHTML = '';
 
@@ -5809,46 +6026,35 @@ function renderizarMcps() {
     box.innerHTML = `
       <div class="cfg-group">
         <div class="cfg-row">
-          <div class="cfg-row-desc">Nenhum servidor MCP ativo ainda — ative qualquer servidor pronto do catálogo abaixo em 1 clique.</div>
+          <div class="cfg-row-desc">Escolha um servidor do catálogo ou adicione um servidor personalizado.</div>
         </div>
       </div>
     `;
   } else {
     for (const m of lista) {
       const pNome = m.escopo === 'global' ? 'Global' : (projetos.find(p => p.id === m.escopo)?.nome || m.escopo);
-      const resumoCmd = m.transporte === 'http' ? (m.url || 'URL não definida') : `${m.comando || ''} ${(m.args || []).join(' ')}`.trim();
       const card = document.createElement('div');
-      card.className = 'mcp-card' + (m.ativo ? '' : ' inativo');
+      card.className = 'mcp-card';
       card.innerHTML = `
         <div class="mcp-card-top">
-          <div style="display:flex;align-items:center;gap:9px;min-width:0;flex-wrap:wrap">
-            <span class="st-tag ${m.ativo ? 'ok' : ''}"><i class="st-dot"></i> ${m.ativo ? 'Ativo' : 'Inativo'}</span>
-            <b style="font-size:13.5px;color:#fafafa">${esc(m.nome)}</b>
-            <span class="badge-beta">${esc(m.transporte.toUpperCase())}</span>
-            <span class="badge-beta">${esc(pNome)}</span>
+          <div class="mcp-identidade">
+            <label class="pill-switch"><input type="checkbox" data-mcp-toggle aria-label="${esc(msgConfig('Ativar ', 'Enable ') + m.nome)}" ${m.ativo ? 'checked' : ''}><i></i></label>
+            <div><b>${esc(m.nome)}</b><p class="mcp-nota">${esc(m.transporte.toUpperCase())} · ${esc(pNome)} · ${m.ativo ? msgConfig('Ativo','Active') : msgConfig('Inativo','Inactive')}</p></div>
           </div>
-          <div style="display:flex;align-items:center;gap:7px">
-            <label class="pill-switch"><input type="checkbox" data-mcp-toggle ${m.ativo ? 'checked' : ''}><i></i></label>
-            <button class="cfg-btn" type="button" data-mcp-test style="padding:4px 9px;font-size:11.5px">Testar</button>
-            <button class="cfg-btn" type="button" data-mcp-edit style="padding:4px 9px;font-size:11.5px">Configurar</button>
-            <button class="cfg-btn ghost-danger" type="button" data-mcp-del style="padding:4px 8px">${icone('trash', 12)}</button>
+          <div class="mcp-acoes">
+            <button class="cfg-btn" type="button" data-mcp-test></button>
+            <button class="cfg-btn" type="button" data-mcp-edit>${msgConfig('Configurar', 'Configure')}</button>
+            <button class="cfg-btn ghost-danger" type="button" data-mcp-del aria-label="${esc(msgConfig('Excluir ', 'Remove ') + m.nome)}">${icone('trash', 13)}</button>
           </div>
         </div>
-        ${m.descricao ? `<div style="font-size:12px;color:var(--cfg-sub)">${esc(m.descricao)}</div>` : ''}
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-          <code class="mono" style="font-size:11px;color:var(--cfg-muted)">${esc(resumoCmd)}</code>
-          <span class="st-tag" data-mcp-res="${esc(m.id)}" style="display:none"></span>
-        </div>
+        ${m.descricao ? `<p class="mcp-nota">${esc(m.descricao)}</p>` : ''}
+        <p class="mcp-resultado" data-mcp-res="${esc(m.id)}" role="status" hidden></p>
+        <div class="mcp-acessos"></div>
       `;
       card.querySelector('[data-mcp-toggle]').onchange = e => {
         m.ativo = e.target.checked;
-        renderizarMcps();
+        renderizarMcps(true);
         marcarAlteracaoConfig();
-      };
-      card.querySelector('[data-mcp-test]').onclick = () => {
-        const sp = card.querySelector(`[data-mcp-res="${m.id}"]`);
-        if (sp) { sp.style.display = 'inline-flex'; sp.className = 'st-tag'; sp.textContent = 'Testando…'; }
-        enviar({ t: 'testarMcp', mcp: m });
       };
       card.querySelector('[data-mcp-edit]').onclick = () => abrirModalMcp(m);
       card.querySelector('[data-mcp-del]').onclick = async () => {
@@ -5856,11 +6062,12 @@ function renderizarMcps() {
           if (!(await pedirConfirmacao('Excluir MCP', `Deseja remover o servidor "${m.nome}"?`))) return;
         }
         const idx = lista.findIndex(x => x.id === m.id);
-        if (idx >= 0) lista.splice(idx, 1);
-        renderizarMcps();
+        if (idx >= 0) { painelMcp.invalidar(m); lista.splice(idx, 1); }
+        renderizarMcps(true);
         marcarAlteracaoConfig();
       };
       box.append(card);
+      painelMcp.montar(m, card);
     }
   }
 
@@ -5876,12 +6083,12 @@ function renderizarMcps() {
           <div style="display:flex;align-items:center;gap:9px;min-width:0;flex-wrap:wrap">
             <b style="font-size:13.5px;color:#fafafa">${esc(tpl.nome)}</b>
             <span class="badge-beta">${esc(tpl.transporte.toUpperCase())}</span>
-            ${tpl.exigeConfig ? `<span style="font-size:11px;color:var(--cfg-muted)">${esc(tpl.dicaConfig)}</span>` : '<span class="st-tag ok" style="font-size:10px;padding:1px 6px">Pronto em 1 clique</span>'}
+            ${tpl.exigeConfig ? `<span style="font-size:11px;color:var(--cfg-muted)">${esc(tpl.dicaConfig)}</span>` : '<span class="st-tag ok" style="font-size:10px;padding:1px 6px">Sem chave</span>'}
           </div>
           <div style="display:flex;align-items:center;gap:7px">
             ${ja
-              ? `<span class="st-tag ${ja.ativo ? 'ok' : ''}">${ja.ativo ? 'Conectado' : 'Adicionado'}</span><button class="cfg-btn" type="button" data-cat-cfg style="padding:4px 9px;font-size:11.5px">Configurar</button>`
-              : `<button class="cfg-btn-primary" type="button" data-cat-ativar style="padding:4px 11px;font-size:11.5px">Conectar</button>`}
+              ? `<span class="st-tag ${ja.ativo ? 'ok' : ''}">${ja.ativo ? 'Ativo' : 'Adicionado'}</span><button class="cfg-btn" type="button" data-cat-cfg style="padding:4px 9px;font-size:11.5px">Configurar</button>`
+              : `<button class="cfg-btn-primary" type="button" data-cat-ativar style="padding:4px 11px;font-size:11.5px">Adicionar</button>`}
           </div>
         </div>
         <div style="font-size:12px;color:var(--cfg-sub)">${esc(tpl.desc)}</div>
@@ -5893,7 +6100,7 @@ function renderizarMcps() {
           mcpPresetSel = tpl.id;
           const argsCopy = [...tpl.args];
           if (tpl.id === 'filesystem' && projetoAtivo()?.pasta) argsCopy[argsCopy.length - 1] = projetoAtivo().pasta;
-          preencherFormMcp({ ...tpl, args: argsCopy });
+          preencherFormMcp({ ...tpl, args: argsCopy, escopo: projetoAtivo()?.id || 'global' });
           renderizarPresetsMcp();
         } else {
           lista.push({
@@ -5905,11 +6112,11 @@ function renderizarMcps() {
             args: [...tpl.args],
             url: '',
             env: { ...tpl.env },
-            escopo: 'global',
+            escopo: projetoAtivo()?.id || 'global',
             ativo: true,
             template: tpl.id
           });
-          renderizarMcps();
+          renderizarMcps(true);
           marcarAlteracaoConfig();
         }
       });
@@ -5919,6 +6126,7 @@ function renderizarMcps() {
 }
 
 function alternarTransporteMcpUI(t) {
+  $('mcp-http-token').hidden = t !== 'http';
   if ($('mcp-campos-stdio')) $('mcp-campos-stdio').style.display = t === 'http' ? 'none' : 'grid';
   if ($('mcp-campos-http')) $('mcp-campos-http').style.display = t === 'http' ? 'flex' : 'none';
 }
@@ -5927,10 +6135,12 @@ function preencherFormMcp(m) {
   $('mcp-ed-nome').value = m.nome || '';
   $('mcp-ed-desc').value = m.desc || m.descricao || '';
   $('mcp-ed-transporte').value = m.transporte || 'stdio';
-  $('mcp-ed-cmd').value = m.comando || 'npx';
-  $('mcp-ed-args').value = Array.isArray(m.args) ? m.args.join(' ') : '';
+  $('mcp-ed-cmd').value = m.comando ?? 'npx';
+  const args = Array.isArray(m.args) ? m.args : [];
+  $('mcp-ed-args').value = args.some(a => !a || /\s/.test(a)) || args[0]?.startsWith('[') ? JSON.stringify(args) : args.join(' ');
+  $('mcp-ed-args').setCustomValidity('');
   $('mcp-ed-url').value = m.url || '';
-  $('mcp-ed-escopo').value = m.escopo || 'global';
+  $('mcp-ed-escopo').value = m.escopo || projetoAtivo()?.id || 'global';
   const envObj = m.env || {};
   $('mcp-ed-env').value = Object.entries(envObj).map(([k, v]) => `${k}=${v}`).join('\n');
   alternarTransporteMcpUI(m.transporte || 'stdio');
@@ -5997,6 +6207,18 @@ $('mcp-ed-transporte')?.addEventListener('change', e => alternarTransporteMcpUI(
 $('btn-mcp-salvar')?.addEventListener('click', () => {
   if (!rascunho) return;
   const nome = $('mcp-ed-nome').value.trim();
+  const campo = $('mcp-ed-args');
+  const raw = campo.value.trim();
+  let args;
+  campo.setCustomValidity('');
+  try {
+    args = raw.startsWith('[') ? JSON.parse(raw) : raw ? raw.split(/\s+/) : [];
+    if (!Array.isArray(args) || args.length > 24 || args.some(a => typeof a !== 'string' || a.length > 200)) throw new Error();
+  } catch {
+    campo.setCustomValidity('Use até 24 argumentos de até 200 caracteres ou uma lista JSON de textos.');
+    campo.reportValidity();
+    return;
+  }
   if (!nome) { $('mcp-ed-nome').focus(); return; }
   const env = {};
   ($('mcp-ed-env').value || '').split(/\r?\n/).forEach(l => {
@@ -6008,7 +6230,7 @@ $('btn-mcp-salvar')?.addEventListener('click', () => {
     descricao: $('mcp-ed-desc').value.trim(),
     transporte: $('mcp-ed-transporte').value === 'http' ? 'http' : 'stdio',
     comando: $('mcp-ed-cmd').value.trim(),
-    args: $('mcp-ed-args').value.trim() ? $('mcp-ed-args').value.trim().split(/\s+/) : [],
+    args,
     url: $('mcp-ed-url').value.trim(),
     env,
     escopo: $('mcp-ed-escopo').value || 'global',
@@ -6017,12 +6239,24 @@ $('btn-mcp-salvar')?.addEventListener('click', () => {
   const lista = (rascunho.mcps ||= []);
   if (mcpEditId) {
     const alvo = lista.find(x => x.id === mcpEditId);
-    if (alvo) Object.assign(alvo, dados);
+    if (alvo) {
+      if (mudouConexao(alvo, dados)) {
+        if (mudouConexao({ ...alvo, env: {} }, { ...dados, env: {} }) && Object.values(env).includes('[REDACTED]')) {
+          const campoEnv = $('mcp-ed-env');
+          campoEnv.setCustomValidity(msgConfig('Conexão alterada. Informe novamente as credenciais.', 'Connection changed. Enter credentials again.'));
+          campoEnv.reportValidity();
+          campoEnv.setCustomValidity('');
+          return;
+        }
+        painelMcp.invalidar(alvo);
+      }
+      Object.assign(alvo, dados);
+    }
   } else {
     lista.push({ id: 'mcp_' + Math.random().toString(36).slice(2, 7), ...dados, ativo: true });
   }
   $('modal-mcp-editor').style.display = 'none';
-  renderizarMcps();
+  renderizarMcps(true);
   marcarAlteracaoConfig();
 });
 
@@ -6068,23 +6302,55 @@ function formatarTokensUsados(tokens, estimados) {
   return `${estimados > 0 ? '≈ ' : ''}${(tokens || 0).toLocaleString('pt-BR')}`;
 }
 
+const nomeJanela = c => ({ '5h': msgConfig('5 horas', '5 hours'), weekly: msgConfig('Semanal', 'Weekly') })[c.janela] || c.nome;
+const nomeGrupoCota = nome => nome === 'Gemini Models' ? 'Gemini'
+  : nome === 'Claude and GPT models' ? msgConfig('Claude e GPT','Claude and GPT') : nome;
+const percentualUso = saldo => saldo > 0 && saldo < .01 ? '<1%'
+  : (saldo * 100).toLocaleString(idiomaIngles ? 'en-US' : 'pt-BR', { maximumFractionDigits: 1 }) + '%';
+const tituloSaldo = ({conta, janela}) => [conta.nome || conta.id,
+  janela && nomeGrupoCota(janela.grupo), janela ? nomeJanela(janela) : msgConfig('Orçamento local', 'Local budget')
+].filter(Boolean).join(' · ');
+function descreverSaldo(item) {
+  const nivel = { normal: msgConfig('Cota boa','Healthy quota'), media: msgConfig('Cota moderada','Moderate quota'),
+    baixa: msgConfig('Cota baixa','Low quota'), esgotada: msgConfig('Cota esgotada','Quota exhausted') };
+  return [nivel[item.nivel], tituloSaldo(item), percentualUso(item.saldo)].join(' · ');
+}
+let resumoUso = resumirCotas([], {});
+function atualizarIndicadorUso() {
+  const anterior = resumoUso;
+  resumoUso = resumirCotas(Object.values(contas), cotasProvedores);
+  const { menor, alertas } = resumoUso;
+  const botao = $('btn-topbar-uso'), saldo = $('uso-saldo');
+  botao.dataset.cota = menor?.nivel || 'desconhecida';
+  saldo.hidden = !menor;
+  saldo.textContent = menor ? percentualUso(menor.saldo) : '';
+  botao.title = msgConfig('Consumo e cotas de IA', 'AI usage and quotas') + (menor ? ' · ' + descreverSaldo(menor) : '');
+  botao.setAttribute('aria-label', botao.title);
+  const novos = [...alertas.values()].filter(item => anterior.alertas.get(item.conta.id)?.nivel !== item.nivel)
+    .sort((a,b) => a.saldo - b.saldo);
+  if (novos.length) {
+    const extras = novos.length > 1 ? ' (+' + (novos.length - 1) + ')' : '';
+    exibirFeedbackAcao(descreverSaldo(novos[0]) + extras, 'erro');
+  }
+}
+
 function textoRenovacaoCota(instante) {
   const diferenca = instante - Date.now();
-  if (diferenca <= 0) return 'Aguardando atualização';
+  if (diferenca <= 0) return msgConfig('Aguardando atualização', 'Awaiting update');
   const minutos = Math.floor(diferenca / 60000);
-  if (!minutos) return 'Renova em menos de 1 min';
+  if (!minutos) return msgConfig('Renova em menos de 1 min', 'Resets in less than 1 min');
   const horas = Math.floor(minutos / 60);
   const dias = Math.floor(horas / 24);
-  if (dias) return `Renova em ${dias}d ${horas % 24}h`;
-  if (horas) return `Renova em ${horas}h ${minutos % 60}min`;
-  return `Renova em ${minutos} min`;
+  const tempo = dias ? dias+'d '+horas%24+'h' : horas ? horas+'h '+minutos%60+'min' : minutos+' min';
+  return msgConfig('Renova em ', 'Resets in ') + tempo;
 }
 
 function renderizarCotasConta(conta, nome) {
   if (!conta.pronta) return '';
-  const cota = Object.hasOwn(cotasProvedores, conta.id) ? cotasProvedores[conta.id] : null;
+  const cota = cotasProvedores[conta.id];
   if (!cota?.cotas.length) {
-    const estado = cota?.estado === 'aguardando' ? 'Consultando a cota…' : 'Cota da conta indisponível';
+    const estado = cota?.estado === 'aguardando' ? msgConfig('Consultando a cota…','Checking quota…')
+      : msgConfig('Cota da conta indisponível','Account quota unavailable');
     return `<small class="uso-conta-cota uso-renovacao">${estado}</small>`;
   }
   const grupos = new Map();
@@ -6092,29 +6358,27 @@ function renderizarCotasConta(conta, nome) {
     if (!grupos.has(janela.grupo)) grupos.set(janela.grupo, []);
     grupos.get(janela.grupo).push(janela);
   }
-  const rotulosGrupos = { 'Gemini Models': 'Gemini', 'Claude and GPT models': 'Claude e GPT' };
-  const rotulosJanelas = { '5h': '5 horas', weekly: 'Semanal' };
   const gruposHtml = Array.from(grupos, ([grupo, cotas]) => {
-    const nomeGrupo = Object.hasOwn(rotulosGrupos, grupo) ? rotulosGrupos[grupo] : grupo;
+    const nomeGrupo = nomeGrupoCota(grupo);
     const linhas = cotas.sort((a, b) => Number(b.janela === '5h') - Number(a.janela === '5h')).map(c => {
-      const janela = Object.hasOwn(rotulosJanelas, c.janela) ? rotulosJanelas[c.janela] : c.nome;
-      const pct = c.fracao == null ? null : c.fracao * 100;
-      const restante = pct == null ? c.restantes.toLocaleString('pt-BR') : pct > 0 && pct < 1 ? '<1%' : `${pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
-      const estado = pct === 0 || c.restantes === 0 ? 'esgotada' : pct != null && pct <= 20 ? 'baixa' : 'normal';
+      const janela = nomeJanela(c);
+      const agora = Date.now(), saldo = saldoJanela(c, agora);
+      const restante = saldo != null ? percentualUso(saldo)
+        : c.renovaEm && c.renovaEm <= agora ? '—' : c.restantes?.toLocaleString() ?? '—';
       const renovaEm = c.renovaEm && new Date(c.renovaEm);
-      return `<div class="uso-janela" data-cota="${estado}">
+      return `<div class="uso-janela" data-cota="${nivelCota(saldo)}">
         <div>
           <span class="uso-janela-nome">${esc(janela)}</span>
           ${renovaEm ? `<time class="uso-renovacao" datetime="${renovaEm.toISOString()}" data-renova-em="${c.renovaEm}">${textoRenovacaoCota(c.renovaEm)}</time>` : ''}
         </div>
-        ${pct != null ? `<progress class="uso-medidor" max="100" value="${pct}" aria-label="${esc(`${nomeGrupo || nome} · ${janela} · cota disponível`)}"></progress>` : ''}
+        ${saldo != null ? `<progress class="uso-medidor" max="100" value="${saldo * 100}" aria-label="${esc([nomeGrupo || nome, janela, msgConfig('cota disponível','available quota')].join(' · '))}"></progress>` : ''}
         <span class="uso-janela-valor">${esc(restante)}</span>
       </div>`;
     }).join('');
     return `<div class="uso-grupo">${nomeGrupo ? `<h4>${esc(nomeGrupo)}</h4>` : ''}${linhas}</div>`;
   }).join('');
-  return `<section class="uso-conta-cota" aria-label="${esc(`Cota de ${nome}`)}">
-    <div class="uso-cota-legenda">Cota disponível</div>${gruposHtml}
+  return `<section class="uso-conta-cota" aria-label="${esc(msgConfig('Cota de ','Quota for ') + nome)}">
+    <div class="uso-cota-legenda">${msgConfig('Cota disponível', 'Available quota')}</div>${gruposHtml}
   </section>`;
 }
 
@@ -6125,29 +6389,34 @@ function renderizarPopoverUso() {
   const totalTok = lista.reduce((s, c) => s + (c.tokensUsados || 0), 0);
   const estimados = lista.reduce((s, c) => s + (c.tokensEstimados || 0), 0);
 
+  const { menor } = resumoUso;
   const contasHtml = lista.map(c => {
-    const orc = Number(c.orcamentoTokens || 0);
-    const usados = c.tokensUsados || 0;
+    const saldo = saldoLocal(c);
     const nome = c.nome || c.id;
     const status = c.adapter === 'cli' ? 'CLI ausente' : !c.chaveDefinida && ['gemini', 'openai'].includes(c.adapter) ? 'Sem chave de API' : 'Configuração incompleta';
     return `<li class="uso-conta">
       <span aria-hidden="true">${aiIcon(c, 16)}</span>
       <span><b class="uso-conta-nome">${esc(nome)}</b>${c.pronta ? '' : `<small class="uso-conta-status">${status}</small>`}</span>
-      <b class="uso-conta-tokens">${formatarTokensUsados(usados, c.tokensEstimados)}</b>
+      <b class="uso-conta-tokens">${formatarTokensUsados(c.tokensUsados, c.tokensEstimados)}</b>
       ${renderizarCotasConta(c, nome)}
-      ${orc > 0 ? `<div class="uso-conta-orcamento">
-        <span>Orçamento local</span><span>${orc.toLocaleString('pt-BR')} tokens</span>
-        <progress class="uso-medidor" max="${orc}" value="${Math.min(usados, orc)}" aria-label="${esc(`Orçamento local de ${nome}`)}"></progress>
+      ${saldo != null ? `<div class="uso-conta-orcamento" data-cota="${nivelCota(saldo)}">
+        <span>${msgConfig('Orçamento local','Local budget')} · ${c.orcamentoTokens.toLocaleString()} tokens</span>
+        <span>${percentualUso(saldo)} ${msgConfig('livres','left')}</span>
+        <progress class="uso-medidor" max="100" value="${saldo * 100}" aria-label="${esc(msgConfig('Orçamento disponível de ','Available budget for ') + nome)}"></progress>
       </div>` : ''}
     </li>`;
   }).join('');
 
   body.innerHTML = `<div class="uso-total">
       <b class="uso-total-valor">${formatarTokensUsados(totalTok, estimados)}</b>
-      <span class="uso-total-legenda">Tokens nesta sessão do Ayllu${estimados > 0 ? ' · inclui estimativas' : ''}</span>
+      <span class="uso-total-legenda">${msgConfig('Tokens nesta sessão do Ayllu','Tokens this session')}${estimados > 0 ? msgConfig(' · inclui estimativas',' · includes estimates') : ''}</span>
     </div>
+    ${menor ? `<div class="uso-reserva" data-cota="${menor.nivel}">
+      <strong>${esc(descreverSaldo(menor))}</strong>
+      <span>${msgConfig('Menor saldo conhecido entre as contas conectadas.', 'Lowest known balance across connected accounts.')}</span>
+    </div>` : ''}
     <section class="uso-secao" aria-labelledby="uso-provedores-titulo">
-      <div class="uso-secao-cabecalho"><h3 id="uso-provedores-titulo">Uso e cotas por conta</h3>${contasHtml ? '<span>Tokens</span>' : ''}</div>
+      <div class="uso-secao-cabecalho"><h3 id="uso-provedores-titulo">${msgConfig('Uso e cotas por conta', 'Usage and quotas by account')}</h3>${contasHtml ? '<span>Tokens</span>' : ''}</div>
       ${contasHtml ? `<ul class="uso-contas">${contasHtml}</ul>` : '<p class="uso-vazio">Conecte um provedor para acompanhar o consumo.</p>'}
     </section>`;
 }
@@ -6914,6 +7183,15 @@ function montarItensCommandPalette(filtro = '') {
 
   // Agentes do projeto ativo
   const prjAtual = projetoAtivo();
+  if (compartilhar) itens.push({ grp: 'Ações Rápidas', ico: 'users', titulo: msgConfig('Salas da equipe', 'Team rooms'),
+    sub: msgConfig('Convidar pessoas ou aceitar um convite', 'Invite people or accept an invitation'),
+    run: () => compartilhar.abrir(projetoAtivo()) });
+  if (prjAtual && filaPedidos) itens.push({ grp: 'Ações Rápidas', ico: 'clock', titulo: msgConfig('Fila de pedidos', 'Request queue'),
+    sub: msgConfig('Reordenar ou cancelar pedidos pendentes', 'Reorder or cancel queued requests'),
+    run: () => filaPedidos.abrir() });
+  if (prjAtual) itens.push({ grp: 'Ações Rápidas', ico: 'shield', titulo: msgConfig('Auditoria dos agentes', 'Agent audit'),
+    sub: msgConfig('Execuções, permissões MCP, arquivos e tokens', 'Runs, MCP permissions, files and tokens'),
+    run: () => auditoria.abrir() });
   for (const a of (prjAtual?.agentes || [])) {
     const salaNome = prjAtual?.salas?.find(s => s.id === a.sala)?.nome || a.sala;
     itens.push({
@@ -6935,8 +7213,9 @@ function montarItensCommandPalette(filtro = '') {
     itens.push({ grp: 'Configurações', ico: 'sliders', titulo: tit, sub: 'Central / ' + tit, run: () => alternarSuperficie('config', b.dataset.pane) });
   });
 
-  // Atalhos de Prompt
-  for (const c of (configServidor.comandosRapidos || [])) {
+  // Os atalhos preenchem apenas o compositor web.
+  const atalhos = usaTerminal ? [] : configServidor.comandosRapidos || [];
+  for (const c of atalhos) {
     itens.push({
       grp: 'Atalhos de Prompt', ico: 'command', titulo: c.titulo, sub: (c.prompt || '').slice(0, 60),
       run: () => {
@@ -6955,7 +7234,7 @@ function renderizarCommandPalette() {
   const list = $('cmdk-list');
   if (!list) return;
   cmdkItens = montarItensCommandPalette($('cmdk-input')?.value || '');
-  if (cmdkIdx >= cmdkItens.length) cmdkIdx = 0;
+  if (cmdkIdx < 0 || cmdkIdx >= cmdkItens.length) cmdkIdx = 0;
   list.innerHTML = '';
   if (!cmdkItens.length) {
     list.innerHTML = '<div style="padding:18px;text-align:center;font-size:12.5px;color:var(--cfg-muted)">Nenhum comando encontrado.</div>';
@@ -6974,18 +7253,20 @@ function renderizarCommandPalette() {
     b.type = 'button';
     b.className = 'cmdk-item' + (idx === cmdkIdx ? ' ativo' : '');
     b.innerHTML = `<span class="cmdk-item-l">${icone(it.ico, 14)} <span>${esc(it.titulo)}</span></span><small>${esc(it.sub)}</small>`;
-    b.onclick = () => { $('modal-cmdk').style.display = 'none'; it.run(); };
+    b.onclick = () => { $('modal-cmdk').close(); it.run(); };
     list.append(b);
   });
+  if (cmdkIdx === 0) list.scrollTop = 0;
+  else list.querySelector('.ativo')?.scrollIntoView({ block: 'nearest' });
 }
 
 function abrirCommandPalette() {
   $('opcoes-app').hidePopover();
   const m = $('modal-cmdk');
   if (!m) return;
-  m.style.display = 'grid';
+  m.showModal();
   cmdkIdx = 0;
-  if ($('cmdk-input')) { $('cmdk-input').value = ''; $('cmdk-input').focus(); }
+  $('cmdk-input').value = '';
   renderizarCommandPalette();
 }
 
@@ -6993,9 +7274,9 @@ $('cmdk-input')?.addEventListener('input', () => { cmdkIdx = 0; renderizarComman
 $('cmdk-input')?.addEventListener('keydown', e => {
   if (e.key === 'ArrowDown') { e.preventDefault(); cmdkIdx = Math.min(cmdkItens.length - 1, cmdkIdx + 1); renderizarCommandPalette(); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); cmdkIdx = Math.max(0, cmdkIdx - 1); renderizarCommandPalette(); }
-  else if (e.key === 'Enter' && cmdkItens[cmdkIdx]) { e.preventDefault(); $('modal-cmdk').style.display = 'none'; cmdkItens[cmdkIdx].run(); }
+  else if (e.key === 'Enter' && cmdkItens[cmdkIdx]) { e.preventDefault(); $('modal-cmdk').close(); cmdkItens[cmdkIdx].run(); }
 });
-$('modal-cmdk')?.addEventListener('click', e => { if (e.target === $('modal-cmdk')) $('modal-cmdk').style.display = 'none'; });
+$('modal-cmdk')?.addEventListener('click', e => { if (e.target === $('modal-cmdk')) $('modal-cmdk').close(); });
 
 // =========================================================================
 // RENDERIZAÇÃO 60 FPS DA CIDADE, TELHADOS INTELIGENTES E MINIMAPA URBANO
@@ -7009,13 +7290,14 @@ function destinoIdeal(a) {
 function passoAgente(a, t, reduzirMovimento) {
   const indoDormir = a.estado === 'dormindo';
   if (indoDormir !== Boolean(a.indoDormir)) {
+    a.voltandoDaCama = !indoDormir;
     a.indoDormir = indoDormir;
     a.q = [];
     a.wait = 0;
     a.carry = 0;
     if (indoDormir) a.visitas = [];
   }
-  if (a.encontro && !a.q.length) { a.walk = 0; return; }
+  if (!indoDormir && a.encontro && !a.q.length) { a.walk = 0; return; }
   if (a.wait && t < a.wait) { a.walk = 0; return; }
   a.wait = 0;
   let p = a.q[0];
@@ -7037,7 +7319,7 @@ function passoAgente(a, t, reduzirMovimento) {
     if (a.carry) a.q.push({ w: 750 });
     p = a.q[0];
   }
-  if (!p) { a.walk = 0; return; }
+  if (!p) { a.walk = 0; a.voltandoDaCama = false; return; }
   if (p.w) { a.wait = t + p.w; a.q.shift(); a.carry = 0; return; }
   if (reduzirMovimento) {
     // Salta os pontos intermediários e mantém as pausas e o estado da tarefa.
@@ -7062,7 +7344,7 @@ function desenharCoroaPixel(c2d, x, y) {
 }
 
 function desenharPlacasSalasPredio(proj, geom) {
-  ctx.font = '600 11px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.font = '500 12px system-ui, sans-serif';
   for (const s of (proj.salas || [])) {
     const r = geom.salasMundo[s.id];
     if (!r) continue;
@@ -7072,7 +7354,7 @@ function desenharPlacasSalasPredio(proj, geom) {
       ctx.strokeRect(r.x, r.y, r.w, r.h);
     }
     const vip = s.id === 'presidencia';
-    const membros = Object.values(ag).filter(a => {
+    const membros = agentesLocais.map(s => ag[s.id]).filter(a => {
       if (a.projetoId !== proj.id) return false;
       const sv = a.estado === 'dormindo' ? 'lounge' : (a.estado === 'cansado' ? 'copa' : a.sala);
       return sv === s.id;
@@ -7080,9 +7362,9 @@ function desenharPlacasSalasPredio(proj, geom) {
     const ativo = membros.some(a => a.estado === 'trabalhando' || a.statusTipo === 'work');
     const padCoroa = vip ? 13 : 0;
     // Preserve o tamanho de leitura ao afastar a câmera, respeitando a largura da sala.
-    const escala = Math.min(3.125, Math.max(1, 1 / cam.z));
-    const nome = ctx.measureText(s.nome).width + 48 > (r.w - 6) / escala
-      ? s.nome.split(/ [·&-] /)[0].replace('Sala do Diretor Geral', 'Direção') : s.nome;
+    const escala = Math.min(3.125, Math.max(.85, 1 / cam.z));
+    const nome = cam.z < .65 || ctx.measureText(s.nome).width + 48 > (r.w - 6) / escala
+      ? siglasSalas[s.id] || s.nome.split(/ [·&-] /)[0] : s.nome;
     const wTxt = Math.min((r.w - 6) / escala - 28 - padCoroa, Math.ceil(ctx.measureText(`${nome}  ${membros.length}`).width));
     const w = wTxt + 28 + padCoroa;
     ctx.save();
@@ -7091,19 +7373,19 @@ function desenharPlacasSalasPredio(proj, geom) {
     const bx = -w / 2, by = -13;
 
     ctx.fillStyle = vip ? 'rgba(24, 20, 14, 0.95)' : 'rgba(18, 21, 28, 0.92)';
-    ctx.beginPath(); ctx.roundRect(bx, by, w, 21, 10); ctx.fill();
-    ctx.strokeStyle = vip ? '#eab308' : (ativo ? 'rgba(52, 211, 153, 0.65)' : 'rgba(255,255,255,0.16)');
+    ctx.beginPath(); ctx.roundRect(bx, by, w, 21, 6); ctx.fill();
+    ctx.strokeStyle = vip ? '#f5bf74' : (ativo ? 'rgba(52, 211, 153, 0.65)' : 'rgba(255,255,255,0.16)');
     ctx.lineWidth = vip ? 1.4 : 1.1; ctx.stroke();
 
-    ctx.fillStyle = ativo ? '#34d399' : (vip ? '#facc15' : '#64748b');
+    ctx.fillStyle = ativo ? '#34d399' : (vip ? '#f5bf74' : '#89919b');
     ctx.beginPath(); ctx.arc(bx + 11, by + 10.5, 3.2, 0, Math.PI * 2); ctx.fill();
 
     let tx = bx + 19;
     if (vip) { desenharCoroaPixel(ctx, tx, by + 6.5); tx += 13; }
-    ctx.fillStyle = vip ? '#fef08a' : '#f1f5f9';
+    ctx.fillStyle = vip ? '#ffdaaa' : '#f0f0ef';
     ctx.textAlign = 'left';
     ctx.fillText(nome, tx, by + 14.5, Math.max(1, wTxt - 10));
-    ctx.fillStyle = vip ? '#facc15' : '#94a3b8';
+    ctx.fillStyle = vip ? '#f5bf74' : '#b6b8bc';
     ctx.textAlign = 'right';
     ctx.fillText(String(membros.length), bx + w - 9, by + 14.5);
     ctx.restore();
@@ -7112,7 +7394,7 @@ function desenharPlacasSalasPredio(proj, geom) {
 }
 
 function desenharAgenteNoMundo(a, t) {
-  const deitado = a.estado === 'dormindo' && a.cama && Math.hypot(a.cama[0] - a.x, a.cama[1] - a.y) < 6;
+  const deitado = agenteDeitado(a);
   const X = a.x, Y = a.y;
 
   if (selecionadoId === a.id) {
@@ -7122,7 +7404,7 @@ function desenharAgenteNoMundo(a, t) {
   }
 
   desenharSpritePersonagem(ctx, X, Y, a.visual, {
-    dormindo: deitado,
+    dormindo: deitado, escalaCama: a.escalaCama,
     andando: Boolean(a.walk),
     trabalhando: (a.estado === 'trabalhando' || a.statusTipo === 'work') && !a.walk,
     lider: a.papel === 'lider',
@@ -7138,16 +7420,28 @@ function desenharAgenteNoMundo(a, t) {
 
 function desenharPlaquetaAgente(a, t) {
   const X = a.x, Y = a.y;
-  const deitado = a.estado === 'dormindo' && a.cama && Math.hypot(a.cama[0] - X, a.cama[1] - Y) < 6;
-  const py = deitado ? Y - 28 : Y - 56;
-  if (configServidor.simulacao?.mostrarPlaquetas !== false) {
+  const deitado = agenteDeitado(a);
+  // Na visão geral, identifique quem está em foco sem cobrir as outras mesas.
+  const destaque = agenteSobCursor === a.id || (!agenteSobCursor && selecionadoId === a.id);
+  // Durante a troca de turno a equipe atravessa a mesma porta.
+  if (!destaque && (deitado || (a.walk && !a.carry && (a.indoDormir || a.voltandoDaCama)))) return;
+  const mostrarNome = configServidor.simulacao?.mostrarPlaquetas !== false && (cam.z >= .8 || destaque);
+  const escala = Math.min(3, Math.max(1, 1 / cam.z));
+  const py = Y - (deitado ? 12 : 40) - 16 * escala;
+  if (!mostrarNome && (configServidor.simulacao?.mostrarBaloes === false ||
+      (!a.carry && a.estado !== 'trabalhando' && !deitado && a.estado !== 'exausto'))) return;
+  ctx.save();
+  ctx.translate(X, py);
+  ctx.scale(escala, escala);
+  ctx.translate(-X, -py);
+  if (mostrarNome) {
     ctx.font = '600 10px "Plus Jakarta Sans", system-ui, sans-serif';
     const padLider = a.papel === 'lider' ? 12 : 0;
     const pw = Math.ceil(ctx.measureText(a.nome).width) + 24 + padLider, ph = 16, px = X - pw / 2;
 
-    ctx.fillStyle = selecionadoId === a.id ? 'rgba(28, 36, 52, 0.96)' : 'rgba(15, 18, 25, 0.89)';
+    ctx.fillStyle = destaque ? '#29241e' : 'rgba(21, 22, 24, 0.92)';
     ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 5); ctx.fill();
-    ctx.strokeStyle = a.papel === 'lider' ? '#eab308' : (a.estado === 'trabalhando' ? 'rgba(52,211,153,0.75)' : 'rgba(255,255,255,0.14)');
+    ctx.strokeStyle = destaque || a.papel === 'lider' ? '#f5bf74' : (a.estado === 'trabalhando' ? 'rgba(52,211,153,0.75)' : 'rgba(255,255,255,0.14)');
     ctx.lineWidth = 1; ctx.stroke();
 
     ctx.fillStyle = contas[a.conta]?.cor || '#e07a38';
@@ -7155,11 +7449,11 @@ function desenharPlaquetaAgente(a, t) {
     ctx.fillStyle = '#f1f5f9';
     ctx.font = '700 8px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(a.conta || 'A', px + 8.5, py + 10.8);
+    ctx.fillText(a.conta || '–', px + 8.5, py + 10.8);
 
     let nx = px + 17;
     if (a.papel === 'lider') { desenharCoroaPixel(ctx, nx, py + 4); nx += 12; }
-    ctx.fillStyle = a.papel === 'lider' ? '#fef08a' : '#f1f5f9';
+    ctx.fillStyle = destaque ? '#ffdaaa' : '#f0f0ef';
     ctx.font = '600 10px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText(a.nome, nx, py + 11.5);
@@ -7169,11 +7463,12 @@ function desenharPlaquetaAgente(a, t) {
     let balao = '';
     if (a.carry) balao = a.carry === 2 ? 'BASTÃO' : 'DELEGANDO';
     else if (a.estado === 'trabalhando') balao = 'ATUAÇÃO ' + '.'.repeat(1 + ((t / 280 | 0) % 3));
-    else if (deitado && a.acordaEm) {
-      balao = `Zzz ${formatarContagemAte(a.acordaEm)}`;
+    else if (deitado) {
+      balao = a.acordaEm ? `Zzz ${formatarContagemAte(a.acordaEm)}` : 'Zzz';
     } else if (a.estado === 'exausto') balao = `${a.energia}%`;
 
     if (balao) {
+      if (!mostrarNome) ctx.translate(0, 16);
       ctx.font = '600 9px "JetBrains Mono", monospace';
       const bw = Math.ceil(ctx.measureText(balao).width) + 10;
       ctx.fillStyle = a.carry === 2 ? '#fef08a' : 'rgba(244, 244, 246, 0.95)';
@@ -7184,6 +7479,7 @@ function desenharPlaquetaAgente(a, t) {
       ctx.textAlign = 'left';
     }
   }
+  ctx.restore();
 }
 
 const planta = criarPlanta($('minimapa-card'), sala => {
@@ -7191,6 +7487,10 @@ const planta = criarPlanta($('minimapa-card'), sala => {
   enquadramento = null;
   enquadrarMapa({ x: sala.x - 30, y: sala.y - 42, w: sala.w + 60, h: sala.h + 84 }, 1.65, true);
   canvas.focus({ preventScroll: true });
+}, () => {
+  medirAreaMapa();
+  ajustarMinimapa();
+  reenquadrarMapa();
 });
 
 function obterProjecaoMinimapa() {
@@ -7238,7 +7538,7 @@ function renderizarMinimapa() {
   miniCtx.lineWidth = 1.2;
   if (fimX > inicioX && fimY > inicioY) miniCtx.strokeRect(inicioX, inicioY, fimX - inicioX, fimY - inicioY);
   // Os marcadores ficam acima do contorno da câmera e mantêm o tamanho em pixels CSS.
-  for (const p of projetos) {
+  for (const p of projetosLocais) {
     if (p.id !== projetoAtivoId) desenharMarcadorProjeto(p, escala);
   }
   const ativo = projetoAtivo();
@@ -7247,7 +7547,7 @@ function renderizarMinimapa() {
 }
 
 function atualizarControlesMapa() {
-  rotulosMapa.atualizar(projetos, geometriasPorLote, projetoAtivoId, areaMapa, cam, modoVisaoCidade);
+  rotulosMapa.atualizar(projetosLocais, geometriasPorLote, projetoAtivoId, areaMapa, cam, modoVisaoCidade);
   const pctZoom = Math.round(cam.z * 100) + '%';
   if (pctZoom !== ultimaPorcentagemZoom) {
     $('mapa-zoom').textContent = pctZoom;
@@ -7261,7 +7561,7 @@ function posicaoMarcadorProjeto(lote, escala) {
 
 function desenharMarcadorProjeto(projeto, escala) {
   const ativo = projeto.id === projetoAtivoId;
-  const { x, y } = posicaoMarcadorProjeto(cidade.lotes[projeto.lote], escala);
+  const { x, y } = posicaoMarcadorProjeto(cidade.lotes[atlas.posicao(projeto)], escala);
   miniCtx.beginPath();
   miniCtx.arc(x, y, ativo ? 5.5 : 4.5, 0, Math.PI * 2);
   miniCtx.fillStyle = projeto.precisamDeVoce > 0 ? '#fbbf24' : projeto.trabalhandoQtd > 0 ? '#34d399' : '#bae6fd';
@@ -7285,8 +7585,8 @@ function loteNoMinimapa(e) {
   const mx = e.clientX - r.left - miniCanvas.clientLeft - x;
   const my = e.clientY - r.top - miniCanvas.clientTop - y;
   let maisProximo, distancia = 11;
-  for (const projeto of projetos) {
-    const lote = cidade.lotes[projeto.lote];
+  for (const projeto of projetosLocais) {
+    const lote = cidade.lotes[atlas.posicao(projeto)];
     const marcador = posicaoMarcadorProjeto(lote, escala);
     const d = Math.hypot(mx - marcador.x, my - marcador.y);
     if (d < distancia) {
@@ -7306,7 +7606,7 @@ miniCanvas.addEventListener('click', e => {
   if (!lt) return;
   const p = projetosPorLote.get(lt.idx);
   if (p) focarPredio(p.id, true);
-  else abrirModalConstruirLote(lt.idx);
+  else abrirModalConstruirLote();
 });
 
 function obterLoteNoPonto(x, y, incluirPlaca = false) {
@@ -7324,13 +7624,15 @@ function tick(t) {
   const reduzirMovimento = movimentoReduzido.matches;
   const tempoAnimacao = reduzirMovimento ? 0 : t;
   encontros.atualizar(t);
-  Object.values(ag).forEach(a => passoAgente(a, t, reduzirMovimento));
+  for (const s of agentesLocais) passoAgente(ag[s.id], t, reduzirMovimento);
 
   // Preserve a simulação. Reduza apenas a pintura quando o mapa fica em segundo plano.
-  const coberto = $('modal-comunicacao').open || $('modal-fichas-entrega').open
+  const foco = document.body.classList.contains('modo-foco') && !modoVisaoCidade &&
+    !document.body.classList.contains('chat-recolhido') && innerWidth >= 860 && projetoAtivo();
+  const coberto = $('historico-uso').open || $('equipe').open || $('atlas').open || $('abertura').open || $('modal-comunicacao').open || $('modal-fichas-entrega').open
     || $('modal-onboarding').open || $('modal-ajuda').open || $('modal-lote').open;
   const intervalo = coberto || !document.hasFocus() ? 250 : transicaoCamera || arrastando ? 0 : 1000 / 30 - 1;
-  if (!$('aba-config').classList.contains('aberta') && t - ultimaPinturaMapa >= intervalo) {
+  if (!foco && !$('aba-config').classList.contains('aberta') && t - ultimaPinturaMapa >= intervalo) {
     ultimaPinturaMapa = t;
     if ((window.devicePixelRatio || 1) !== dprMapa) ajustarCanvas();
     atualizarTransicaoCamera(t);
@@ -7380,13 +7682,13 @@ function tick(t) {
       alphaTelhado[proj.id] = reduzirMovimento ? alvoAlpha : atualAlpha + (alvoAlpha - atualAlpha) * 0.16;
 
       if (!visivel) continue;
-      const geom = geometriasPorLote.get(lt.idx);
+      const geom = geometriasPorLote.get(proj.lote);
       const visivelAgora = { proj, geom, agentes: [] };
       prediosVisiveis.push(visivelAgora);
       // Desenhar interior se o telhado não estiver 100% fechado
       if (alphaTelhado[proj.id] < 0.99) {
-        ctx.drawImage(obterCanvasInteriorPredio(proj.porte, estiloProjeto(proj)), lt.x, lt.y);
-        const agPredio = Object.values(ag).filter(a => a.projetoId === proj.id);
+        ctx.drawImage(obterCanvasInteriorPredio(proj.porte, estiloProjeto(proj), proj.agentes?.length), lt.x, lt.y);
+        const agPredio = (proj.agentes || []).map(s => ag[s.id]);
         desenharDetalhesDinamicosPredio(ctx, tempoAnimacao, geom, agPredio);
         agPredio.sort((a, b) => a.y - b.y).forEach(a => desenharAgenteNoMundo(a, tempoAnimacao));
         visivelAgora.agentes = agPredio;
@@ -7426,14 +7728,30 @@ function tick(t) {
     atualizarControlesMapa();
     if (!modoVisaoCidade) {
       const projeto = projetoAtivo();
-      if (projeto) planta.atualizar(projeto, geometriasPorLote.get(projeto.lote), ag, t);
-      renderizarMinimapa();
+      if ($('minimapa-card').dataset.modo === 'cidade') {
+        if (!$('mini-conteudo').hidden) renderizarMinimapa();
+      } else if (projeto) {
+        planta.atualizar(projeto, geometriasPorLote.get(projeto.lote), ag, t,
+          () => obterCanvasInteriorPredio(projeto.porte, estiloProjeto(projeto), projeto.agentes?.length));
+      }
     }
   }
   requestAnimationFrame(tick);
 }
 
+// Em caso de sobreposição, prevalece o personagem mais à frente.
+function agenteNoPonto(wx, wy) {
+  let alvo = null;
+  for (const { id } of agentesLocais) {
+    const a = ag[id];
+    if (!a || (alphaTelhado[a.projetoId] ?? 0) >= .5 || (alvo && a.y <= alvo.y)) continue;
+    if (atingeAgente(a, wx, wy)) alvo = a;
+  }
+  return alvo;
+}
+
 // Mouse Pan, Zoom, Hover de Terreno e Clique em Prédio/Agente
+canvas.addEventListener('pointerleave', () => { agenteSobCursor = null; });
 palco.addEventListener('pointerdown', e => {
   if (e.target !== canvas || e.button !== 0 || !e.isPrimary) return;
   canvas.setPointerCapture(e.pointerId);
@@ -7453,7 +7771,9 @@ window.addEventListener('pointermove', e => {
   const wy = (e.clientY - r.top - cam.y) / cam.z;
   const lt = obterLoteNoPonto(wx, wy, true);
   loteHoverIdx = lt ? lt.idx : -1;
-  canvas.style.cursor = lt && (!projetosPorLote.has(lt.idx) || (alphaTelhado[projetosPorLote.get(lt.idx)?.id] ?? 1) > .45) ? 'pointer' : '';
+  agenteSobCursor = !arrastando && !modoVisaoCidade ? agenteNoPonto(wx, wy)?.id : null;
+  const loteClicavel = lt && (!projetosPorLote.has(lt.idx) || (alphaTelhado[projetosPorLote.get(lt.idx)?.id] ?? 1) > .45);
+  canvas.style.cursor = agenteSobCursor || loteClicavel ? 'pointer' : '';
 
   if (!arrastando) return;
   const dx = e.clientX - arrastando.x, dy = e.clientY - arrastando.y;
@@ -7483,7 +7803,7 @@ canvas.addEventListener('pointerup', e => {
   if (lt) {
     const proj = projetosPorLote.get(lt.idx);
     if (!proj) {
-      abrirModalConstruirLote(lt.idx);
+      abrirModalConstruirLote();
       return;
     }
     // Se o telhado estava fechado, clicar no prédio voa até ele e abre o telhado!
@@ -7494,28 +7814,9 @@ canvas.addEventListener('pointerup', e => {
   }
 
   // 2. Verificar clique num agente de prédio aberto
-  const clicado = Object.values(ag)
-    .filter(a => (alphaTelhado[a.projetoId] ?? 0) < 0.5)
-    .sort((a, b) => b.y - a.y)
-    .find(a => Math.abs(a.x - wx) < 20 && wy <= a.y + 8 && wy >= a.y - 52);
-
+  const clicado = agenteNoPonto(wx, wy);
   if (clicado) {
-    if (clicado.projetoId !== projetoAtivoId) {
-      projetoAtivoId = clicado.projetoId;
-      sincronizarContextoProjetoUI();
-    }
-    selecionadoId = clicado.id;
-    if (clicado.fichaEntregaId) {
-      painelEntregas.abrirDaCidade(clicado.fichaEntregaId);
-    } else if (painelCli.ativo()) {
-      $('inspetor').style.display = 'none';
-      if ($('painel-cmd').classList.contains('recolhido')) definirChatDirRecolhido(false);
-      abrirModoChat('cli', false);
-      painelCli.selecionarAgente(clicado.id, { autoAbrir: false });
-    } else {
-      abrirInspetor(clicado.id);
-    }
-    renderizarSidebar();
+    focarAgente(clicado.id, { centralizar: false });
   } else {
     selecionadoId = null;
     $('inspetor').style.display = 'none';
@@ -7568,7 +7869,7 @@ $('btn-som').onclick = () => {
   somAtivo = !somAtivo;
   $('som-icone').innerHTML = icone(somAtivo ? 'volumeOn' : 'volumeOff', 16);
   $('btn-som').setAttribute('aria-pressed', String(somAtivo));
-  $('som-estado').textContent = somAtivo ? 'Ligado' : 'Desligado';
+  $('som-estado').textContent = somAtivo ? msgConfig('Ligado', 'On') : msgConfig('Desligado', 'Off');
   if (somAtivo) beep(660, 0.08, 'triangle');
 };
 function definirSidebarEsqRecolhida(recolher) {
@@ -7614,6 +7915,24 @@ $('btn-reabrir-chat')?.addEventListener('click', e => {
   if (porTeclado) $('btn-toggle-chat')?.focus();
 });
 
+function modoFoco(ativo) {
+  document.body.classList.toggle('modo-foco', ativo);
+  $('btn-foco').setAttribute('aria-pressed',String(ativo));
+  localStorage.setItem('ayllu.foco',ativo?'1':'0');
+  if (ativo && projetoAtivo()) {
+    definirPanoramica(false);
+    definirSidebarEsqRecolhida(false);
+    definirChatDirRecolhido(false);
+  }
+  window.dispatchEvent(new Event('resize'));
+}
+$('btn-foco').onclick=()=>{
+  $('opcoes-app').hidePopover();
+  modoFoco(!document.body.classList.contains('modo-foco'));
+  $('btn-opcoes').focus();
+};
+if (localStorage.getItem('ayllu.foco')==='1') modoFoco(true);
+
 function ajustarAlturaPromptDiretor() {
   const ta = $('t');
   const card = $('painel-cmd');
@@ -7640,7 +7959,7 @@ function alternarExpandirPrompt(forcar = null) {
       : '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg>';
   }
   ajustarAlturaPromptDiretor();
-  if (modoChat === 'cli') painelCli.focar();
+  if (painelCli.ativo()) painelCli.focar();
   else {
     $('chat-feed').scrollTop = $('chat-feed').scrollHeight;
     if (abrir) $('t')?.focus();
@@ -7718,7 +8037,8 @@ function atualizarDestinoChat() {
   const setor = $('sala-alvo');
   if (agenteAlvoDireto && !projetoAtivo()?.agentes?.some(a => a.id === agenteAlvoDireto)) agenteAlvoDireto = '';
   const nome = ag[agenteAlvoDireto]?.nome || (setor.value !== 'auto' && setor.selectedOptions[0]?.textContent);
-  destino.hidden = !nome || setor.disabled;
+  const diretoIsolado = $('modo-pedido').value === 'isolada' && agenteAlvoDireto;
+  destino.hidden = !nome || (setor.disabled && !diretoIsolado);
   if (!destino.hidden) {
     const texto = 'Para ' + nome + '  ×';
     if (destino.textContent !== texto) destino.textContent = texto;
@@ -7736,19 +8056,24 @@ $('sala-alvo').onchange = () => {
   atualizarDestinoChat();
 };
 function atualizarModoPedido() {
-  const conversa = $('modo-pedido').value === 'chat';
-  $('chat-revisao').hidden = conversa;
-  $('rev').disabled = conversa;
-  $('sala-alvo').disabled = conversa;
-  $('sala-alvo').hidden = conversa;
-  $('sala-alvo').labels[0].hidden = conversa;
-  $('chat-opcoes-btn').hidden = conversa && !configServidor.comandosRapidos?.length;
+  const modo = $('modo-pedido').value;
+  const semSetor = modo === 'chat' || modo === 'isolada';
+  $('chat-revisao').hidden = semSetor;
+  $('rev').disabled = semSetor;
+  $('sala-alvo').disabled = semSetor;
+  $('sala-alvo').hidden = semSetor;
+  $('sala-alvo').labels[0].hidden = semSetor;
+  $('chat-opcoes-btn').hidden = semSetor && !configServidor.comandosRapidos?.length;
   if ($('chat-opcoes-btn').hidden) abrirOpcoesChat(false);
-  $('t').placeholder = conversa ? 'Faça uma pergunta…' :
-    $('modo-pedido').value === 'tarefa' ? 'Descreva a tarefa…' : 'Pergunte ou descreva uma tarefa…';
-  atualizarDestinoChat();
+  $('t').placeholder = modo === 'chat' ? 'Faça uma pergunta…' :
+    modo === 'isolada' ? 'Descreva a tarefa para uma nova branch…' :
+    modo === 'tarefa' ? 'Descreva a tarefa…' : 'Pergunte ou descreva uma tarefa…';
+  atualizarEstadoCaixaComando();
 }
-$('modo-pedido').addEventListener('change', atualizarModoPedido);
+$('modo-pedido').addEventListener('change', () => {
+  $('cmd-aviso-pronto').textContent = '';
+  atualizarModoPedido();
+});
 
 $('rev').addEventListener('change', () => {
   const valor = $('rev').checked;
@@ -7762,14 +8087,26 @@ $('rev').addEventListener('change', () => {
 });
 
 const enviarPedido = async () => {
+  if (usaTerminal) return;
   const texto = $('t').value.trim();
+  if ($('modo-pedido').value === 'isolada') {
+    if (!projetoAtivo()) return adicionarProjeto();
+    if (!projetoAtivo().pastaValida) {
+      $('cmd-aviso-pronto').textContent = 'Revise a pasta do projeto antes de abrir a ficha.';
+      return;
+    }
+    if (texto.length > $('ficha-pedido').maxLength) {
+      $('cmd-aviso-pronto').textContent = 'Reduza o pedido para até ' + $('ficha-pedido').maxLength + ' caracteres.';
+      return;
+    }
+    $('cmd-aviso-pronto').textContent = '';
+    abrirOpcoesChat(false);
+    painelEntregas.isolar({ agenteId: agenteAlvoDireto, pedido: texto });
+    return;
+  }
   if (!texto) return;
   if (/^\/model(?:\s|$)/i.test(texto)) {
-    if (window.aylluBridge?.terminal) {
-      $('t').value = '';
-      abrirModoChat('cli');
-    }
-    else alternarSuperficie('config', 'pane-agentes');
+    alternarSuperficie('config', 'pane-agentes');
     return;
   }
   if (!projetoAtivo()) {
@@ -7832,7 +8169,7 @@ function renderizarInfoBancoLocal() {
 
 $('par').onclick = async () => {
   const p = projetoAtivo();
-  const haAtivo = p?.trabalhandoQtd || p?.filaTamanho || p?.revisaoAtiva || execucoesChat.get(p?.id)?.execucao?.estado === 'running';
+  const haAtivo = p?.pedidoEmExecucao || p?.trabalhandoQtd || p?.filaTamanho || p?.revisaoAtiva || execucoesChat.get(p?.id)?.execucao?.estado === 'running';
   if (haAtivo && configServidor.confirmacoes?.pararExecucaoAtiva !== false) {
     if (!(await pedirConfirmacao('Parar execução', `Interromper a execução em “${p.nome}” e cancelar todos os pedidos na fila deste projeto? Os outros projetos continuarão funcionando.`))) return;
   }
@@ -7863,39 +8200,17 @@ function abrirArquivosProjeto(selecionado = '') {
   const p = projetoAtivo();
   const arquivos = new Set([...(p?.arquivos || []), ...(p?.instrucoesDetectadas || []).filter(it => it.existe).map(it => it.arquivo)]);
   const artefatos = new Set((p?.artefatosRecentes || []).map(it => it.nome));
-  const inserir = (nome, iconeNome, acao) => {
-    const botao = document.createElement('button');
-    botao.type = 'button';
-    botao.className = 'viewer-pill';
-    botao.setAttribute('aria-pressed', 'false');
-    botao.innerHTML = `${icone(iconeNome, 12)} <span>${esc(nome)}</span>`;
-    botao.onclick = () => {
-      lista.querySelectorAll('button').forEach(b => {
-        b.classList.toggle('ativo', b === botao);
-        b.setAttribute('aria-pressed', String(b === botao));
-      });
-      solicitarLeitura('arquivos', acao, p.id, nome);
-    };
-    lista.append(botao);
-    return botao;
-  };
-  let botaoSelecionado;
-  for (const nome of arquivos) {
-    const botao = inserir(nome, 'fileCode', 'lerArquivo');
-    if (nome === selecionado) botaoSelecionado = botao;
-  }
-  for (const nome of artefatos) inserir(nome, 'layers', 'lerArtefato');
-
   const titulo = p ? `${p.nome} · ${p.pasta}` : msgConfig('Nenhum projeto ativo', 'No active project');
   const conteudo = arquivos.size || artefatos.size
     ? msgConfig('Selecione um item para visualizar.', 'Select an item to view it.')
     : msgConfig('Nenhum arquivo ou artefato disponível neste projeto.', 'No files or artifacts are available in this project.');
   preencherVisualizador('arquivos', titulo, conteudo);
-  $('modal-arqs').style.display = 'grid';
-  if (botaoSelecionado) {
-    botaoSelecionado.click();
-    botaoSelecionado.focus();
-  }
+  $('modal-arqs').showModal();
+  $('arqs-notas').hidden=true;
+  if (p) abrirArvoreLocal({$,p,arquivos,artefatos,selecionado,cancelar:()=>leiturasPendentes.delete('arquivos'),ler:(nome,acao)=>{
+    solicitarLeitura('arquivos',acao,p.id,nome);
+  }});
+  lista.querySelector('input')?.focus();
 }
 
 $('btn-arqs').onclick = () => abrirArquivosProjeto();
@@ -7909,6 +8224,8 @@ function alternarAjudaAtalhos() {
 
 $('btn-ajuda').onclick = alternarAjudaAtalhos;
 $('btn-comandos').onclick = abrirCommandPalette;
+$('comandos-hud').onclick = abrirCommandPalette;
+$('comandos-hud').querySelector('kbd').textContent = MOD_KEY + ' K';
 $('ajuda-fechar').onclick = () => ajudaAtalhos.close();
 $('ajuda-onboarding').onclick = () => {
   ajudaAtalhos.close();
@@ -7917,7 +8234,11 @@ $('ajuda-onboarding').onclick = () => {
 configurarAjudaAtalhos();
 
 document.querySelectorAll('[data-close]').forEach(b => {
-  b.onclick = () => { $(b.dataset.close).style.display = 'none'; };
+  b.onclick = () => {
+    const modal = $(b.dataset.close);
+    if (modal instanceof HTMLDialogElement) modal.close();
+    else modal.style.display = 'none';
+  };
 });
 
 function obterModalLegadoAberto() {
@@ -8005,5 +8326,5 @@ window.addEventListener('keydown', e => {
   }
 });
 
-conecta();
+atlas.restaurar().then(conecta);
 requestAnimationFrame(tick);

@@ -73,6 +73,12 @@ for arg in "$@"; do
         exit 0
         ;;
     esac
+    i=0
+    while [ ! -f acompanhar-liberado ]; do
+      i=$((i + 1))
+      [ "$i" -lt 250 ] || exit 3
+      sleep 0.1
+    done
     ayllu-equipe mensagem "Diretor Executivo" "Header pronto. Falta validar o teclado." || exit 1
     printf '%s\\n' '\`\`\`ayllu-comunicacao' '{"acao":"consultar","alvo":"Tech Designer UI","texto":"Como anunciar itens filtrados?"}' '\`\`\`'
     exit 0
@@ -123,22 +129,43 @@ while IFS= read -r _; do :; done
     };
 
     await expect(loc('#cli-start')).toBeVisible({ timeout: 10000 });
-    await page.waitForTimeout(400);
+    await expect(loc('#abertura')).toBeHidden();
+    await expect(loc('#chat-conversa')).toBeHidden();
+    await expect(loc('#fila-projeto')).toHaveCount(0);
+    await expect(loc('#cli-tab, #chat-modo-chat')).toHaveCount(0);
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Alt+m' : 'Control+Alt+m');
+    await expect(loc('#cli-panel')).toBeVisible();
+    await expect(loc('#chat-conversa')).toBeHidden();
+    await expect(loc('.mini-planta button')).toHaveCount(6);
+    await expect(loc('.mini-dica')).toHaveText('9 agentes');
+    await loc('#mini-toggle').click();
+    await expect(loc('#mini-conteudo')).toBeHidden();
+    await loc('#mini-toggle').click();
+    await expect(loc('.mini-planta canvas')).toBeVisible();
+    await loc('.mini-planta button').nth(1).focus();
+    await expect(loc('.mini-dica')).toContainText('Diretor');
+    await page.keyboard.press('Tab');
+    await expect(loc('.mini-dica')).toContainText('Produto');
 
     // 1. Antes de abrir terminal: NÃO mostra a setinha no topo; mostra lista de baixo + opção "Terminal" puro!
     const cardDesigner = loc('[data-card-agente]').filter({ hasText: 'Tech Designer UI' });
     const cardFront = loc('[data-card-agente]').filter({ hasText: 'Eng. Frontend' });
     await expect(loc('#cli-agent-cli')).toBeHidden();
     await expect(loc('[data-cli-opcao="shell"]')).toContainText('Terminal');
-    for (const nome of ['Oficina', 'Jardim', 'Observatório']) {
-      const estilo = loc('.mini-estilos').getByRole('button', { name: nome });
-      await estilo.click();
-      await expect(estilo).toHaveAttribute('aria-pressed', 'true');
-      await expect(loc('#mini-estilo')).toHaveText(nome);
-    }
+    await expect(loc('#mini-conteudo button')).toHaveCount(6);
+    await loc('#sel-projeto-hud').click();
+    await loc('#projeto-gerenciar').click();
+    await loc('[data-editar-prj="loja"]').click();
+    await loc('#prj-det-estilo').selectOption({ label: 'Observatório' });
+    await loc('[data-editar-prj="app"]').click();
+    await expect(loc('#prj-det-estilo')).toHaveValue('1');
+    await loc('[data-editar-prj="loja"]').click();
+    await expect(loc('#prj-det-estilo')).toHaveValue('2');
+    await loc('[data-ir="loja"]').click();
     await loc('.mini-planta button').first().click();
     await loc('[data-mini-modo="cidade"]').click();
     await expect(loc('#c-mini')).toBeVisible();
+    expect(await loc('#c-mini').evaluate(c => c.width > 1 && c.height > 1)).toBe(true);
     await loc('[data-mini-modo="salas"]').click();
     await expect(loc('.mini-planta')).toBeVisible();
     // A marca e o nome iniciam o CLI do agente sem disparar "Retomar".
@@ -160,10 +187,19 @@ while IFS= read -r _; do :; done
     await expect(loc('#cli-agent-nome')).toHaveText('Eng. Frontend');
     await expect(loc('#cli-sessions')).toBeHidden();
     await expect(loc('#cli-agent-cli')).toBeHidden();
+    await expect(loc('#cli-compartilhada')).toContainText('pasta principal');
+    await snap('terminal-isolar');
+    await loc('#cli-isolar').click();
+    await expect(loc('#ficha-agente')).toHaveValue('loja_ui2');
+    await expect(loc('#ficha-pedido')).toHaveValue('');
+    await page.keyboard.press('Escape');
+    await expect(loc('#modal-fichas-entrega')).toBeHidden();
+    await expect(loc('#cli-sessions')).toBeHidden();
 
     // Escolhe Claude Code na lista de baixo (ou inicia e troca pela setinha lá em cima depois de aberto)
     await loc('[data-cli-opcao="claude"] button.cli-new').click();
     await expect(loc('#cli-screen .xterm')).toBeVisible();
+    await expect(loc('#cli-cwd')).toContainText('Pasta compartilhada');
     await expect(loc('#cli-agent-cli')).toBeVisible();
     await expect(loc('#cli-agent-cli')).toHaveValue('claude');
     await expect(cardFront).toHaveAttribute('title', /Claude Code/);
@@ -218,12 +254,54 @@ while IFS= read -r _; do :; done
     expect(boxClose.x + boxClose.width).toBeLessThanOrEqual(boxPanel.x + boxPanel.width - 4);
     expect(boxClose.width).toBeGreaterThan(55);
 
+    // O Frontend já tem um terminal interativo. A delegação não pode misturar as saídas.
+    const abaDiretor = loc('[data-sessao-agente="loja_lider"]');
+    const saidaVisivel = loc('#cli-screen > div:visible .xterm-rows');
+    await cardFront.click();
+    await loc('[data-cli-opcao="claude"] button.cli-new').click();
+    await expect(saidaVisivel).toContainText('Claude interativo pronto para Eng. Frontend');
+    await abaDiretor.click();
+    await expect(saidaVisivel).toContainText('Pronto: Diretor Executivo');
+    await loc('#cli-screen').getByRole('textbox', { name: 'Terminal input' }).focus();
     // 3. Diretor delega uma tarefa APENAS para o Eng. Frontend via ayllu-equipe
     await page.keyboard.type('delegar-ui');
     await page.keyboard.press('Enter');
 
     // A tela permanece no Diretor Executivo (não rouba o foco!), enquanto SÓ o Eng. Frontend ganha aba em background
+    await expect(cardFront).toHaveAttribute('data-terminal', 'trabalhando', { timeout: 10000 });
+    await expect(cardFront.locator('.ag-linha2')).toContainText('Criar header responsivo');
+    await expect(cardFront.locator('.ag-tempo')).toHaveText(/^\d+:\d{2}$/);
     await expect(loc('#cli-agent-nome')).toHaveText('Diretor Executivo');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await cardFront.click();
+    await expect(loc('#cli-agent-sub')).toHaveText('Em execução · Criar header responsivo');
+    await expect(saidaVisivel).toContainText('Criar header responsivo');
+    await expect(saidaVisivel).not.toContainText('Claude interativo');
+    await expect(loc('#cli-close')).toBeHidden();
+    await expect(loc('#cli-agent-cli')).toBeHidden();
+    await snap('frontend-trabalhando');
+    // A aba troca o terminal sem deslocar a câmera. Clique no boneco centralizado pela lateral.
+    await abaDiretor.click();
+    const alvo = await page.evaluate(() => {
+      const box = id => document.getElementById(id).getBoundingClientRect();
+      const x = (box('painel-esq').right + box('painel-cmd').left) / 2;
+      const y = (box('minimapa-card').bottom + 12 + Math.min(box('painel-ativ').top - 12, box('palco').bottom - 64)) / 2;
+      return { x, y: y - 12 };
+    });
+    await page.mouse.click(alvo.x, alvo.y);
+    await expect(loc('#cli-agent-nome')).toHaveText('Eng. Frontend');
+    await expect(loc('#cli-agent-sub')).toContainText('Criar header responsivo');
+    await expect(loc('#cli-sessions .cli-session-pill')).toHaveCount(3);
+    await loc('#cli-sessions [data-tipo="terminal"]').filter({ hasText: 'Eng. Frontend' }).click();
+    await expect(saidaVisivel).toContainText('Claude interativo pronto para Eng. Frontend');
+    await expect(saidaVisivel).not.toContainText('Criar header responsivo');
+    await loc('#cli-close').click();
+    await loc('#confirm-ok').click();
+    await expect(loc('#cli-sessions .cli-session-pill')).toHaveCount(2);
+    await expect(saidaVisivel).toContainText('Criar header responsivo');
+    await abaDiretor.click();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    fs.writeFileSync(path.join(pasta, 'acompanhar-liberado'), 'ok');
     await expect.poll(() => {
       const arq = path.join(pasta, 'resultado-delegacao.txt');
       return fs.existsSync(arq) ? fs.readFileSync(arq, 'utf8') : '';
@@ -233,6 +311,7 @@ while IFS= read -r _; do :; done
     await expect(loc('#cli-sessions .cli-session-pill')).toHaveCount(2);
     await expect(cardDesigner).not.toHaveAttribute('data-terminal', 'aberto');
     await expect(cardFront).toHaveAttribute('data-terminal', 'aberto');
+    await expect(cardFront.locator('.ag-linha2')).toContainText('Concluída · Criar header responsivo');
     await snap('delegacao-background');
 
     await loc('#cli-screen').getByRole('textbox', { name: 'Terminal input' }).focus();
@@ -342,8 +421,14 @@ while IFS= read -r _; do :; done
     await cardFront.click();
     await expect(loc('#cli-agent-nome')).toHaveText('Eng. Frontend');
     await expect(loc('#cli-running')).toContainText('Claude Code');
+    await expect(loc('#cli-agent-sub')).toHaveText('Concluída · Criar header responsivo');
+    await expect(loc('#cli-close')).toHaveText('Fechar');
     await expect(loc('#cli-screen')).toContainText('Header responsivo entregue pelo Claude Code');
     await snap('frontend-delegado');
+    await loc('#cli-screen').getByRole('textbox', { name: 'Terminal input' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(saidaVisivel).toContainText('Claude interativo pronto para Eng. Frontend');
+    await expect(loc('#cli-close')).toHaveText('Encerrar');
 
     await loc('#prune-toggle').check();
     await loc('#btn-topbar-prune').click();

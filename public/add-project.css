@@ -52,8 +52,8 @@
 #lote-equipe > :not(summary) { margin-bottom: 15px; }
 #lote-equipe .cfg-grid-2 { grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); }
 .lote-acoes { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-#btn-confirmar-lote { background: var(--work-text); color: #18191b; border-color: transparent; }
-#btn-confirmar-lote:hover { background: #fff; }
+#btn-confirmar-lote { background: var(--work-accent); color: #18191b; border-color: transparent; }
+#btn-confirmar-lote:hover { background: #ffd199; }
 #modal-lote :disabled { opacity: .6; cursor: default; }
 @media (max-width: 450px) {
   #modal-lote .folder-picker-btn { width: 100%; }

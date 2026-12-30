@@ -1,3 +1,7 @@
+import { criarSimulacao } from './director-plan.js';
+import { consultarLocal, elemento } from './inspection.js';
+import { desenharRevisao, ocuparRevisao } from './delivery-review.js';
+
 const rotulos = {
   agendada: 'Agendada', cancelada: 'Cancelada',
   preparando: 'Preparando ambiente', preparoFalhou: 'Preparação pendente',
@@ -11,7 +15,7 @@ const estadosCI = { semChecks: 'Sem checks informados', pendente: 'Checks em and
 const precisaAcao = ['preparoFalhou', 'interrompida', 'revisao'];
 const arquivoDeTeste = /(?:^|\/)(?:tests?|specs?|__tests__|\.github\/workflows)(?:\/|$)|\.(?:test|spec)\.|(?:^|\/)(?:package\.json|[^/]+\.config\.[^/]+)$/i;
 
-export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
+export function criarPainelEntregas({ $, esc, enviar, projetoAtivo, coordenacao, uso, memorizar }) {
   const dialog = $('modal-fichas-entrega');
   const detalhe = $('ficha-detalhe');
   const form = $('ficha-form');
@@ -21,11 +25,24 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
   let modo = 'carregando';
   let ficha;
   let ultimo;
-  let agentes = [];
+  let atalho, reserva, confirmando=false;
+  let focoAnterior;
+  let preferido = '';
+  const ajudaComando = $('ficha-verificacao-ajuda').textContent;
+  function explicarComando() {
+    $('ficha-verificacao-ajuda').textContent = $('ficha-comando').value.trim() === 'git diff --check HEAD'
+      ? 'Verificação básica de espaços e marcadores de conflito em arquivos rastreados. Para testar o comportamento, substitua pelo comando de testes do projeto.'
+      : ajudaComando;
+  }
+  $('ficha-comando').oninput = explicarComando;
+  let agentes = [], aprovacao=true;
+  const plano=criarSimulacao({ $, projetoAtivo, uso, dados:()=>({agentes,especialistas,aprovacao,reserva}) });
   let fichas = [];
   let sequencia = 0;
   let ticket = '';
   let previaPr;
+  let comparacaoPrs;
+  let erroPrs = '';
   let especialistas = [];
   let rascunhoParecer = { agenteId: '', pergunta: '' };
   const pendentes = new Map();
@@ -47,12 +64,16 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
     clearTimeout(pendente?.timer);
     const timer = setTimeout(() => {
       pendentes.delete(canal);
-      feedback('A consulta demorou mais que o esperado.');
+      if (acao === 'compararPrs') {
+        erroPrs = 'O GitHub demorou a responder. Confira a conexão e tente novamente.';
+        mostrarPrs(ultimo);
+      } else feedback('A consulta demorou mais que o esperado.');
       atualizarBotoes();
-    }, acao === 'publicarPr' ? 285000 : 18000);
-    pendentes.set(canal, { requestId, id: dados.id, timer });
-    if (canal === 'alterar') feedback();
+    }, acao === 'publicarPr' ? 285000 : acao === 'compararPrs' ? 45000 : 18000);
+    pendentes.set(canal, { acao, requestId, id: dados.id, timer });
+    if (canal === 'alterar' || acao === 'abrir' && !pendentes.has('alterar') && !ficha) feedback();
     atualizarBotoes();
+    return requestId;
   }
 
   function opcoesAgentes(atual, anterior, permitirIndisponiveis = false) {
@@ -64,12 +85,14 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
   function agentesFormulario() {
     const select = $('ficha-agente');
     const permitidos = agentes.filter(a => a.disponivel || agendando());
-    const atual = permitidos.some(a => a.id === select.value) ? select.value : permitidos[0]?.id;
+    const alvo = preferido || select.value;
+    const atual = permitidos.some(a => a.id === alvo) ? alvo : preferido ? '' : permitidos[0]?.id;
     const html = opcoesAgentes(atual, undefined, agendando());
     if (select.dataset.opcoes !== html) {
       select.dataset.opcoes = html;
       select.innerHTML = html;
     }
+    plano.atualizar();
     atualizarBotoes();
   }
 
@@ -119,7 +142,7 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
       ${!pronta && !pr ? '<p class="fichas-nota">Crie um commit e execute a verificação nessa revisão para preparar o PR.</p>' : ''}</section>`;
   }
 
-  function renderizarConsultas() {
+  function renderizarConsultas(assinatura = ficha.checkout.assinatura) {
     const consultas = ficha.consultas || [];
     const responsavel = ficha.tentativas.at(-1);
     if (!responsavel && !consultas.length) return '';
@@ -130,11 +153,11 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
     const historico = consultas.map(c => `<li>
       <strong>${esc(c.remetente)} → ${esc(c.agente)}</strong>
       <small class="ficha-metadata">${esc(c.motor)} · ${esc(new Date(c.inicio).toLocaleString())}${c.revisao ? ` · ${esc(c.revisao.slice(0, 8))}` : ''}
-      ${podeConsultar && c.assinatura && c.assinatura !== ficha.checkout.assinatura ? ' · Antes das alterações atuais' : ''}</small>
+      ${podeConsultar && c.assinatura && c.assinatura !== assinatura ? ' · Antes das alterações atuais' : ''}</small>
       <p>${esc(c.pergunta)}</p>
       ${c.estado === 'consultando' ? '<p class="fichas-nota" role="status">Aguardando parecer…</p>' : `<details data-preservar="consulta-${esc(c.id)}" ${c === consultas.at(-1) ? 'open' : ''}>
         <summary>${c.estado === 'respondida' ? 'Parecer' : 'Consulta interrompida'}</summary><p>${esc(c.resposta)}</p>
-        ${podeAplicar && c.estado === 'respondida' ? `<button type="button" class="cfg-btn" data-ficha-acao="aplicarParecer" data-consulta-id="${esc(c.id)}">Pedir ajuste a ${esc(responsavel.agente)}</button>` : ''}</details>`}</li>`).join('');
+        ${podeAplicar && c.assinatura === assinatura && c.estado === 'respondida' ? `<button type="button" class="cfg-btn" data-ficha-acao="aplicarParecer" data-consulta-id="${esc(c.id)}">Pedir ajuste a ${esc(responsavel.agente)}</button>` : ''}</details>`}</li>`).join('');
     const formulario = podeConsultar && equipe.some(a => a.disponivel) ? `<details class="ficha-consulta-form" data-preservar="pedir-parecer">
       <summary>Pedir parecer</summary>
       <label for="ficha-parecer-agente">Especialista</label>
@@ -148,20 +171,66 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
     return `<section class="ficha-secao"><h4>Colaboração</h4>${historico ? `<ol class="ficha-consultas">${historico}</ol>` : ''}${formulario}${nota}</section>`;
   }
 
+  function mostrarPrs(dados) {
+    const raiz = detalhe.querySelector('[data-prs]');
+    if (!raiz) return;
+    const { assinatura, repositorio } = dados;
+    raiz.hidden = !assinatura || !repositorio;
+    if (raiz.hidden) return;
+    const r = comparacaoPrs?.assinatura === assinatura && comparacaoPrs.repositorio === repositorio ? comparacaoPrs : null;
+    raiz.dataset.consultado = String(Boolean(r));
+    const resumo = r && (r.consultados ? (r.consultados === 1 ? '1 PR consultado' : r.consultados + ' PRs consultados')
+      + (r.coincidencias.length ? '' : ' · Nenhum arquivo em comum nos resultados') : 'Nenhum outro PR disponível nesta consulta');
+    const html = `<div class="ficha-revisao-topo">
+      <span>GitHub · ${esc(repositorio)} → ${esc(ficha.worktree.origem)}</span>
+      <button class="cfg-btn" data-ficha-acao="compararPrs" type="button">${r ? 'Atualizar PRs' : 'Comparar com PRs abertos'}</button>
+    </div>
+    ${erroPrs ? `<p class="rev-aviso">${esc(erroPrs)}</p>` : ''}
+    ${!r ? '<small>Consulta de leitura com a CLI gh. Os arquivos são comparados neste computador.</small>'
+      : `<small>${esc(resumo)} · ${esc(new Date(r.consultadoEm).toLocaleTimeString('pt-BR'))}</small>
+      ${r.parcial ? '<p class="rev-aviso">Comparação parcial. Confira os demais arquivos e PRs no GitHub.</p>' : ''}
+      ${r.coincidencias.map(pr => `<details open>
+        <summary><strong>PR #${esc(pr.numero)}</strong> · ${pr.arquivos.length === 1 ? '1 arquivo em comum' : pr.arquivos.length + ' arquivos em comum'}</summary>
+        <ul>${pr.arquivos.map(arquivo => `<li><code>${esc(arquivo)}</code></li>`).join('')}</ul>
+        <a class="ficha-link" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">Abrir PR #${esc(pr.numero)} no GitHub ↗</a>
+      </details>`).join('')}`}`;
+    if (raiz.dataset.conteudo !== html) {
+      raiz.dataset.conteudo = html;
+      raiz.innerHTML = html;
+    }
+  }
+
+
   function renderizarDetalhe(dados = {}) {
     if (!ficha || modo !== 'ficha') return;
     const anterior = ficha.tentativas.at(-1);
     const prova = ficha.verificacao;
     const revisando = ficha.estado === 'revisao' || ficha.estado === 'aceita';
     const ativo = ['preparando', 'executando', 'verificando'].includes(ficha.estado) || ficha.consultas?.some(c => c.estado === 'consultando');
-    const podeRetomar = ['interrompida', 'preparoFalhou'].includes(ficha.estado);
+    const podeRetomar = ficha.estado === 'preparoFalhou' || dados.podeRetomar;
+    const recuperada = ficha.recuperacoes?.at(-1);
     const prontaPr = revisando && prova?.situacao === 'aprovada' && prova.limpa && prova.revisao === ficha.checkout.head;
     const selecionado = detalhe.querySelector('#ficha-retomar-agente')?.value || '';
     const html = `<div class="ficha-estado" data-estado="${ficha.estado}">${rotulos[ficha.estado]}</div>
       <h3 class="ficha-pedido">${esc(ficha.pedido)}</h3>
       ${ficha.motivo ? `<p>${esc(ficha.motivo)}</p>` : ''}
       ${ficha.renovaEm && ficha.estado === 'interrompida' ? `<p class="fichas-nota">Renovação informada para ${esc(new Date(ficha.renovaEm).toLocaleString())}.</p>` : ''}
+      ${anterior && !ativo ? `<div class="ficha-revisao-topo">
+        <span>${esc(anterior.agente)} · <code>${esc((dados.commitAtual || ficha.checkout.head).slice(0, 8))}</code></span>
+        <button type="button" class="cfg-btn" data-ficha-acao="atualizar">Atualizar comparação</button>
+      </div><div data-revisao></div><section class="ficha-secao ficha-prs" data-prs aria-live="polite" hidden></section>` : ''}
+      ${dados.recuperacao ? `<section class="ficha-secao">
+        <h4>Retomar com as alterações locais</h4>
+        <p>A comparação mostra a pasta atual em relação à origem da entrega. Confira também o que está no stage do Git.</p>
+        <p class="fichas-nota">${dados.recuperacao.total === 1 ? '1 arquivo alterado' : dados.recuperacao.total + ' arquivos alterados'} ·
+          Versão registrada <code>${esc(ficha.checkout.assinatura.slice(0, 8))}</code> → atual <code>${esc(dados.recuperacao.assinatura.slice(0, 8))}</code></p>
+        <p class="fichas-nota">A confirmação só atualiza o registro da ficha. Os arquivos ficam intactos e você decide quando retomar.</p>
+        <button type="button" class="cfg-btn" data-ficha-acao="confirmarRecuperacao">Confirmar versão atual</button>
+      </section>` : ''}
       ${renderizarGit()}
+      ${ficha.historicoPlano?.length ? `<section class="ficha-secao"><h4>Plano do Diretor</h4><ol>${ficha.historicoPlano.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></section>` : ''}
+      ${recuperada ? `<p class="fichas-nota">Última recuperação confirmada em ${esc(new Date(recuperada.em).toLocaleString('pt-BR'))} ·
+        <code>${esc(recuperada.anterior.slice(0,8))}</code> → <code>${esc(recuperada.atual.slice(0,8))}</code></p>` : ''}
       <section class="ficha-secao"><h4>Critérios de aceite</h4><ul>${ficha.criterios.map(c => `<li>${esc(c)}</li>`).join('')}</ul></section>
       ${ficha.agendamento ? `<section class="ficha-secao"><h4>Agendamento</h4>
         <p>${esc(new Date(ficha.agendamento.para).toLocaleString())}</p>
@@ -173,11 +242,9 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
         ${t.ultimaAcao ? `<p class="fichas-nota"><code>${esc(t.ultimaAcao)}</code></p>` : ''}</details>` : ''}</li>`).join('')}</ol></section>
       <section class="ficha-secao"><h4>Alterações registradas</h4>
         <p class="fichas-nota">${esc(ficha.checkout.branch)} · ${esc(ficha.checkout.head.slice(0, 8))}</p>
-        ${dados.aviso ? `<p class="fichas-nota">${esc(dados.aviso)}</p>` : ''}
         ${ficha.arquivos.length ? `<ul>${ficha.arquivos.map(c => `<li><code>${esc(c)}</code>${arquivoDeTeste.test(c) ? ' <small class="ficha-revisar-arquivo">· Revisar verificação</small>' : ''}</li>`).join('')}</ul>` : '<p class="fichas-nota">Nenhuma alteração registrada.</p>'}
-        ${dados.diff ? `<details data-preservar="diff"><summary>Diff em relação ao commit inicial</summary><pre>${esc(dados.diff)}</pre></details>` : ''}
       </section>` : ''}
-      ${renderizarConsultas()}
+      ${renderizarConsultas(dados.assinatura || undefined)}
       <section class="ficha-secao"><h4>Verificação</h4><p><code>${esc(ficha.comando)}</code></p>
         ${prova ? `<p class="ficha-verificacao" data-verificacao="${prova.situacao}"><strong>${provas[prova.situacao]}</strong>${prova.codigo == null ? '' : ` · código de saída ${prova.codigo}`} <span class="fichas-nota">· ${esc(new Date(prova.em).toLocaleString())}</span></p>
           ${prova.revisao ? `<p class="ficha-metadata">Revisão <code>${esc(prova.revisao.slice(0, 8))}</code>${prova.limpa ? '' : ' · com alterações locais'}</p>` : ''}
@@ -189,8 +256,9 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
         ${ficha.estado === 'agendada' ? '<button type="button" class="cfg-btn" data-ficha-acao="cancelarAgendamento">Cancelar agendamento</button>' : ''}
         ${podeRetomar ? `<select id="ficha-retomar-agente" aria-label="Agente para continuar">${opcoesAgentes(selecionado, anterior?.agenteId)}</select>
           ${ficha.estado === 'preparoFalhou' ? '<button type="button" class="cfg-btn-primary" data-ficha-acao="repetirPreparo">Repetir preparação</button>' : '<button type="button" class="cfg-btn-primary" data-ficha-acao="retomar">Retomar entrega</button>'}` : ''}
-        ${revisando && ficha.worktree && ficha.checkout.arquivos.length ? '<button type="button" class="cfg-btn" data-ficha-acao="criarCommit">Criar commit local</button>' : ''}
+        ${revisando && dados.podeCriarCommit ? '<button type="button" class="cfg-btn" data-ficha-acao="criarCommit">Criar commit local</button>' : ''}
         ${revisando ? `<button type="button" class="cfg-btn" data-ficha-acao="verificar">${ticket ? 'Confirmar execução' : prova ? 'Verificar novamente' : 'Executar verificação'}</button>` : ''}
+        ${ficha.estado === 'aceita' && memorizar ? '<button type="button" class="cfg-btn" data-ficha-acao="memorizar">Preparar memória do projeto</button>' : ''}
         ${ficha.estado === 'revisao' && prova?.situacao === 'aprovada' ? '<button type="button" class="cfg-btn-primary" data-ficha-acao="aceitar">Aceitar entrega</button>' : ''}
         ${ativo ? '<button type="button" class="cfg-btn" data-ficha-acao="cancelar">Interromper</button>' : ''}
       </div>`;
@@ -207,14 +275,38 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
         if (campo instanceof HTMLTextAreaElement) atual?.setSelectionRange(campo.selectionStart, campo.selectionEnd);
       }
     }
+    mostrarPrs(dados);
+    const raiz = detalhe.querySelector('[data-revisao]');
+    if (raiz) {
+      const { diff, aviso, conflitos, assinatura } = dados;
+      const id = ficha.id;
+      desenharRevisao(raiz, {
+        diff, aviso, conflitos, assinatura, abrirFicha, fichas, comentarios: ficha.comentarios, ocupado: pendentes.has('alterar'),
+        revisor: Boolean(revisando && assinatura && anterior),
+        gravar: comentario => solicitar('comentar', { id, assinatura, comentario }),
+        ajustar: comentarioId => solicitar('ajustar', { id, assinatura, comentarioId })
+      });
+    }
     atualizarBotoes();
   }
 
   function atualizarBotoes() {
-    const ocupado = pendentes.has('alterar');
+    const ocupado = confirmando || pendentes.has('alterar');
+    ocuparRevisao(detalhe.querySelector('[data-revisao]'), ocupado);
     $('ficha-iniciar').disabled = ocupado || !$('ficha-agente').value;
     $('ficha-nova').disabled = ocupado;
     for (const botao of detalhe.querySelectorAll('[data-ficha-acao]')) {
+      if (botao.dataset.fichaAcao === 'compararPrs') {
+        botao.disabled = ocupado;
+        botao.textContent = pendentes.get('alterar')?.acao === 'compararPrs' ? 'Consultando GitHub…'
+          : botao.closest('[data-prs]').dataset.consultado === 'true' ? 'Atualizar PRs' : 'Comparar com PRs abertos';
+        continue;
+      }
+      if (botao.dataset.fichaAcao === 'atualizar') {
+        botao.disabled = ocupado || pendentes.has('abrir');
+        botao.textContent = pendentes.has('abrir') ? 'Atualizando…' : 'Atualizar comparação';
+        continue;
+      }
       botao.disabled = ocupado || (['retomar', 'repetirPreparo'].includes(botao.dataset.fichaAcao) && !detalhe.querySelector('#ficha-retomar-agente')?.value);
       if (botao.dataset.fichaAcao === 'pedirParecer') {
         botao.disabled ||= !especialistas.some(a => a.id === rascunhoParecer.agenteId && a.disponivel) || !rascunhoParecer.pergunta.trim();
@@ -236,25 +328,67 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
     feedback();
   }
 
-  function nova() {
+  let revisaoLocal=0;
+  function exibirNotasLocais(projeto) {
+    const vez=++revisaoLocal;
+    const painel=$('ficha-notas-linha');
+    painel.hidden=true; painel.querySelector('div').replaceChildren();
+    if (!projeto) return;
+    consultarLocal(projeto,'pendencias').then(({notas})=>{
+      if (vez!==revisaoLocal || projeto!==projetoId || !notas.length) return;
+      painel.hidden=false;
+      painel.open=notas.length<=3;
+      painel.querySelector('summary').textContent=(notas.length===1?'1 comentário de inspeção em aberto':notas.length+' comentários de inspeção em aberto')+' · revisar antes de iniciar';
+      const lista=painel.querySelector('div');
+      lista.replaceChildren(elemento('p','Veja a versão em Arquivos. Os comentários não são enviados à IA.'));
+      for (const n of notas) lista.append(elemento('strong',n.caminho+' · linha '+n.linha+' · '+n.autor),elemento('p',n.texto));
+    }).catch(()=>{});
+  }
+  function nova(dados = {}) {
+    exibirNotasLocais(projetoId);
     fichaId = '';
     ficha = null;
     ticket = '';
     previaPr = null;
     rascunhoParecer = { agenteId: '', pergunta: '' };
     mudar('nova');
+    detalhe.replaceChildren();
+    detalhe.dataset.conteudo = '';
     form.reset();
+    $('plano-diretor').open=false;
     form.querySelector('.ficha-preparo-form').open = false;
-    $('ficha-comando').value = projetoAtivo()?.comandoPosEntrega || '';
+    const p = projetoAtivo();
+    const rapida = Boolean(dados.isolada);
+    reserva=dados.reserva;
+    $('ficha-momento').disabled=$('ficha-agente').disabled=!!reserva;
+    $('ficha-reserva').hidden=!reserva;
+    $('ficha-reserva').textContent=reserva ? 'Reserva da equipe · '+dados.arquivos.join(', ')+'. A reserva será conferida ao iniciar e liberada ao aceitar ou cancelar a entrega.' : '';
+    if (dados.delegada) $('ficha-reserva').textContent+=' Pedido recebido de outro participante. Revise as instruções antes de iniciar no seu computador.';
+    comparacaoPrs = null;
+    erroPrs = '';
+    preferido = dados.agenteId || '';
+    $('ficha-agente').value = '';
+    $('ficha-titulo').textContent = rapida ? 'Tarefa isolada' : 'Nova ficha de entrega';
+    $('ficha-isolamento').textContent = p?.gitInfo?.commits?.length
+      ? 'Uma pasta e uma branch próprias a partir do último commit de ' + p.gitInfo.branch + '. Edições locais ficam na pasta principal.'
+      : 'O isolamento exige uma branch com pelo menos um commit na raiz do projeto. Sem isso, use o terminal na pasta principal e execute uma tarefa por vez.';
+    $('ficha-comando').value = p?.comandoPosEntrega || (rapida ? 'git diff --check HEAD' : '');
+    explicarComando();
+    $('ficha-pedido').value = dados.pedido || '';
+    if (rapida) $('ficha-criterios').value = 'Atender ao pedido, preservar o restante do projeto e indicar como validar a mudança.';
+    if (reserva) $('ficha-criterios').value=dados.arquivos.map(a=>'Edite somente os arquivos reservados. Caminho autorizado '+JSON.stringify(a)).join('\n');
     $('ficha-agente').dataset.opcoes = '';
     atualizarAgendamento();
     renderizarLista();
+    if (preferido && !$('ficha-agente').value) feedback('O agente escolhido está indisponível. Selecione outro responsável ou agende para mais tarde.');
     $('ficha-pedido').focus();
   }
 
   function abrirFicha(id) {
     if (pendentes.has('alterar')) return;
     fichaId = id;
+    comparacaoPrs = null;
+    erroPrs = '';
     ficha = null;
     ticket = '';
     previaPr = null;
@@ -271,9 +405,11 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
     pendentes.clear();
   }
 
-  function abrirDialog(id = '') {
+  function abrirDialog(id = '', dados) {
     const p = projetoAtivo();
     if (!p?.pastaValida || dialog.open) return;
+    focoAnterior = document.activeElement;
+    atalho = dados;
     projetoId = p.id;
     fichaId = id;
     ficha = null;
@@ -294,23 +430,40 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
   $('fichas-fechar').onclick = () => dialog.close();
   dialog.addEventListener('close', () => {
     limparPedidos();
-    $('btn-fichas-entrega').focus();
+    (focoAnterior?.isConnected ? focoAnterior : $('btn-fichas-entrega')).focus();
   });
-  $('ficha-nova').onclick = nova;
-  $('ficha-agente').onchange = atualizarBotoes;
+  $('ficha-nova').onclick = () => nova();
+  $('ficha-agente').onchange = () => { preferido = $('ficha-agente').value; atualizarBotoes(); };
   $('ficha-momento').onchange = atualizarAgendamento;
   $('fichas-lista').onclick = e => {
     const botao = e.target.closest('[data-ficha-id]');
     if (botao) abrirFicha(botao.dataset.fichaId);
   };
-  form.onsubmit = e => {
+  form.onsubmit = async e => {
     e.preventDefault();
+    if (confirmando || pendentes.has('alterar')) return;
     const pedido = {
       pedido: $('ficha-pedido').value, criterios: $('ficha-criterios').value.split('\n').map(c => c.trim()).filter(Boolean),
       comando: $('ficha-comando').value, agenteId: $('ficha-agente').value,
-      colaboracao: $('ficha-colaboracao').checked,
+      colaboracao: $('ficha-colaboracao').checked, ...plano.opcoes(),
       preparo: { comando: $('ficha-setup').value, arquivosLocais: $('ficha-locais').value.split('\n').map(linha => linha.trim()).filter(Boolean) }
     };
+    if (reserva || (!agendando() && coordenacao?.aplicavel(projetoId))) {
+      const vinculo=reserva, projeto=projetoId;
+      confirmando=true;
+      atualizarBotoes();
+      feedback('Conferindo a reserva com a equipe…');
+      try {
+        if (vinculo) await coordenacao.confirmar(vinculo,projeto,pedido);
+        else await coordenacao.conferirPedido(projeto,pedido);
+        if (dialog.open && modo==='nova' && vinculo===reserva && projeto===projetoId &&
+            $('ficha-pedido').value===pedido.pedido && $('ficha-agente').value===pedido.agenteId && !agendando()) {
+          coordenacao.associar(vinculo,solicitar('iniciar',{pedido}));
+        }
+      } catch (e) { if (dialog.open && vinculo===reserva) feedback(e.message); }
+      finally { confirmando=false; atualizarBotoes(); }
+      return;
+    }
     if (agendando()) {
       const para = new Date($('ficha-horario').value).getTime();
       if (!(para > Date.now())) {
@@ -334,7 +487,30 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
     const botao = e.target.closest('[data-ficha-acao]');
     const acao = botao?.dataset.fichaAcao;
     if (!acao || !fichaId) return;
+    if (acao === 'memorizar' && ultimo?.ficha?.estado === 'aceita' && ultimo.ficha.projetoId === projetoAtivo()?.id) {
+      const ficha = ultimo.ficha;
+      dialog.close();
+      memorizar(ficha);
+      return;
+    }
+    if (acao === 'compararPrs') {
+      comparacaoPrs = null;
+      erroPrs = '';
+      mostrarPrs(ultimo);
+      solicitar('compararPrs', { id: fichaId, assinatura: ultimo.assinatura, repositorio: ultimo.repositorio });
+      return;
+    }
+    if (acao === 'atualizar') {
+      feedback();
+      solicitar('abrir', { id: fichaId });
+      return;
+    }
     const dados = { id: fichaId };
+    if (acao === 'confirmarRecuperacao') {
+      dados.anterior = ficha.checkout.assinatura;
+      dados.assinatura = ultimo.recuperacao.assinatura;
+    }
+    if (acao === 'criarCommit') dados.assinatura = ultimo.assinatura;
     if (['retomar', 'repetirPreparo'].includes(acao)) dados.agenteId = detalhe.querySelector('#ficha-retomar-agente').value;
     if (acao === 'pedirParecer') dados.consulta = { ...rascunhoParecer };
     if (acao === 'aplicarParecer') dados.consultaId = botao.dataset.consultaId;
@@ -372,14 +548,32 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
         solicitar(canal, canal === 'abrir' ? { id: fichaId } : {});
       }
     });
-    if (!m.ok) { feedback(m.erro); return; }
+    if (!m.ok) {
+      if (pedido.acao === 'compararPrs') {
+        erroPrs = m.erro;
+        mostrarPrs(ultimo);
+      } else feedback(m.erro);
+      if (canal === 'alterar' && fichaId) solicitar('abrir', { id: fichaId });
+      return;
+    }
     if (m.agentes) agentes = m.agentes;
+    if (typeof m.aprovacao==='boolean') aprovacao=m.aprovacao;
     if (m.especialistas) especialistas = m.especialistas;
     if (canal === 'listar') {
       fichas = m.fichas;
       renderizarLista();
-      if (modo === 'carregando') (fichaId || fichas.length) ? abrirFicha(fichaId || fichas[0].id) : nova();
+      if (modo === 'carregando') {
+        if (atalho) nova(atalho);
+        else if (fichaId || fichas.length) abrirFicha(fichaId || fichas[0].id);
+        else nova();
+      }
       else if (modo === 'nova') agentesFormulario();
+      return;
+    }
+    if (m.comparacaoPrs && pedido.id === fichaId) {
+      erroPrs = '';
+      comparacaoPrs = m.comparacaoPrs;
+      mostrarPrs(ultimo);
       return;
     }
     if (m.approvalId) {
@@ -395,8 +589,13 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
     }
     if (m.acao === 'publicarPr') previaPr = null;
     if (m.acao === 'pedirParecer') rascunhoParecer = { agenteId: '', pergunta: '' };
-    if (m.ficha) {
+    // Espere a prévia completa para manter a comparação aberta ao salvar uma nota.
+    if (m.ficha && m.acao !== 'comentar') {
       if (ficha?.id === m.ficha.id && ficha.atualizadoEm > m.ficha.atualizadoEm) return;
+      if (ultimo?.assinatura && ultimo.assinatura !== m.assinatura) {
+        erroPrs = '';
+        comparacaoPrs = null;
+      }
       const mudou = fichaId !== m.ficha.id;
       fichaId = m.ficha.id;
       ficha = m.ficha;
@@ -412,11 +611,13 @@ export function criarPainelEntregas({ $, esc, enviar, projetoAtivo }) {
   }
 
   setInterval(() => {
-    if (dialog.open && fichaId && ficha?.estado !== 'cancelada') solicitar('abrir', { id: fichaId });
-  }, 5000);
+    if (!document.hidden && dialog.open && fichaId && !['cancelada', 'agendada'].includes(ficha?.estado)
+        && !pendentes.size && !detalhe.querySelector('.rev-editor')) solicitar('abrir', { id: fichaId });
+  }, 15000);
   return {
     receber,
     abrirDaCidade: abrirDialog,
+    isolar: dados => abrirDialog('', { ...dados, isolada: true }),
     sincronizar(p) {
       $('btn-fichas-entrega').disabled = !p?.pastaValida;
       if (dialog.open && projetoId !== p?.id) dialog.close();

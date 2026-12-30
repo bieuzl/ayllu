@@ -10,18 +10,22 @@ import { validarCwdProjetoSeguro } from '../security/pathGuard.js';
 import { Cancelado, Limite } from './ai-adapters.js';
 import type { criarPublicacaoEntrega } from './delivery-github.js';
 import type { criarExecutorCli } from './cli-runner.js';
-import { perguntaEntregaSchema, type FichaEntrega, type PedidoEntrega } from './delivery-schema.js';
+import { lerCodigoEquipe } from './team-code.js';
+import { selecionarCaminhosRevisao } from './worktree-review.js';
+import { linhaNoDiff } from '../../public/delivery-patch.js';
+import { comentarioEntregaSchema, type ComentarioEntrega, perguntaEntregaSchema, type FichaEntrega, type PedidoEntrega } from './delivery-schema.js';
 import type { criarLeitorCheckoutEntrega } from './delivery-worktree.js';
 import type { criarOrquestradorProjetos } from './orchestrator.js';
 import type { ProjetoRuntime } from './project-runtime.js';
 import type { criarServicoPrune } from './prune.js';
 
 type OrquestracaoEntrega = Pick<ReturnType<typeof criarOrquestradorProjetos>,
-  'agentesEntrega' | 'executarProjetoExclusivo' | 'executarAgenteEntrega' | 'consultarAgenteEntrega'>;
+  'escolhasIa' | 'agentesEntrega' | 'executarProjetoExclusivo' | 'executarAgenteEntrega' | 'consultarAgenteEntrega'>;
 type Consulta = NonNullable<FichaEntrega['consultas']>[number];
 
 interface Dependencias {
-  db: Pick<BancoAyllu, 'registrarExecucaoTarefa' | 'lerFichaEntrega' | 'listarFichasEntrega' | 'listarFichasAgendadas'>;
+  limiteDiario?: () => boolean;
+  db: Pick<BancoAyllu, 'registrarExecucaoTarefa' | 'lerFichaEntrega' | 'listarFichasEntrega' | 'fichasParalelas' | 'listarFichasAgendadas'>;
   orquestrador: OrquestracaoEntrega;
   git: ReturnType<typeof criarLeitorCheckoutEntrega>;
   github: ReturnType<typeof criarPublicacaoEntrega>;
@@ -53,7 +57,7 @@ function lerPedidoDeConsulta(texto: string) {
   } catch { return null; }
 }
 
-export function criarServicoEntregas({ db, orquestrador, git, github, executor, prune, aprovacoes, exigirAprovacao,
+export function criarServicoEntregas({ limiteDiario, db, orquestrador, git, github, executor, prune, aprovacoes, exigirAprovacao,
   analisarComando, dataDir, alterada }: Dependencias) {
   const ativas = new Map<string, { projetoId: string; agenteId?: string; ctrl: AbortController }>();
   const reservasConsulta = new Map<string, Set<string>>();
@@ -128,6 +132,15 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
     return agente;
   }
 
+  async function escolherIa(rt: ProjetoRuntime, agenteId: string, sig?: AbortSignal) {
+    const a = rt.A[agenteId];
+    if (!a) throw new Error('Agente não encontrado.');
+    await orquestrador.escolhasIa.resolver(rt, a, sig);
+    const atual = orquestrador.agentesEntrega(rt).find(item => item.id === agenteId);
+    if (!atual?.disponivel || atual.escolherIa) throw new Error('O agente selecionado ficou indisponível.');
+    return atual;
+  }
+
   function executarFicha<T>(rt: ProjetoRuntime, ficha: FichaEntrega, executar: (sig: AbortSignal) => Promise<T>, agenteId?: string) {
     if (encerrando || ativas.has(ficha.id)) throw new Error('A ficha já tem uma operação ativa.');
     if (agenteId) agenteParaEntrega(rt, agenteId);
@@ -178,7 +191,7 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
       iniciou?.(ficha);
       const cwd = pasta(rt, ficha);
       const checkout = await lerCheckout(cwd, ficha);
-      const arquivos = await git.arquivosAlterados(cwd, ficha.base, checkout);
+      const arquivos = arquivosPublicos(ficha, await git.arquivosAlterados(cwd, ficha.base, checkout));
       const diff = await git.diff(cwd, ficha.base, arquivos).catch(() => '');
       consulta.revisao = checkout.head;
       consulta.assinatura = checkout.assinatura;
@@ -248,7 +261,8 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
   }
 
   async function executarTentativa(rt: ProjetoRuntime, ficha: FichaEntrega, agente: ReturnType<typeof agenteParaEntrega>,
-    sig: AbortSignal, iniciou?: (ficha: FichaEntrega) => void, parecer?: Consulta) {
+    sig: AbortSignal, iniciou?: (ficha: FichaEntrega) => void, parecer?: Consulta, ajuste?: ComentarioEntrega, correcao?: string) {
+    if (agente.escolherIa) agente = await escolherIa(rt, agente.id, sig);
     const anterior = ficha.tentativas.at(-1);
     const eraAgendada = ficha.estado === 'agendada';
     const tentativa: FichaEntrega['tentativas'][number] = { agenteId: agente.id, agente: agente.nome,
@@ -267,9 +281,12 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
       `Tentativa anterior: ${anterior.agente} (${anterior.motor}). ${anterior.resumo}`,
       ...(anterior.ultimaAcao ? [`Última ação registrada: ${anterior.ultimaAcao}`] : []),
       `Arquivos registrados: ${ficha.arquivos.slice(0, 50).join(', ') || 'Nenhum'}.`);
-    const pareceres = parecer ? [parecer] : (ficha.consultas ?? []).filter(item => item.estado === 'respondida').slice(-2);
+    const pareceres = parecer ? [parecer] : (ficha.consultas ?? []).filter(item => item.estado === 'respondida' && item.assinatura === ficha.checkout.assinatura && !ajuste).slice(-2);
     for (const item of pareceres) contexto.push('', `Parecer de ${item.agente}:`, item.pergunta, item.resposta);
     if (parecer) contexto.push('Avalie esse parecer e implemente apenas as recomendações que atendem ao pedido e aos critérios do usuário.');
+    if (correcao) contexto.push('', correcao);
+    if (ajuste) contexto.push('', 'Ajuste solicitado por quem revisou esta tarefa. Preserve as demais mudanças.',
+      JSON.stringify({ arquivo: ajuste.arquivo, lado: ajuste.lado, linha: ajuste.linha, comentario: ajuste.texto }));
     contexto.push('', 'Descreva as alterações e o que ficou pendente. O Ayllu registra a verificação em uma etapa própria.');
     try {
       const resultado = await executarComConsultas(rt, ficha, agente, contexto, tentativa, anterior?.agenteId, sig);
@@ -297,17 +314,18 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
   async function criarFicha(rt: ProjetoRuntime, id: string, pedido: PedidoEntrega, cwd: string): Promise<FichaEntrega> {
     conferirComando(pedido.comando);
     if (pedido.preparo?.comando) conferirComando(pedido.preparo.comando);
-    const base = await git.referencia(cwd).catch(() => { throw new Error('Vincule o projeto à raiz de um repositório Git com uma branch ativa e pelo menos um commit.'); });
+    const base = await git.referencia(cwd).catch(() => { throw new Error('Vincule o projeto à raiz de um repositório Git com uma branch ativa e pelo menos um commit. Para trabalhar sem isolamento, use o terminal na pasta principal e execute uma tarefa por vez.'); });
     const worktree = { projeto: cwd, branch: `ayllu/${id}`, origem: base.branch, commit: base.head };
     const preparo = { agenteId: pedido.agenteId, comando: pedido.preparo?.comando || '',
       arquivosLocais: [...new Set(pedido.preparo?.arquivosLocais || [])], saida: '', concluido: false };
     return { id, projetoId: rt.id, cwd: git.pastaWorktree(cwd, id), worktree, preparo, criadoEm: Date.now(), atualizadoEm: 0,
-      pedido: pedido.pedido, criterios: pedido.criterios, comando: pedido.comando, colaboracao: pedido.colaboracao, estado: 'preparando', motivo: '',
+      pedido: pedido.pedido, criterios: pedido.criterios, comando: pedido.comando, plano: pedido.plano, colaboracao: pedido.colaboracao, estado: 'preparando', motivo: '',
       base, checkout: base, arquivos: [], tentativas: [], verificacao: null, aceiteEm: null };
   }
 
   async function prepararEExecutar(rt: ProjetoRuntime, ficha: FichaEntrega, agente: ReturnType<typeof agenteParaEntrega>,
     sig: AbortSignal, iniciou?: (ficha: FichaEntrega) => void) {
+    if (agente.escolherIa) agente = await escolherIa(rt, agente.id, sig);
     const { worktree, preparo } = ficha;
     if (!worktree || !preparo) throw new Error('A ficha não possui preparação de ambiente.');
     const anterior = ficha.estado === 'agendada' || ficha.estado === 'preparoFalhou' ? ficha.estado : undefined;
@@ -347,6 +365,68 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
       return;
     }
     await executarTentativa(rt, ficha, agente, sig);
+    if (ficha.plano) await concluirPlano(rt, ficha, agente, sig);
+  }
+
+  // A mesma reserva e a mesma worktree permanecem ativas até o fim do plano.
+  // Uma retomada manual nunca repete a sequência automaticamente.
+  async function concluirPlano(rt: ProjetoRuntime, ficha: FichaEntrega, agente: ReturnType<typeof agenteParaEntrega>, sig: AbortSignal) {
+    const plano = ficha.plano;
+    if (!plano || ficha.estado !== 'revisao') return;
+    const anotar = (texto: string) => {
+      ficha.historicoPlano = [...(ficha.historicoPlano ?? []).slice(-23), resumoSeguro(texto, 600)];
+      salvar(ficha);
+    };
+    const conferir = async () => {
+      sig.throwIfAborted();
+      const atual = await lerCheckout(pasta(rt, ficha), ficha);
+      if (atual.assinatura !== ficha.checkout.assinatura || atual.head !== ficha.checkout.head)
+        throw new Error('A pasta mudou. Revise antes de continuar.');
+      sig.throwIfAborted();
+    };
+    try {
+      for (let rodada = 0; plano.verificar && rodada < 2; rodada++) {
+        if (exigirAprovacao()) {
+          anotar('A verificação precisa de aprovação manual. Use Verificar na ficha.');
+          break;
+        }
+        await conferir();
+        const { nome, args } = conferirComando(ficha.comando);
+        const bin = executor.procurarBinarioNoSistema(nome);
+        if (!bin) throw new Error('O verificador não está instalado.');
+        if (exigirAprovacao()) throw new Error('A verificação agora requer aprovação.');
+        await executarVerificacao(ficha, sig, pasta(rt, ficha), nome, bin, args);
+        sig.throwIfAborted();
+        const prova = ficha.verificacao!;
+        anotar(`Verificação ${rodada + 1} · ${prova.situacao} · saída ${prova.codigo ?? 'indisponível'}`);
+        if (!plano.corrigir || rodada || prova.situacao !== 'falhou' || prova.codigo == null || prova.codigo === 0) break;
+        await conferir();
+        const atual = agenteParaEntrega(rt, agente.id, ficha.id);
+        if (atual.conta !== agente.conta || atual.motor !== agente.motor || limiteDiario?.())
+          throw new Error('Confira a conta e o limite de uso antes de corrigir.');
+        anotar('Correção única solicitada ao responsável original.');
+        await executarTentativa(rt, ficha, atual, sig, undefined, undefined, undefined,
+          `A verificação retornou código ${prova.codigo}. Investigue e corrija a causa sem desativar testes ou alterar os critérios. O Ayllu repetirá a verificação.`);
+        if (ficha.estado !== 'revisao') return;
+      }
+      if (plano.revisor) {
+        await conferir();
+        const alvo = plano.revisor;
+        const qa = especialistas(rt).find(a => a.id === alvo.id && a.papel === 'revisor' && a.disponivel);
+        if (!qa || qa.id === agente.id || qa.conta !== alvo.conta || qa.motor !== alvo.motor || limiteDiario?.()) {
+          anotar('Revisão pendente. Confira a disponibilidade e a conta do revisor.');
+          return;
+        }
+        const parecer = await consultar(rt, ficha, qa.id,
+          'Confira os critérios, aponte riscos e indique testes que faltam. Verificação registrada como ' +
+          (ficha.verificacao?.situacao ?? 'pendente') + '.', agente, sig);
+        anotar(parecer.estado === 'respondida' ? 'Parecer disponível. O aceite continua manual.' : 'Revisão interrompida.');
+      }
+    } catch (erro) {
+      if (['verificando','executando'].includes(ficha.estado)) ficha.estado = 'interrompida';
+      anotar(sig.aborted ? 'Plano cancelado. Confira a última etapa.' :
+        'Plano pausado. ' + (erro instanceof Error ? erro.message : 'Confira a ficha.'));
+    }
   }
 
   async function iniciar(rt: ProjetoRuntime, pedido: PedidoEntrega) {
@@ -365,8 +445,12 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
 
   async function agendar(rt: ProjetoRuntime, pedido: PedidoEntrega, para: number) {
     if (!Number.isFinite(para) || para <= Date.now()) throw new Error('Escolha uma data e hora futuras.');
-    const agente = orquestrador.agentesEntrega(rt).find(item => item.id === pedido.agenteId);
+    let agente = orquestrador.agentesEntrega(rt).find(item => item.id === pedido.agenteId);
     if (!agente) throw new Error('Selecione um agente de desenvolvimento.');
+    if (agente.escolherIa) {
+      agente = await escolherIa(rt, agente.id);
+      if (para <= Date.now()) throw new Error('O horário passou durante a escolha. Selecione um horário futuro.');
+    }
     const ficha = await criarFicha(rt, `run_${randomUUID()}`, pedido, pasta(rt));
     ficha.estado = 'agendada';
     ficha.agendamento = { para, agenteId: agente.id, agente: agente.nome, motor: agente.motor, conta: agente.conta };
@@ -395,7 +479,7 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
     if (agente && (agente.conta !== agendamento.conta || agente.motor !== agendamento.motor)) {
       throw new Error('A conta do agente mudou desde o agendamento.');
     }
-    if (!agente?.disponivel) throw new Error('Aguardando o agente escolhido ficar disponível.');
+    if (!agente?.disponivel || agente.escolherIa) throw new Error('Aguardando o agente escolhido ficar disponível.');
     return agente;
   }
 
@@ -403,6 +487,10 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
     const agendamento = ficha.agendamento;
     if (!agendamento) return;
     if (ativas.has(ficha.id)) return;
+    if (limiteDiario?.()) {
+      atualizarEspera(rt, ficha.id, 'Aguardando a renovação do limite diário do Ayllu.');
+      return;
+    }
     if (!ficha.worktree && (rt.rodando || Object.values(rt.A).some(a => a.ctrl))) {
       atualizarEspera(rt, ficha.id, 'Aguardando a execução ativa no projeto terminar.');
       return;
@@ -425,20 +513,66 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
     }
   }
 
+  // Ao reabrir com muitas fichas vencidas, os ciclos de 5s compartilham as mesmas vagas.
+  const agendadasEmCurso = new Set<string>();
+  const limiteAgendadas = 3;
   async function verificarAgendamentos(projetos: ReadonlyMap<string, ProjetoRuntime>, agora = Date.now()) {
-    await Promise.all(db.listarFichasAgendadas(agora).map(ficha => {
-      const projeto = projetos.get(ficha.projetoId);
-      return projeto && iniciarAgendada(projeto, ficha);
-    }));
+    if (encerrando || agendadasEmCurso.size >= limiteAgendadas) return;
+    const fila = db.listarFichasAgendadas(agora).values();
+    async function consumir() {
+      for (const ficha of fila) {
+        if (encerrando || agendadasEmCurso.size >= limiteAgendadas) break;
+        const projeto = projetos.get(ficha.projetoId);
+        if (!projeto || agendadasEmCurso.has(ficha.id) || ativas.has(ficha.id)) continue;
+        // Outra verificação pode ter consumido ou cancelado esta ficha durante o await.
+        const atual = db.lerFichaEntrega(projeto.id, ficha.id);
+        if (atual?.estado !== 'agendada') continue;
+        agendadasEmCurso.add(ficha.id);
+        try { await iniciarAgendada(projeto, atual); }
+        finally { agendadasEmCurso.delete(ficha.id); }
+      }
+    }
+    await Promise.all(Array.from({ length: limiteAgendadas - agendadasEmCurso.size }, consumir));
+  }
+
+  function confirmarRecuperacao(rt: ProjetoRuntime, id: string, anterior: string, assinatura: string) {
+    const ficha = localizar(rt, id);
+    if (!ficha.worktree || ficha.estado !== 'interrompida' || anterior !== ficha.checkout.assinatura || anterior === assinatura) {
+      throw new Error('Esta ficha não tem uma recuperação pendente para a comparação exibida.');
+    }
+    return executarFicha(rt, ficha, async sig => {
+      const cwd = pasta(rt, ficha);
+      const atual = await lerCheckout(cwd, ficha);
+      const conferirAssinatura = (valor: string) => {
+        if (valor !== assinatura) throw new Error('A pasta mudou desde a comparação. Atualize e revise as alterações novamente.');
+      };
+      conferirAssinatura(atual.assinatura);
+      await git.conferirRetomada(cwd, ficha.base.head, atual.head);
+      const arquivos = await git.arquivosAlterados(cwd, ficha.base, atual);
+      conferirAssinatura((await lerCheckout(pasta(rt, ficha), ficha)).assinatura);
+      sig.throwIfAborted();
+      if (localizar(rt, id).atualizadoEm !== ficha.atualizadoEm) throw new Error('A ficha mudou. Atualize a comparação.');
+      ficha.recuperacoes = [...(ficha.recuperacoes ?? []).slice(-49), {
+        em: Date.now(), anterior, atual: assinatura, commitAnterior: ficha.checkout.head, commitAtual: atual.head
+      }];
+      ficha.checkout = atual;
+      ficha.arquivos = arquivos;
+      if (ficha.verificacao) ficha.verificacao.situacao = 'desatualizada';
+      ficha.aceiteEm = null;
+      salvar(ficha, 'interrompida');
+      return ficha;
+    });
   }
 
   function retomar(rt: ProjetoRuntime, id: string, agenteId: string) {
     const ficha = localizar(rt, id);
     if (ficha.estado !== 'interrompida') throw new Error('A ficha precisa estar interrompida para retomar.');
-    const agente = agenteParaEntrega(rt, agenteId);
+    let agente = agenteParaEntrega(rt, agenteId);
     return operar(rt, ficha, async (sig, iniciou) => {
+      if (agente.escolherIa) agente = await escolherIa(rt, agente.id, sig);
       const atual = await lerCheckout(pasta(rt, ficha), ficha);
       if (atual.assinatura !== ficha.checkout.assinatura) throw new Error('A pasta mudou desde a interrupção. Revise as alterações antes de retomar.');
+      if (ficha.worktree) await git.conferirRetomada(ficha.cwd, ficha.base.head, atual.head);
       sig.throwIfAborted();
       await executarTentativa(rt, ficha, agente, sig, iniciou);
     }, agente.id);
@@ -460,14 +594,19 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
         throw new Error('A aprovação da verificação expirou.');
       }
     }
-    return operar(rt, ficha, async (sig, iniciou) => {
+    return operar(rt, ficha, (sig, iniciou) => executarVerificacao(ficha, sig, cwd, nome, bin, args, iniciou));
+  }
+
+  async function executarVerificacao(ficha: FichaEntrega, sig: AbortSignal, cwd: string, nome: string,
+    bin: string, args: readonly string[], iniciou?: (ficha: FichaEntrega) => void) {
       await atualizarCheckout(ficha);
       sig.throwIfAborted();
       ficha.estado = 'verificando';
+      ficha.motivo = '';
       ficha.aceiteEm = null;
       ficha.verificacao = null;
       salvar(ficha);
-      iniciou(ficha);
+      iniciou?.(ficha);
       const antes = ficha.checkout.assinatura;
       const revisao = ficha.checkout.head;
       const limpa = ficha.checkout.arquivos.length === 0;
@@ -478,7 +617,6 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
         : resultado.codigo === 0 && !sig.aborted ? 'aprovada' : 'falhou' };
       ficha.estado = 'revisao';
       salvar(ficha);
-    });
   }
 
   function desatualizar(ficha: FichaEntrega) {
@@ -488,6 +626,64 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
     ficha.aceiteEm = null;
     salvar(ficha);
   }
+
+  function arquivosPublicos(ficha: FichaEntrega, arquivos: string[]) {
+    const locais = new Set(ficha.preparo?.arquivosLocais);
+    return arquivos.filter(caminho => !locais.has(caminho));
+  }
+
+  async function previa(ficha: FichaEntrega, arquivos: string[]) {
+    const dados = await git.diffRevisao(ficha.cwd, ficha.base, arquivos);
+    return { ...dados, diff: resumoSeguro(dados.diff, 65536) };
+  }
+
+  async function validarLinha(rt: ProjetoRuntime, ficha: FichaEntrega, assinatura: string, comentario: ComentarioEntrega) {
+    if (!ficha.worktree || !['revisao', 'aceita'].includes(ficha.estado)) throw new Error('Aguarde a revisão da tarefa isolada.');
+    const conferir = async () => {
+      const atual = await lerCheckout(pasta(rt, ficha), ficha);
+      if (atual.assinatura !== assinatura) {
+        if (ficha.verificacao?.assinatura !== atual.assinatura) desatualizar(ficha);
+        throw new Error('O código mudou. Atualize a revisão antes de continuar.');
+      }
+      return atual;
+    };
+    const atual = await conferir();
+    const arquivos = arquivosPublicos(ficha, await git.arquivosAlterados(ficha.cwd, ficha.base, atual));
+    if (!arquivos.includes(comentario.arquivo) || !linhaNoDiff((await previa(ficha, arquivos)).diff, comentario)) {
+      throw new Error('A linha escolhida não está na revisão atual.');
+    }
+    await conferir();
+    return atual;
+  }
+
+  function comentar(rt: ProjetoRuntime, id: string, assinatura: string, valor: ComentarioEntrega) {
+    const ficha = localizar(rt, id);
+    const comentario = comentarioEntregaSchema.parse(valor);
+    comentario.texto = resumoSeguro(comentario.texto, 1500).trim();
+    if (!comentario.texto) throw new Error('Escreva um comentário.');
+    if ((ficha.comentarios?.length || 0) >= 100) throw new Error('Limite de 100 comentários nesta ficha.');
+    return executarFicha(rt, ficha, async sig => {
+      const atual = await validarLinha(rt, ficha, assinatura, comentario);
+      sig.throwIfAborted();
+      (ficha.comentarios ??= []).push({ ...comentario, id: randomUUID(), autor: 'Você', em: Date.now(), assinatura, commit: atual.head });
+      salvar(ficha);
+      return ficha;
+    });
+  }
+
+  function ajustar(rt: ProjetoRuntime, id: string, assinatura: string, comentarioId: string) {
+    const ficha = localizar(rt, id);
+    const comentario = ficha.comentarios?.find(item => item.id === comentarioId);
+    if (!comentario || comentario.assinatura !== assinatura) throw new Error('Este comentário não pertence à revisão atual.');
+    const responsavel = agenteParaEntrega(rt, ficha.tentativas.at(-1)?.agenteId || '');
+    return operar(rt, ficha, async (sig, iniciou) => {
+      const agente = responsavel.escolherIa ? await escolherIa(rt, responsavel.id, sig) : responsavel;
+      await validarLinha(rt, ficha, assinatura, comentario);
+      sig.throwIfAborted();
+      await executarTentativa(rt, ficha, agente, sig, iniciou, undefined, comentario);
+    }, responsavel.id);
+  }
+
 
   async function abrir(rt: ProjetoRuntime, id: string) {
     const ficha = localizar(rt, id);
@@ -505,33 +701,88 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
       salvar(ficha, 'preparando');
     }
     if (ficha.estado === 'preparando' || ficha.estado === 'preparoFalhou') return { ficha, diff: '', aviso: '' };
+    // Uma pasta desmontada ou uma branch temporariamente diferente não
+    // devem deixar uma tarefa órfã aparecendo como se ainda estivesse ativa.
+    if (!ativas.has(id) && (ficha.worktree || !rt.rodando) && (ficha.estado === 'executando' || ficha.estado === 'verificando')) {
+      const anterior = ficha.estado;
+      ficha.estado = anterior === 'executando' ? 'interrompida' : 'revisao';
+      ficha.motivo = anterior === 'executando'
+        ? 'O Ayllu fechou durante a execução. Confira a pasta antes de retomar.'
+        : 'O Ayllu fechou durante a verificação. Execute o comando novamente.';
+      const tentativa = ficha.tentativas.at(-1);
+      if (tentativa?.resultado === 'executando') Object.assign(tentativa, { fim: Date.now(), resultado: 'interrompida', resumo: ficha.motivo });
+      ficha.aceiteEm = null;
+      if (ficha.verificacao) ficha.verificacao.situacao = 'desatualizada';
+      salvar(ficha, anterior);
+    }
     let diff = '';
+    let assinatura = '';
+    let recuperacao: { assinatura: string; total: number } | undefined;
+    let podeRetomar = false;
+    let podeCriarCommit = false;
+    let conflitos: { arquivo: string; origem: string; fichaId?: string }[] = [];
+    let commitAtual = ficha.checkout.head;
+    let repositorio = '';
     let aviso = '';
     const ocupada = () => ativas.has(id) || (!ficha.worktree && rt.rodando);
     if (!ocupada()) {
       try {
         const atual = await lerCheckout(pasta(rt, ficha), ficha);
         if (ocupada() || localizar(rt, id).atualizadoEm !== ficha.atualizadoEm) return { ficha: localizar(rt, id), diff: '', aviso: '' };
-        if (ficha.estado === 'executando' || ficha.estado === 'verificando') {
-          const estavaExecutando = ficha.estado === 'executando';
-          ficha.estado = estavaExecutando ? 'interrompida' : 'revisao';
-          ficha.motivo = 'O Ayllu foi encerrado antes de registrar o fim da execução. Confira as alterações preservadas.';
-          const tentativa = ficha.tentativas.at(-1);
-          if (tentativa?.resultado === 'executando') Object.assign(tentativa, { fim: Date.now(), resultado: 'interrompida', resumo: ficha.motivo });
-          ficha.checkout = atual;
-          ficha.arquivos = await git.arquivosAlterados(ficha.cwd, ficha.base, atual);
-          if (ocupada() || localizar(rt, id).atualizadoEm !== ficha.atualizadoEm) return { ficha: localizar(rt, id), diff: '', aviso: '' };
-          salvar(ficha);
+        if (ficha.estado !== 'interrompida' && ficha.verificacao?.assinatura !== atual.assinatura) desatualizar(ficha);
+        const mudou = atual.assinatura !== ficha.checkout.assinatura;
+        const arquivos = arquivosPublicos(ficha, mudou ? await git.arquivosAlterados(ficha.cwd, ficha.base, atual) : ficha.arquivos);
+        const [patch, sobreposicao, origem] = await Promise.all([
+          previa(ficha, arquivos),
+          ficha.worktree && arquivos.length
+            ? git.caminhosEmComum(ficha.worktree.projeto, ficha.base, arquivos, db.fichasParalelas(rt.id, id))
+            : { conflitos: [], aviso: '' },
+          ficha.worktree && arquivos.length ? github.repositorioOrigem(ficha.cwd).catch(() => '') : ''
+        ]);
+        if (ocupada() || localizar(rt, id).atualizadoEm !== ficha.atualizadoEm) return { ficha: localizar(rt, id), diff: '', aviso: '' };
+        repositorio = origem;
+        commitAtual = atual.head;
+        diff = patch.diff;
+        conflitos = sobreposicao.conflitos;
+        aviso = [mudou && 'Há alterações na pasta desde a última evidência registrada. A comparação mostra o conteúdo atual.',
+          patch.aviso, sobreposicao.aviso].filter(Boolean).join(' ');
+        if (ficha.worktree && ['revisao', 'aceita'].includes(ficha.estado)) {
+          assinatura = atual.assinatura;
+          podeCriarCommit = atual.arquivos.length > 0;
         }
-        if (ficha.verificacao?.assinatura !== atual.assinatura) desatualizar(ficha);
-        if (atual.assinatura === ficha.checkout.assinatura) {
-          diff = resumoSeguro(await git.diff(ficha.cwd, ficha.base, ficha.arquivos), 16000);
-        } else aviso = 'Há alterações na pasta desde a última evidência registrada.';
+        podeRetomar = !mudou && ficha.estado === 'interrompida';
+        if (mudou && ficha.worktree && ficha.estado === 'interrompida') {
+          recuperacao = { assinatura: atual.assinatura, total: arquivos.length };
+        }
       } catch (erro) {
         aviso = erro instanceof Error ? resumoSeguro(erro.message, 500) : 'Não foi possível consultar o estado da pasta.';
       }
     }
-    return { ficha, diff, aviso };
+    return { ficha, diff, aviso, conflitos, assinatura, commitAtual, repositorio, recuperacao, podeRetomar, podeCriarCommit };
+  }
+
+  function compararPrs(rt: ProjetoRuntime, id: string, assinatura: string, repositorio: string) {
+    const ficha = localizar(rt, id);
+    const { worktree } = ficha;
+    if (!worktree || !['revisao', 'aceita'].includes(ficha.estado)) throw new Error('Aguarde a revisão da tarefa isolada.');
+    return executarFicha(rt, ficha, async sig => {
+      const limite = AbortSignal.any([sig, AbortSignal.timeout(30_000)]);
+      const conferir = async () => {
+        const atual = await lerCheckout(pasta(rt, ficha), ficha);
+        limite.throwIfAborted();
+        if (atual.assinatura !== assinatura) throw new Error('O código mudou. Atualize a comparação antes de consultar os PRs.');
+        return atual;
+      };
+      const atual = await conferir();
+      const alterados = await git.arquivosAlterados(ficha.cwd, ficha.base, atual);
+      const { nomes, parcial } = selecionarCaminhosRevisao(arquivosPublicos(ficha, alterados));
+      if (!nomes.length) throw new Error('Nenhum arquivo disponível para comparar.');
+      const resultado = await github.compararPrs(ficha.cwd, worktree.origem, worktree.branch, nomes, limite, repositorio);
+      await conferir();
+      if (await github.repositorioOrigem(ficha.cwd, limite) !== repositorio) throw new Error('O repositório de origem mudou. Atualize a comparação.');
+      return { ...resultado, parcial: resultado.parcial || parcial || alterados.length !== nomes.length,
+        assinatura, consultadoEm: Date.now() };
+    });
   }
 
   function aplicarParecer(rt: ProjetoRuntime, id: string, consultaId: string) {
@@ -541,10 +792,29 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
     if (!parecer) throw new Error('Este parecer não tem uma resposta.');
     const agente = agenteParaEntrega(rt, ficha.tentativas.at(-1)?.agenteId || '');
     return operar(rt, ficha, async (sig, iniciou) => {
-      await atualizarCheckout(ficha);
+      const checkout = await lerCheckout(pasta(rt, ficha), ficha);
+      if (parecer.assinatura !== checkout.assinatura) throw new Error('O código mudou. Solicite um novo parecer antes de pedir ajustes.');
       sig.throwIfAborted();
       await executarTentativa(rt, ficha, agente, sig, iniciou, parecer);
     }, agente.id);
+  }
+
+  async function codigoEquipe(rt: ProjetoRuntime, fichaId?: string) {
+    const projeto = pasta(rt);
+    const ficha = fichaId ? localizar(rt, fichaId) : undefined;
+    if (ficha) pasta(rt, ficha);
+    const codigo = await lerCodigoEquipe(projeto, ficha);
+    if (pasta(rt) !== projeto) throw new Error('Projeto alterado.');
+    const fichas = db.listarFichasEntrega(rt.id).flatMap(({ id, agenteId, branchIsolada }) =>
+      agenteId && branchIsolada && /^run_[a-f0-9-]{36}$/.test(id) ? [{ id, agenteId, branch: branchIsolada }] : []);
+    return { ...codigo, fichas };
+  }
+
+  async function githubEquipe(rt: ProjetoRuntime, esperado: string) {
+    const projeto = pasta(rt);
+    const dados = await github.consultarEquipe(projeto, esperado);
+    if (pasta(rt) !== projeto) throw new Error('Projeto alterado.');
+    return dados;
   }
 
   async function pastaDaEntrega(rt: ProjetoRuntime, id: string) {
@@ -577,12 +847,13 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
     return resumoSeguro(ficha.pedido.split(/\r?\n/)[0] || 'Entrega Ayllu', 100).trim() || 'Entrega Ayllu';
   }
 
-  function criarCommit(rt: ProjetoRuntime, id: string) {
+  function criarCommit(rt: ProjetoRuntime, id: string, assinatura?: string) {
     const ficha = localizar(rt, id);
     if (!ficha.worktree || !['revisao', 'aceita'].includes(ficha.estado)) throw new Error('Conclua o trabalho na worktree antes de criar um commit.');
     return executarFicha(rt, ficha, async sig => {
       const cwd = pasta(rt, ficha);
       const checkout = await lerCheckout(cwd, ficha);
+      if (assinatura && checkout.assinatura !== assinatura) throw new Error('A pasta mudou desde a comparação. Confira as alterações antes de criar o commit.');
       if (!checkout.arquivos.length) throw new Error('A worktree está limpa. Execute a verificação do commit atual.');
       sig.throwIfAborted();
       await git.criarCommit(cwd, tituloFicha(ficha), ficha.preparo?.arquivosLocais);
@@ -672,7 +943,8 @@ export function criarServicoEntregas({ db, orquestrador, git, github, executor, 
     return Promise.allSettled(operacoes);
   }
 
-  return { iniciar, agendar, cancelarAgendamento, verificarAgendamentos, repetirPreparo, retomar, verificar, abrir, aceitar,
-    cancelar, pastaDaEntrega, criarCommit, prepararPr, publicarPr, consultarPr, pedirParecer, aplicarParecer, especialistas, encerrar,
+  return { exigirAprovacao, iniciar, agendar, cancelarAgendamento, verificarAgendamentos, repetirPreparo, confirmarRecuperacao, retomar, verificar, abrir, comentar, ajustar, compararPrs, aceitar,
+    cancelar, pastaDaEntrega, codigoEquipe, githubEquipe, criarCommit, prepararPr, publicarPr, consultarPr, pedirParecer, aplicarParecer, especialistas, encerrar,
+    emExecucao: (projetoId: string) => [...ativas.values()].some(item => item.projetoId === projetoId),
     listar: (rt: ProjetoRuntime) => db.listarFichasEntrega(rt.id), agentes };
 }

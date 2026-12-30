@@ -19,7 +19,7 @@ function normalizarQuebrasTty(texto) {
 
 export function criarTerminal({
   configurar, confirmar, esc, retrato,
-  aoMudarEstado, aoSelecionarAgente, aoDefinirCliAgente
+  aoMudarEstado, aoSelecionarAgente, aoDefinirCliAgente, aoIsolar
 }) {
   const bridge = window.aylluBridge?.terminal;
   const el = id => document.getElementById('cli-' + id);
@@ -64,12 +64,13 @@ export function criarTerminal({
     return conta.cliId || Object.keys(perfis).find(k => perfis[k].aliases?.includes(conta.comando)) || '';
   }
 
-  function cliPreferidaAgente(agObj, p = projeto) {
-    const daConta = agObj && cliIdDaConta(contasAtuais[agObj.conta]);
-    if (daConta && clisConectadas.includes(daConta)) return daConta;
-    const doLider = cliIdDaConta(contasAtuais[agentePadraoProjeto(p)?.conta]);
-    if (doLider && clisConectadas.includes(doLider)) return doLider;
-    return clisConectadas[0] || '';
+  function cliPreferidaAgente(agObj) {
+    const conta = agObj && contasAtuais[agObj.conta];
+    if (conta) {
+      const id = cliIdDaConta(conta);
+      return clisConectadas.includes(id) ? id : '';
+    }
+    return clisConectadas.length === 1 ? clisConectadas[0] : '';
   }
 
   function clisOrdenadasParaAgente(agObj) {
@@ -83,7 +84,15 @@ export function criarTerminal({
     return chaveSlot(projeto.id, agenteSelecionado()?.id);
   }
 
-  const atual = () => sessoes.get(slotAtual());
+  // O terminal interativo continua disponível quando o mesmo agente recebe uma tarefa.
+  const slotTarefa = (projetoId, agenteId) => chaveSlot(projetoId, agenteId) + '\0tarefa';
+  const sessaoEscolhida = new Map();
+  function atual() {
+    const slot = slotAtual();
+    const escolhida = sessoes.get(sessaoEscolhida.get(projeto?.id));
+    if (escolhida && escolhida.agenteId === agenteSelecionado()?.id) return escolhida;
+    return sessoes.get(slot) || sessoes.get(slotTarefa(projeto?.id, agenteSelecionado()?.id));
+  }
   const ativo = s => sessoes.get(s.slot) === s;
 
   function nomeSalaAgente(agObj, p = projeto) {
@@ -96,7 +105,7 @@ export function criarTerminal({
     if (!sel) return;
     const s = atual();
     // Só exibe a setinha de troca no topo DEPOIS que o terminal já está aberto.
-    if (!bridge || !projeto || !agObj || !s) {
+    if (!bridge || !projeto || !agObj || !s || s.delegada) {
       sel.hidden = true;
       return;
     }
@@ -117,8 +126,7 @@ export function criarTerminal({
   el('agent-cli')?.addEventListener('change', async e => {
     const novoCliId = e.target.value;
     const agObj = agenteSelecionado();
-    if (!projeto || !agObj || !novoCliId) return;
-    if (novoCliId !== 'shell') aoDefinirCliAgente?.(agObj.id, novoCliId);
+    if (!projeto || !agObj || !novoCliId || atual()?.delegada) return;
     const s = atual();
     if (!s || s.cliId === novoCliId) {
       chave = '';
@@ -136,6 +144,8 @@ export function criarTerminal({
         return;
       }
     }
+    if (atual() !== s || !ativo(s)) return;
+    if (novoCliId !== 'shell') aoDefinirCliAgente?.(agObj.id, novoCliId);
     if (!s.delegada) {
       try { await bridge.fechar(s.id); } catch {}
     }
@@ -163,8 +173,13 @@ export function criarTerminal({
     const sala = nomeSalaAgente(agObj);
     const papel = agObj ? (agObj.especializacao || PAPEIS_CURTOS[agObj.papel] || agObj.papel) : '';
     const s = atual();
-    const estadoTxt = s?.trabalhando ? 'Trabalhando…' : [papel, sala].filter(Boolean).join(' · ');
-    el('agent-sub').textContent = estadoTxt || projeto.nome || '';
+    const detalhe = sala && (sala.includes(papel) || agObj?.nome === papel) ? sala : [papel, sala].filter(Boolean).join(' · ');
+    const estadoTxt = s?.tarefa ? s.tarefa.resumo : s?.trabalhando ? 'Trabalhando…' : detalhe;
+    const sub = el('agent-sub');
+    sub.setAttribute('role', 'status');
+    const texto = estadoTxt || projeto.nome || '';
+    if (sub.textContent !== texto) sub.textContent = texto;
+    sub.title = texto;
     head.dataset.trabalhando = s?.trabalhando ? 'true' : 'false';
   }
 
@@ -178,14 +193,15 @@ export function criarTerminal({
       barra.replaceChildren();
       return;
     }
-    const selId = agenteSelecionado()?.id || '__projeto__';
+    const selecionada = atual();
     barra.hidden = false;
     barra.replaceChildren(...abertas.map(s => {
       const agObj = agentesDoProjeto().find(a => a.id === s.agenteId);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.role = 'tab';
-      const isAtiva = (s.agenteId || '__projeto__') === selId;
+      const isAtiva = s === selecionada;
+      btn.dataset.tipo = s.delegada ? 'tarefa' : 'terminal';
       btn.className = 'cli-session-pill' + (isAtiva ? ' ativa' : '');
       btn.setAttribute('aria-selected', String(isAtiva));
       if (s.agenteId) btn.dataset.sessaoAgente = s.agenteId;
@@ -201,13 +217,17 @@ export function criarTerminal({
       }
       const lbl = document.createElement('span');
       lbl.textContent = agObj?.nome || s.nome;
+      if (s.delegada) btn.insertAdjacentHTML('beforeend', icone('workflow', 13));
       const dot = document.createElement('i');
       dot.className = 'cli-session-dot';
       dot.setAttribute('aria-hidden', 'true');
       btn.append(lbl, dot);
       btn.title = `${agObj?.nome || s.nome} · ${s.nome}${s.trabalhando ? ' (trabalhando)' : ''}`;
+      if (s.tarefa?.estado === 'erro' || s.tarefa?.estado === 'desconectada') btn.dataset.estado = 'erro';
+      if (s.tarefa) btn.title = [lbl.textContent, s.nome, s.tarefa.resumo].join(' · ');
+      btn.setAttribute('aria-label', btn.title);
       btn.onclick = () => {
-        if (s.agenteId) selecionarAgente(s.agenteId, { autoAbrir: false, notificar: true });
+        if (s.agenteId) selecionarAgente(s.agenteId, { autoAbrir: false, notificar: true, slot: s.slot });
       };
       return btn;
     }));
@@ -239,8 +259,6 @@ export function criarTerminal({
     renderizarBarraSessoes();
     const s = atual();
     if (s) s.concluiu = false;
-    const temAlgumaNoProjeto = [...sessoes.values()].some(x => x.projetoId === projeto?.id);
-    el('tab').classList.toggle('sessao-aberta', temAlgumaNoProjeto);
     el('tools').hidden = screen.hidden = !s;
     el('welcome').hidden = !!s;
     for (const aberta of sessoes.values()) aberta.node.hidden = aberta !== s;
@@ -249,9 +267,12 @@ export function criarTerminal({
       const marca = s.cliId === 'shell' ? icone('terminal', 15) : (s.cliId ? aiIcon(s.cliId, 15) : '');
       el('running').innerHTML = marca + '<span>' + esc(s.nome + tagModo) + '</span>';
       el('running').title = `${s.nomeAgente ? s.nomeAgente + ' · ' : ''}${s.nome} (${s.pasta})`;
-      el('cwd').textContent = caminhoCurto(s.pasta);
-      el('cwd').title = s.pasta;
-      el('close').textContent = s.delegada && !s.trabalhando ? 'Fechar' : 'Encerrar';
+      const escopo = s.delegada ? '' : 'Pasta compartilhada · ';
+      el('cwd').textContent = escopo + caminhoCurto(s.pasta);
+      el('cwd').title = escopo + s.pasta;
+      // A saída delegada é de leitura. Fechar a aba não cancela o processo remoto.
+      el('close').hidden = s.delegada && s.trabalhando;
+      el('close').textContent = s.delegada ? 'Fechar' : 'Encerrar';
       requestAnimationFrame(() => {
         if (s.node.clientWidth && s.node.clientHeight) s.fit?.fit();
       });
@@ -264,13 +285,19 @@ export function criarTerminal({
     el('path').title = projeto.pasta;
     const git = projeto.gitInfo;
     el('branch').hidden = !git?.branch;
-    el('branch').innerHTML = icone('gitBranch', 14) + esc(git?.branch);
+    el('branch').title = git?.branch || '';
+    el('branch').innerHTML = icone('gitBranch', 14) + '<span>' + esc(git?.branch || '') + '</span>';
     const invalida = !projeto.pastaValida;
+    el('compartilhada').hidden = invalida;
+    el('isolar').hidden = invalida || !aoIsolar;
+    el('isolar').onclick = () => aoIsolar({ agenteId: agObj?.papel === 'codador' ? agObj.id : '', pedido: '' });
     const ordenadas = clisOrdenadasParaAgente(agObj);
+    const escolher = ordenadas.length > 1 && !cliPreferidaAgente(agObj);
     el('title').textContent = invalida
       ? 'Pasta indisponível'
-      : (agObj ? `Terminal de ${agObj.nome}` : 'Abrir terminal');
+      : escolher ? 'Escolha uma IA' : (ordenadas.length ? 'Iniciar sessão' : 'Terminal local');
     const lista = el('agents');
+    lista.classList.toggle('escolher-ia', escolher);
     lista.replaceChildren();
     if (invalida) {
       const btn = document.createElement('button');
@@ -287,42 +314,49 @@ export function criarTerminal({
         // O nome e a marca acionam o mesmo botão, sem criar outra parada de teclado.
         const rotulo = document.createElement('label');
         rotulo.htmlFor = i ? 'cli-start-' + id : 'cli-start';
-        rotulo.innerHTML = (shell ? icone('terminal', 18) : aiIcon(id, 19)) + esc(nome);
+        const detalhe = shell ? 'Shell do sistema' : !i && !escolher && agObj ? 'Padrão do agente' : '';
+        rotulo.innerHTML = (shell ? icone('terminal', 19) : aiIcon(id, 19))
+          + '<span><span>' + esc(nome) + '</span>' + (detalhe ? '<small>' + detalhe + '</small>' : '') + '</span>';
         row.append(rotulo);
-        const acao = (label, retomar) => {
+        const acao = retomar => {
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.textContent = label;
-          btn.setAttribute('aria-label', label + ' · ' + nome);
+          btn.innerHTML = icone(retomar ? 'clock' : 'play', 13) + '<span>' + (retomar ? 'Retomar' : 'Iniciar') + '</span>';
+          btn.setAttribute('aria-label', (retomar ? 'Retomar' : 'Iniciar terminal') + ' · ' + nome);
           btn.title = retomar ? 'Escolher uma conversa anterior no ' + nome
             : shell ? 'Abrir shell do sistema nesta pasta (suporta seus aliases como codex2)'
             : 'Iniciar ' + nome + ' como ' + (agObj?.nome || 'agente');
           btn.disabled = abrindo.has(slot);
           btn.onclick = () => {
-            if (!shell && agObj && cliPreferidaAgente(agObj) !== id) aoDefinirCliAgente?.(agObj.id, id);
+            if (!shell && agObj && cliIdDaConta(contasAtuais[agObj.conta]) !== id) aoDefinirCliAgente?.(agObj.id, id);
             void abrir(id, retomar, agObj?.id);
           };
           row.append(btn);
           return btn;
         };
-        if (id === 'codex' || id === 'claude') acao('Retomar', true);
-        const nova = acao('Iniciar terminal', false);
+        if (id === 'codex' || id === 'claude') acao(true);
+        const nova = acao(false);
         nova.className = 'cli-new';
         nova.id = rotulo.htmlFor;
         rotulo.title = nova.title;
         lista.append(row);
       }
     }
-    const sala = nomeSalaAgente(agObj);
-    const textoPrompt = agObj?.promptSistema || agObj?.prompt || '';
-    const resumoPrompt = textoPrompt ? ` “${textoPrompt.slice(0, 110)}${textoPrompt.length > 110 ? '…' : ''}”` : '';
-    el('note').textContent = avisos.get(slot) || (invalida
-      ? 'Confira se a pasta mudou de lugar.'
-      : agObj?.papel === 'lider'
-        ? `Diretor conectado à equipe do Ayllu: ele só aciona os especialistas necessários em segundo plano. Use “Terminal” para rodar comandos ou aliases próprios (ex.: codex2).${resumoPrompt}`
-        : agObj
-          ? `Perfil de ${agObj.nome}${sala ? ' (' + sala + ')' : ''}. Clique no nome da IA para iniciar o terminal ou em “Terminal” para abrir o shell do sistema.${resumoPrompt}`
-          : 'Escolha uma CLI conectada ou abra o Terminal do sistema nesta pasta.');
+    const nota = el('note');
+    const aviso = avisos.get(slot) || (invalida ? 'Confira se a pasta mudou de lugar.' : '');
+    nota.classList.toggle('cli-aviso', !!aviso);
+    if (aviso) {
+      nota.textContent = aviso;
+    } else if (!ordenadas.length) {
+      const conectar = document.createElement('button');
+      conectar.type = 'button';
+      conectar.textContent = 'Conectar IA';
+      conectar.onclick = () => configurar('pane-motores');
+      nota.replaceChildren('Nenhuma CLI de IA conectada. ', conectar);
+    } else {
+      nota.textContent = escolher ? 'A IA escolhida será o padrão deste agente no projeto.'
+        : agObj?.papel === 'lider' ? 'O Diretor pode delegar tarefas aos especialistas da equipe.' : '';
+    }
   }
 
   function atualizarContexto() {
@@ -333,19 +367,20 @@ export function criarTerminal({
     const contexto = el('context');
     const linhas = [];
     if (agObj) {
-      const sub = agObj.papel === 'lider'
-        ? 'Peça uma entrega ao Diretor: ele delega em segundo plano apenas aos especialistas necessários'
-        : 'Personalizar instruções, modelo e setor deste agente';
-      linhas.push(['users', `Perfil · ${agObj.nome}`, sub, () => configurar('pane-agentes', agObj.id)]);
+      linhas.push(['sliders', 'Perfil do agente', 'Instruções, modelo e setor', () => configurar('pane-agentes', agObj.id)]);
     }
     if (alterados) linhas.push(['fileCode', 'Alterações locais', alterados === 30 ? '30 ou mais alterações' : alterados + (alterados === 1 ? ' alteração' : ' alterações'), () => configurar('pane-git')]);
     if (head) linhas.push(['gitBranch', 'Último commit', head.msg, () => configurar('pane-git')]);
     const html = linhas.map(([ico, legenda, valor]) =>
-      '<button type="button">' + icone(ico,16) + '<span><small>' + esc(legenda) + '</small>' + esc(valor) + '</span>' + icone('chevronRight',14) + '</button>').join('');
-    if (chaveContexto === html) return;
-    chaveContexto = html;
+      '<button type="button">' + icone(ico,16) + '<span>' + esc(legenda) + '<small>' + esc(valor) + '</small></span>' + icone('chevronRight',14) + '</button>').join('');
+    const chaveAtual = JSON.stringify([agObj?.id, html]);
+    if (chaveContexto === chaveAtual) return;
+    chaveContexto = chaveAtual;
     contexto.innerHTML = html;
-    Array.from(contexto.children).forEach((btn, i) => { btn.onclick = linhas[i][3]; });
+    Array.from(contexto.children).forEach((btn, i) => {
+      btn.title = linhas[i][2];
+      btn.onclick = linhas[i][3];
+    });
   }
 
   function sincronizar(p, contas, catalogo, projetosLista) {
@@ -361,10 +396,9 @@ export function criarTerminal({
         remover(s);
       }
     }
-    clisConectadas = [...new Set(Object.values(contasAtuais).filter(c => c.adapter === 'cli').map(c =>
+    clisConectadas = [...new Set(Object.values(contasAtuais).filter(c => c.adapter === 'cli' && c.pronta !== false).map(c =>
       cliIdDaConta(c)
     ).filter(id => Object.hasOwn(perfis, id)))];
-    el('tab').hidden = !p;
     const agSel = agenteSelecionado(p);
     const nova = JSON.stringify([
       p?.id, p?.pasta, p?.pastaValida, p?.gitInfo?.branch, clisConectadas,
@@ -390,6 +424,7 @@ export function criarTerminal({
     s.term?.dispose();
     s.node?.remove();
     sessoes.delete(s.slot);
+    if (sessaoEscolhida.get(s.projetoId) === s.slot) sessaoEscolhida.delete(s.projetoId);
     if (aviso) avisos.set(s.slot, aviso);
     if (projeto?.id === s.projetoId) exibir();
     aoMudarEstado?.();
@@ -398,8 +433,8 @@ export function criarTerminal({
   el('close').onclick = async () => {
     const s = atual();
     if (!s) return;
-    if (s.delegada && !s.trabalhando) {
-      remover(s);
+    if (s.delegada) {
+      if (!s.trabalhando) remover(s);
       return;
     }
     const alvo = s.nomeAgente ? `${s.nome} de ${s.nomeAgente}` : s.nome;
@@ -427,7 +462,7 @@ export function criarTerminal({
       fontSize: 13.5, lineHeight: 1.24, fontFamily: 'Menlo, Consolas, monospace',
       allowTransparency: true,
       cursorBlink: true, cursorStyle: 'bar', scrollback: 5000,
-      theme: { background: 'rgba(0, 0, 0, 0)', foreground: '#ececef', cursor: '#fafafa', selectionBackground: 'rgba(120, 140, 175, 0.36)' }
+      theme: { background: 'rgba(0, 0, 0, 0)', foreground: '#f0f0ef', cursor: '#f5bf74', selectionBackground: 'rgba(245, 191, 116, 0.24)' }
     });
     const fit = new FitAddon();
     const node = document.createElement('div');
@@ -442,12 +477,7 @@ export function criarTerminal({
     const agObj = (agIdExplicito && agentesDoProjeto().find(a => a.id === agIdExplicito)) || agenteSelecionado();
     const agenteId = agObj?.id;
     const slot = chaveSlot(projetoId, agenteId);
-    const anterior = sessoes.get(slot);
-    if (anterior) {
-      if (!anterior.delegada) return;
-      remover(anterior);
-    }
-    if (abrindo.has(slot)) return;
+    if (sessoes.has(slot) || abrindo.has(slot)) return;
     abrindo.add(slot);
     avisos.delete(slot);
     exibir();
@@ -507,7 +537,7 @@ export function criarTerminal({
   // Recebe execuções delegadas pelo Diretor (ayllu-equipe) em segundo plano sem roubar a tela atual
   const filaDelegada = new Map();
   async function garantirSessaoDelegada(evento, prjAlvo) {
-    const slot = chaveSlot(evento.projetoId, evento.agenteId);
+    const slot = slotTarefa(evento.projetoId, evento.agenteId);
     const existente = sessoes.get(slot);
     if (existente) return existente;
     if (filaDelegada.has(slot)) return filaDelegada.get(slot);
@@ -515,7 +545,6 @@ export function criarTerminal({
     const promessa = (async () => {
       const [{ Terminal }, { FitAddon }] = await carregarXterm();
       const agObj = prjAlvo.agentes?.find(a => a.id === evento.agenteId);
-      const cliId = cliPreferidaAgente(agObj, prjAlvo);
       const { term, fit, node, observer } = criarInstanciaXterm(Terminal, FitAddon);
       const s = {
         id: 'delegada-' + evento.execucaoId,
@@ -524,13 +553,13 @@ export function criarTerminal({
         agenteId: evento.agenteId,
         nomeAgente: agObj?.nome || evento.agente || '',
         pasta: prjAlvo.pasta,
-        cliId,
-        nome: evento.motor || perfis[cliId]?.nome || 'Agente',
+        cliId: '',
+        nome: evento.motor || 'Agente',
         delegada: true,
         execucaoIdAtual: '',
         viuResposta: false,
         term, fit, observer, node,
-        trabalhando: true, aguardandoResposta: false, bytesTurno: 0, concluiu: false, timerOcioso: null
+        trabalhando: false, concluiu: false
       };
       sessoes.set(slot, s);
       // Nunca muda agentePorProjeto: mantém o usuário na tela em que ele está (ex.: Diretor)!
@@ -539,13 +568,17 @@ export function criarTerminal({
       term.open(node);
       observer.observe(node);
       if (!node.hidden && node.clientWidth && node.clientHeight) fit.fit();
-      term.onData(data => {
-        if (!s.trabalhando && (data.includes('\r') || data.includes('\n')) && s.cliId && clisConectadas.includes(s.cliId)) {
+      // Só o Enter explícito assume o terminal. Uma colagem multilinha não deve disparar a CLI.
+      term.onKey(({ domEvent: tecla }) => {
+        if (s.tarefa?.estado !== 'ok' || atual() !== s || tecla.key !== 'Enter'
+          || tecla.repeat || tecla.altKey || tecla.ctrlKey || tecla.metaKey || tecla.shiftKey) return;
+        const terminal = sessoes.get(chaveSlot(s.projetoId, s.agenteId));
+        if (terminal) selecionarAgente(s.agenteId, { slot: terminal.slot });
+        else if (s.cliId && clisConectadas.includes(s.cliId)) {
+          remover(s);
           void abrir(s.cliId, false, s.agenteId, { continuar: true, focarTela: true });
         }
       });
-      if (projeto?.id === evento.projetoId) exibir();
-      aoMudarEstado?.();
       return s;
     })().finally(() => filaDelegada.delete(slot));
 
@@ -558,10 +591,13 @@ export function criarTerminal({
     const prjAlvo = (projeto?.id === evento.projetoId ? projeto : null) || listaProjetos.find(x => x.id === evento.projetoId);
     if (!prjAlvo) return;
     const s = await garantirSessaoDelegada(evento, prjAlvo);
-    if (!s) return;
+    if (!s || !ativo(s)) return;
 
-    if (evento.tipo === 'inicio') {
+    if (evento.tipo === 'inicio' || !s.execucaoIdAtual) {
       s.execucaoIdAtual = evento.execucaoId;
+      s.cliId = clisConectadas.find(id => perfis[id]?.nome === evento.motor) || '';
+      const titulo = (evento.tarefaDelegada || evento.etapa || 'Tarefa').trim().split('\n')[0].slice(0, 240);
+      s.tarefa = { titulo, inicio: evento.inicio, runId: evento.runId, estado: 'em-curso', resumo: 'Em execução · ' + titulo };
       s.viuResposta = false;
       s.nome = evento.motor || s.nome;
       definirTrabalhando(s, true);
@@ -570,7 +606,14 @@ export function criarTerminal({
         s.term.write(`\x1b[37m  ${normalizarQuebrasTty(evento.tarefaDelegada)}\x1b[0m\r\n\r\n`);
       }
       if (projeto?.id === evento.projetoId) exibir();
-    } else if (evento.tipo === 'comando' && s.delegada) {
+    }
+    if (s.execucaoIdAtual !== evento.execucaoId) return;
+    if (s.tarefa.estado === 'desconectada' && evento.tipo !== 'fim') {
+      s.tarefa.estado = 'em-curso';
+      s.tarefa.resumo = 'Em execução · ' + s.tarefa.titulo;
+      definirTrabalhando(s, true);
+    }
+    if (evento.tipo === 'comando') {
       s.term.write(`\x1b[90m$ ${normalizarQuebrasTty(evento.texto)}\x1b[0m\r\n`);
     } else if (evento.tipo === 'resposta') {
       s.viuResposta = true;
@@ -585,9 +628,15 @@ export function criarTerminal({
     } else if (evento.tipo === 'stderr') {
       s.term.write(`\x1b[33m${normalizarQuebrasTty(evento.texto)}\x1b[0m`);
     } else if (evento.tipo === 'fim') {
+      if (evento.resumoEntrega && !s.viuResposta) s.term.write(normalizarQuebrasTty(evento.resumoEntrega));
+      const resultado = evento.estado === 'ok' ? 'Concluída' : evento.estado === 'cancelado' ? 'Interrompida' : 'Falhou';
+      s.tarefa.estado = evento.estado;
+      s.tarefa.resumo = resultado + ' · ' + s.tarefa.titulo;
       if (evento.estado === 'ok') {
         s.term.write('\r\n\r\n\x1b[1;32m✓ Entrega concluída e enviada ao Diretor\x1b[0m');
-        if (s.cliId && clisConectadas.includes(s.cliId)) {
+        if (sessoes.has(chaveSlot(s.projetoId, s.agenteId))) {
+          s.term.write(' (Enter para voltar ao seu terminal)');
+        } else if (s.cliId && clisConectadas.includes(s.cliId)) {
           s.term.write(' \x1b[90m(Enter para assumir terminal interativo)\x1b[0m');
         }
         s.term.write('\r\n');
@@ -600,11 +649,24 @@ export function criarTerminal({
     }
   }
 
-  function selecionarAgente(agenteId, { autoAbrir = false, notificar = false } = {}) {
+  function desconectarTarefas() {
+    for (const s of sessoes.values()) {
+      if (s.tarefa?.estado !== 'em-curso') continue;
+      s.tarefa.estado = 'desconectada';
+      s.tarefa.resumo = 'Conexão perdida · ' + s.tarefa.titulo;
+      definirTrabalhando(s, false);
+    }
+    if (atual()?.delegada) exibir();
+  }
+
+  function selecionarAgente(agenteId, { autoAbrir = false, notificar = false, slot } = {}) {
     if (!bridge || !projeto) return;
     const agObj = agentesDoProjeto().find(a => a.id === agenteId);
     if (!agObj) return;
     agentePorProjeto.set(projeto.id, agObj.id);
+    const tarefa = sessoes.get(slotTarefa(projeto.id, agObj.id));
+    const preferida = tarefa?.trabalhando || tarefa?.concluiu ? tarefa.slot : chaveSlot(projeto.id, agObj.id);
+    sessaoEscolhida.set(projeto.id, slot || preferida);
     chave = '';
     chaveContexto = '';
     exibir();
@@ -613,6 +675,7 @@ export function criarTerminal({
     const existente = atual();
     if (existente) {
       requestAnimationFrame(() => {
+        if (atual() !== existente || !ativo(existente)) return;
         existente.fit?.fit();
         existente.term.focus();
       });
@@ -629,14 +692,14 @@ export function criarTerminal({
     sincronizar,
     selecionarAgente,
     receberExecucaoDelegada,
+    desconectarTarefas,
     cliPreferidaAgente,
     clisDisponiveis: () => clisConectadas.map(id => ({ id, nome: perfis[id]?.nome || id })),
     agenteAtivoId: () => agenteSelecionado()?.id || '',
-    temSessao: projetoId => [...sessoes.values()].some(s => s.projetoId === projetoId),
     qtdSessoesProjeto: projetoId => [...sessoes.values()].filter(s => s.projetoId === projetoId).length,
+    tarefaAgente: (projetoId, agenteId) => sessoes.get(slotTarefa(projetoId, agenteId))?.tarefa,
     temSessaoAgente: agenteId => [...sessoes.values()].some(s => s.agenteId === agenteId),
     trabalhandoAgente: agenteId => [...sessoes.values()].some(s => s.agenteId === agenteId && s.trabalhando),
-    disponivel: () => Boolean(bridge && (atual() || clisConectadas.length || projeto)),
     focar: () => atual() ? atual().term.focus() : el('agents').querySelector('.cli-new,button:only-child')?.focus()
   };
 }

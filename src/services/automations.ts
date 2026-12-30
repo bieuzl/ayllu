@@ -1,8 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import type { AgenteRuntime, ProjetoRuntime } from './project-runtime.js';
+import { sanitizarTexto } from '../logging/logger.js';
+import { ehValorEncriptado, type CofreSegredos } from '../security/secretVault.js';
+import type { AgenteRuntime, ContaRuntime, ProjetoRuntime } from './project-runtime.js';
 
 export interface AutomacaoAgendada {
   id: string;
@@ -13,6 +15,8 @@ export interface AutomacaoAgendada {
   tarefa: string;
   ativa: boolean;
   criadaEm: number;
+  ativadaEm?: number;
+  destino?: string;
   ultimaExecucaoEm: number | null;
   ultimoStatus: 'ok' | 'erro' | 'executando' | null;
   ultimoResumo: string;
@@ -27,12 +31,24 @@ export const automacaoCriarSchema = z.object({
   ativa: z.boolean().optional()
 });
 
+const automacoesEmDisco = z.array(automacaoCriarSchema.extend({
+  id: z.string().min(1),
+  cron: automacaoCriarSchema.shape.cron.refine(validarExpressaoCron),
+  ativa: z.boolean(),
+  criadaEm: z.int().nonnegative(),
+  ativadaEm: z.int().nonnegative().optional(),
+  destino: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  ultimaExecucaoEm: z.int().nonnegative().nullable(),
+  ultimoStatus: z.enum(['ok', 'erro', 'executando']).nullable(),
+  ultimoResumo: z.string()
+}));
+
 function parsearCampoCron(campo: string, min: number, max: number): Set<number> | null {
   const valores = new Set<number>();
   const partes = campo.split(',');
   for (const parte of partes) {
     const p = parte.trim();
-    if (!p) return null;
+    if (!/^(?:\*|\d+(?:-\d+)?)(?:\/\d+)?$/.test(p)) return null;
     const [base = '', passoStr] = p.split('/');
     const passo = passoStr !== undefined ? Number(passoStr) : 1;
     if (!base || !Number.isInteger(passo) || passo < 1) return null;
@@ -59,38 +75,53 @@ function parsearCampoCron(campo: string, min: number, max: number): Set<number> 
   return valores.size ? valores : null;
 }
 
-export function validarExpressaoCron(expr: string): boolean {
+function compilarCron(expr: string) {
   const [c0, c1, c2, c3, c4, ...extra] = String(expr || '').trim().split(/\s+/);
-  if (extra.length || !c0 || !c1 || !c2 || !c3 || !c4) return false;
-  return parsearCampoCron(c0, 0, 59) !== null
-    && parsearCampoCron(c1, 0, 23) !== null
-    && parsearCampoCron(c2, 1, 31) !== null
-    && parsearCampoCron(c3, 1, 12) !== null
-    && parsearCampoCron(c4, 0, 7) !== null;
-}
-
-export function correspondeCron(expr: string, data: Date): boolean {
-  const [c0, c1, c2, c3, c4, ...extra] = String(expr || '').trim().split(/\s+/);
-  if (extra.length || !c0 || !c1 || !c2 || !c3 || !c4) return false;
+  if (extra.length || !c0 || !c1 || !c2 || !c3 || !c4) return null;
   const min = parsearCampoCron(c0, 0, 59);
   const hora = parsearCampoCron(c1, 0, 23);
   const diaMes = parsearCampoCron(c2, 1, 31);
   const mes = parsearCampoCron(c3, 1, 12);
   const diaSem = parsearCampoCron(c4, 0, 7);
-  if (!min || !hora || !diaMes || !mes || !diaSem) return false;
+  if (!min || !hora || !diaMes || !mes || !diaSem) return null;
 
-  const dow = data.getDay(); // 0 = domingo .. 6 = sábado
-  const dowOk = diaSem.has(dow) || (dow === 0 && diaSem.has(7));
-  return min.has(data.getMinutes())
+  return (data: Date) => min.has(data.getMinutes())
     && hora.has(data.getHours())
     && diaMes.has(data.getDate())
     && mes.has(data.getMonth() + 1)
-    && dowOk;
+    && (diaSem.has(data.getDay()) || (data.getDay() === 0 && diaSem.has(7)));
+}
+
+export function validarExpressaoCron(expr: string): boolean {
+  return compilarCron(expr) !== null;
+}
+
+export function correspondeCron(expr: string, data: Date): boolean {
+  return compilarCron(expr)?.(data) ?? false;
+}
+
+const minuto = 60_000;
+const tolerancia = 10 * minuto;
+const limiteSimultaneas = 3;
+
+// Na volta do repouso, consolida vários horários vencidos em uma única execução.
+// Um horário iniciado antes da criação, reativação ou última execução não é elegível.
+function pendente(item: AutomacaoAgendada, agora: number) {
+  const desde = Math.max(item.criadaEm, item.ativadaEm ?? 0, (item.ultimaExecucaoEm ?? -1) + 1, agora - tolerancia);
+  const corresponde = compilarCron(item.cron);
+  if (!corresponde) return false;
+  for (let t = agora - agora % minuto; t >= desde; t -= minuto) {
+    if (corresponde(new Date(t))) return true;
+  }
+  return false;
 }
 
 interface DependenciasAutomacoes {
   dataDir: string;
+  vault?: Pick<CofreSegredos, 'encrypt' | 'decrypt'>;
   PROJETOS: ReadonlyMap<string, ProjetoRuntime>;
+  limiteDiario?: () => boolean;
+  contaAtual?: (agente: AgenteRuntime) => ContaRuntime | undefined;
   executarAgente: (
     rt: ProjetoRuntime,
     agente: AgenteRuntime,
@@ -103,51 +134,92 @@ interface DependenciasAutomacoes {
 
 export function criarServicoAutomacoes({
   dataDir,
+  vault,
   PROJETOS,
+  contaAtual,
+  limiteDiario,
   executarAgente,
   aoAlterar,
   agora = () => new Date()
 }: DependenciasAutomacoes) {
   const arquivo = path.join(dataDir, 'automacoes.json');
-  const emExecucao = new Set<string>();
-  const ultimoMinutoDisparado = new Map<string, string>();
+  const emExecucao = new Set<AutomacaoAgendada>();
+  let arquivoInvalido = false;
+  let encerrado = false;
   let lista: AutomacaoAgendada[] = carregar();
 
   function carregar(): AutomacaoAgendada[] {
     try {
-      if (!fs.existsSync(arquivo)) return [];
-      const raw = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
-      if (!Array.isArray(raw)) return [];
-      return raw.filter(item => item && typeof item.id === 'string' && validarExpressaoCron(item.cron)).map(item => ({
-        id: String(item.id),
-        titulo: String(item.titulo || 'Automação').slice(0, 120),
-        projetoId: String(item.projetoId || ''),
-        agenteId: String(item.agenteId || ''),
-        cron: String(item.cron || '').trim(),
-        tarefa: String(item.tarefa || '').slice(0, 4000),
-        ativa: item.ativa !== false,
-        criadaEm: Number(item.criadaEm) || Date.now(),
-        ultimaExecucaoEm: typeof item.ultimaExecucaoEm === 'number' ? item.ultimaExecucaoEm : null,
-        ultimoStatus: item.ultimoStatus === 'ok' || item.ultimoStatus === 'erro' ? item.ultimoStatus : null,
-        ultimoResumo: String(item.ultimoResumo || '').slice(0, 400)
-      }));
+      const info = fs.lstatSync(arquivo, { throwIfNoEntry: false });
+      if (!info) return [];
+      if (!info.isFile() || info.nlink !== 1) throw new Error('Arquivo inseguro.');
+      const dados: unknown = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
+      let migrar = Boolean(vault && Array.isArray(dados));
+      const conteudo = vault && ehValorEncriptado(dados) ? JSON.parse(vault.decrypt(dados)) : dados;
+      const itens = automacoesEmDisco.parse(conteudo);
+      for (const item of itens) {
+        if (item.ultimoStatus === 'executando') {
+          migrar = true;
+          item.ativa = false;
+          item.ultimoStatus = 'erro';
+          item.ultimoResumo = 'Execução interrompida. Confira o projeto antes de reativar a automação.';
+        }
+      }
+      if (migrar) gravar(itens);
+      return itens;
     } catch {
+      arquivoInvalido = true;
+      console.warn('Não foi possível ler automacoes.json. Automações suspensas para preservar os dados.');
       return [];
     }
   }
 
-  function salvar() {
+  function gravar(itens: AutomacaoAgendada[]) {
+    if (arquivoInvalido) throw new Error('Corrija o arquivo automacoes.json antes de alterar as automações.');
+    const tmp = `${arquivo}.${randomUUID()}.tmp`;
     try {
       fs.mkdirSync(path.dirname(arquivo), { recursive: true });
-      const tmp = `${arquivo}.${randomUUID()}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(lista, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
+      const dados = vault ? vault.encrypt(JSON.stringify(itens)) : itens;
+      fs.writeFileSync(tmp, JSON.stringify(dados, null, 2) + '\n', { encoding: 'utf8', mode: 0o600, flush: true, flag: 'wx' });
       fs.renameSync(tmp, arquivo);
-    } catch {}
+    } catch {
+      fs.rmSync(tmp, { force: true });
+      throw new Error('Não foi possível salvar as automações. Confira o espaço e as permissões da pasta de dados.');
+    }
+  }
+
+  function salvar(itens = lista) {
+    gravar(itens);
+    lista = itens;
     aoAlterar?.(listar());
+  }
+
+  function limpar() {
+    fs.rmSync(arquivo, { force: true });
+    arquivoInvalido = false;
+    lista = [];
+    aoAlterar?.([]);
   }
 
   function listar(): AutomacaoAgendada[] {
     return lista.map(item => ({ ...item }));
+  }
+
+  // Guarda apenas a assinatura da configuração, sem expor pastas ou credenciais.
+  function destino(rt: ProjetoRuntime, agente: AgenteRuntime) {
+    const conta = contaAtual?.(agente);
+    return createHash('sha256').update(JSON.stringify([
+      rt.id, rt.WD, rt.pastaFisica, agente.id, agente.nome, agente.papel, agente.conta,
+      conta?.id, conta?.cliId, agente.adapter || conta?.adapter, agente.modelo || conta?.modelo,
+      agente.url || conta?.url, agente.comando || conta?.comando, agente.args || conta?.args
+    ])).digest('hex');
+  }
+
+  function pastaConfere(rt: ProjetoRuntime) {
+    if (rt.pastaValida === false) return false;
+    if (!rt.pastaFisica) return true;
+    try { return fs.realpathSync(rt.WD) === rt.pastaFisica; }
+    catch { return false; }
   }
 
   function criar(dados: unknown): AutomacaoAgendada {
@@ -157,85 +229,144 @@ export function criarServicoAutomacoes({
     }
     const rt = PROJETOS.get(parsed.projetoId);
     if (!rt) throw new Error('Projeto não encontrado para a automação.');
-    if (!rt.A?.[parsed.agenteId]) throw new Error('Agente não encontrado no projeto.');
+    const agente = rt.A?.[parsed.agenteId];
+    if (!agente || agente.id !== parsed.agenteId) throw new Error('Agente não encontrado no projeto.');
     const nova: AutomacaoAgendada = {
-      id: `auto_${randomUUID().slice(0, 8)}`,
+      id: `auto_${randomUUID()}`,
       titulo: parsed.titulo,
       projetoId: parsed.projetoId,
       agenteId: parsed.agenteId,
       cron: parsed.cron,
       tarefa: parsed.tarefa,
       ativa: parsed.ativa !== false,
-      criadaEm: Date.now(),
+      criadaEm: agora().getTime(),
+      destino: destino(rt, agente),
       ultimaExecucaoEm: null,
       ultimoStatus: null,
       ultimoResumo: ''
     };
-    lista.unshift(nova);
-    salvar();
+    salvar([nova, ...lista]);
     return { ...nova };
   }
 
   function alternar(id: string, ativa?: boolean): AutomacaoAgendada {
     const item = lista.find(a => a.id === id);
     if (!item) throw new Error('Automação não encontrada.');
-    item.ativa = typeof ativa === 'boolean' ? ativa : !item.ativa;
-    salvar();
+    const habilitar = typeof ativa === 'boolean' ? ativa : !item.ativa;
+    if (habilitar && !PROJETOS.has(item.projetoId)) throw new Error('Restaure o projeto antes de ativar esta automação.');
+    if (item.ativa === habilitar) return { ...item };
+    const { ativa: anterior, ativadaEm, destino: destinoAnterior } = item;
+    if (habilitar) {
+      const rt = PROJETOS.get(item.projetoId);
+      const agente = rt?.A[item.agenteId];
+      if (!rt || !agente || agente.id !== item.agenteId || !pastaConfere(rt)) {
+        throw new Error('Confira a pasta e o agente do projeto antes de reativar a automação.');
+      }
+      item.destino = destino(rt, agente);
+      item.ativadaEm = agora().getTime();
+    }
+    item.ativa = habilitar;
+    try { salvar(); }
+    catch (erro) {
+      item.ativa = anterior;
+      item.ativadaEm = ativadaEm;
+      item.destino = destinoAnterior;
+      throw erro;
+    }
     return { ...item };
   }
 
   function remover(id: string): boolean {
-    const antes = lista.length;
-    lista = lista.filter(a => a.id !== id);
-    if (lista.length === antes) return false;
-    ultimoMinutoDisparado.delete(id);
-    salvar();
+    const outras = lista.filter(a => a.id !== id);
+    if (outras.length === lista.length) return false;
+    salvar(outras);
     return true;
   }
 
-  async function executarAgora(id: string): Promise<AutomacaoAgendada> {
+  function ocupado(rt: ProjetoRuntime) {
+    return rt.rodando || rt.fila?.length || rt.bloqueioFila ||
+      [...emExecucao].some(item => item.projetoId === rt.id) ||
+      Object.values(rt.A).some(a => a.ctrl || a.fichaEntregaId || a.cancelarEscolhaIa);
+  }
+
+  function executarAgora(id: string): Promise<AutomacaoAgendada> {
     const item = lista.find(a => a.id === id);
     if (!item) throw new Error('Automação não encontrada.');
-    if (emExecucao.has(id)) return { ...item };
+    if (encerrado) throw new Error('O serviço de automações foi encerrado.');
+    if (emExecucao.has(item)) return Promise.resolve({ ...item });
+    if (limiteDiario?.()) throw new Error('Limite diário do Ayllu atingido. Confira a seção Limites.');
+    const rt = PROJETOS.get(item.projetoId);
+    if (emExecucao.size >= limiteSimultaneas || (rt && ocupado(rt))) {
+      throw new Error('Aguarde as execuções em andamento e confira a fila do projeto.');
+    }
+    return executar(item, agora().getTime());
+  }
+
+  // Antes de chamar a IA, registra a reserva em disco. Se o processo cair depois,
+  // a próxima sessão solicita revisão em vez de tentar repetir a operação.
+  function registrar(item: AutomacaoAgendada): boolean {
+    try {
+      salvar();
+      return true;
+    } catch {
+      item.ativa = false;
+      item.ultimoStatus = 'erro';
+      item.ultimoResumo = 'Falha ao gravar o estado. Automação suspensa nesta sessão. Confira o disco antes de reativar.';
+      aoAlterar?.(listar());
+      return false;
+    }
+  }
+
+  async function executar(item: AutomacaoAgendada, inicio: number): Promise<AutomacaoAgendada> {
     const rt = PROJETOS.get(item.projetoId);
     const agente = rt?.A?.[item.agenteId];
-    if (!rt || !agente) {
+    item.ultimaExecucaoEm = inicio;
+    const atual = rt && agente && agente.id === item.agenteId ? destino(rt, agente) : undefined;
+    if (!rt || !agente || !atual || !pastaConfere(rt) || (item.destino && item.destino !== atual)) {
+      item.ativa = false;
       item.ultimoStatus = 'erro';
-      item.ultimoResumo = 'Projeto ou agente não encontrado.';
-      item.ultimaExecucaoEm = Date.now();
-      salvar();
+      item.ultimoResumo = 'Destino indisponível ou alterado. Confira a pasta, o agente e a conta antes de reativar.';
+      registrar(item);
       return { ...item };
     }
 
-    emExecucao.add(id);
+    item.destino = atual;
+    emExecucao.add(item);
     item.ultimoStatus = 'executando';
-    item.ultimaExecucaoEm = Date.now();
-    aoAlterar?.(listar());
+    item.ultimoResumo = '';
+    if (!registrar(item)) {
+      emExecucao.delete(item);
+      return { ...item };
+    }
     try {
       const res = await executarAgente(rt, agente, item.tarefa, `Automação · ${item.titulo}`);
       item.ultimoStatus = 'ok';
-      item.ultimoResumo = String(res.texto || 'Concluída com sucesso.').replace(/\s+/g, ' ').trim().slice(0, 280);
+      item.ultimoResumo = sanitizarTexto(String(res.texto || 'Concluída com sucesso.')).replace(/\s+/g, ' ').trim().slice(0, 280);
     } catch (err) {
       item.ultimoStatus = 'erro';
-      item.ultimoResumo = (err instanceof Error ? err.message : String(err)).slice(0, 280);
+      item.ultimoResumo = sanitizarTexto(err instanceof Error ? err.message : String(err)).slice(0, 280);
     } finally {
-      emExecucao.delete(id);
-      item.ultimaExecucaoEm = Date.now();
-      salvar();
+      emExecucao.delete(item);
+      item.ultimaExecucaoEm = Math.max(inicio, agora().getTime());
+      if (!encerrado && lista.includes(item)) registrar(item);
     }
     return { ...item };
   }
 
   function verificarAgendamentos(data = agora()) {
-    const chaveMinuto = `${data.getFullYear()}-${data.getMonth()}-${data.getDate()}-${data.getHours()}-${data.getMinutes()}`;
     const disparadas: string[] = [];
-    for (const item of lista) {
-      if (!item.ativa || emExecucao.has(item.id)) continue;
-      if (ultimoMinutoDisparado.get(item.id) === chaveMinuto) continue;
-      if (!correspondeCron(item.cron, data)) continue;
-      ultimoMinutoDisparado.set(item.id, chaveMinuto);
-      disparadas.push(item.id);
-      void executarAgora(item.id);
+    if (encerrado || emExecucao.size >= limiteSimultaneas || limiteDiario?.()) return disparadas;
+    const instante = data.getTime();
+    // Priorizar quem esperou mais evita que uma rotina frequente monopolize o projeto.
+    const candidatas = lista.filter(item => item.ativa && pendente(item, instante))
+      .sort((a,b) => (a.ultimaExecucaoEm ?? a.criadaEm) - (b.ultimaExecucaoEm ?? b.criadaEm));
+    for (const item of candidatas) {
+      if (emExecucao.size >= limiteSimultaneas) break;
+      const rt = PROJETOS.get(item.projetoId);
+      if (!rt || ocupado(rt)) continue;
+      if (rt.A[item.agenteId]?.estado === 'dormindo') continue;
+      void executar(item, instante);
+      if (emExecucao.has(item)) disparadas.push(item.id);
     }
     return disparadas;
   }
@@ -245,12 +376,14 @@ export function criarServicoAutomacoes({
 
   return {
     listar,
+    limpar,
     criar,
     alternar,
     remover,
     executarAgora,
     verificarAgendamentos,
     encerrar() {
+      encerrado = true;
       clearInterval(timer);
     }
   };

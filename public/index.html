@@ -7,9 +7,12 @@
   <link rel="icon" type="image/png" href="/ayllu-mark.png">
   <link rel="stylesheet" href="/style.css?v=2.0.0">
   <link rel="stylesheet" href="/workspace.css">
+  <link rel="stylesheet" href="/launch.css">
   <link rel="stylesheet" href="/agents-redesign.css">
   <link rel="stylesheet" href="/chat-redesign.css">
   <link rel="stylesheet" href="/delivery-cards.css">
+  <link rel="stylesheet" href="/usage-history.css">
+  <link rel="stylesheet" href="/delivery-review.css">
   <link rel="stylesheet" href="/project-comms.css">
   <link rel="stylesheet" href="/settings-redesign.css">
   <link rel="stylesheet" href="/team-library.css">
@@ -19,8 +22,44 @@
   <link rel="stylesheet" href="/onboarding.css">
   <link rel="stylesheet" href="/add-project.css">
   <link rel="stylesheet" href="/prune.css">
+  <link rel="stylesheet" href="/atlas.css">
+  <link rel="stylesheet" href="/shared.css">
+  <link rel="stylesheet" href="/shared-code.css">
+  <link rel="stylesheet" href="/shared-coordination.css">
+  <link rel="stylesheet" href="/shared-delegation.css">
+  <link rel="stylesheet" href="/inspection.css">
+  <link rel="stylesheet" href="/shared-map.css">
+  <link rel="stylesheet" href="/mcp-permissions.css">
+  <link rel="stylesheet" href="/agent-audit.css">
+  <link rel="stylesheet" href="/project-queue.css">
+  <link rel="stylesheet" href="/desktop.css">
 </head>
 <body>
+  <dialog id="abertura" aria-label="Ayllu">
+    <canvas width="960" height="540" aria-hidden="true"></canvas>
+    <svg class="amanhecer" aria-hidden="true" viewBox="0 0 200 180" fill="none">
+      <defs>
+        <linearGradient id="gelo" x1="0" y1="0" x2=".8" y2="1">
+          <stop stop-color="#76cbe7"/><stop offset=".36" stop-color="#fff"/>
+          <stop offset=".68" stop-color="#badfe9"/><stop offset="1" stop-color="#2792b0"/>
+        </linearGradient>
+        <linearGradient id="neve" x1="0" y1="0" x2=".85" y2="1">
+          <stop stop-color="#fff"/><stop offset=".52" stop-color="#67adc9"/>
+          <stop offset=".74" stop-color="#e5fafc"/><stop offset="1" stop-color="#88d8e8"/>
+        </linearGradient>
+        <linearGradient id="onda" x1="0" y1=".5" x2="1" y2=".7">
+          <stop stop-color="#127b99"/><stop offset=".28" stop-color="#70e7fa"/>
+          <stop offset=".6" stop-color="#fff"/><stop offset="1" stop-color="#1ebdd8"/>
+        </linearGradient>
+      </defs>
+      <path d="M4 170 96 12Q100 5 104 12L124 49Q111 38 97 66L56 146Q44 170 4 170Z" fill="url(#gelo)"/>
+      <path d="M100 9Q104 9 107 16L196 170Q162 168 150 145L104 57Q94 36 100 9Z" fill="url(#neve)"/>
+      <path d="M4 170C38 98 78 140 119 110Q155 84 172 129Q153 108 116 133C79 158 38 122 4 170Z" fill="url(#onda)"/>
+      <path d="M4 170C43 111 76 151 119 119Q152 95 172 129" stroke="white" stroke-opacity=".82" stroke-width="1.4"/>
+    </svg>
+    <strong tabindex="-1" autofocus>Ayllu</strong>
+    <button type="button">Pular <kbd>Esc</kbd></button>
+  </dialog>
   <!-- Barra do projeto -->
   <header id="topbar">
     <div class="tb-left">
@@ -33,51 +72,61 @@
     <div class="tb-center">
       <div class="proj-switcher" id="proj-switcher-wrap">
         <button type="button" id="sel-projeto-hud" popovertarget="menu-projetos" aria-label="Trocar de projeto" title="Trocar de projeto ou abrir uma pasta">
-          <span data-ico="folder" data-sz="15"></span><span id="projeto-hud-nome">Projetos</span><span data-ico="chevronDown" data-sz="13"></span>
+          <span data-ico="folder" data-sz="15"></span><span id="projeto-hud-nome" data-settings-en="Projects">Projetos</span><span data-ico="chevronDown" data-sz="13"></span>
         </button>
-        <div id="menu-projetos" popover aria-label="Projetos">
-          <input id="buscar-projetos" type="search" placeholder="Buscar projeto ou pasta" aria-label="Buscar projeto ou pasta" hidden>
+        <div id="menu-projetos" popover aria-label="Projetos" data-settings-aria-en="Projects">
+          <input id="buscar-projetos" type="search" placeholder="Buscar projeto ou pasta" data-settings-placeholder-en="Search projects or folders" aria-label="Buscar projeto ou pasta" data-settings-aria-en="Search projects or folders" hidden>
           <div id="projetos-recentes"></div>
-          <button type="button" id="projeto-adicionar"><span data-ico="plus" data-sz="16"></span>Abrir pasta de projeto…</button>
-          <button type="button" id="projeto-gerenciar"><span data-ico="settings" data-sz="16"></span>Gerenciar projetos</button>
+          <button type="button" id="atlas-menu"><span data-ico="map"></span><span data-settings-en="All projects">Todos os projetos</span></button>
+          <button type="button" id="projeto-adicionar"><span data-ico="plus" data-sz="16"></span><span data-settings-en="Open project folder…">Abrir pasta de projeto…</span></button>
+          <button type="button" id="projeto-gerenciar"><span data-ico="settings" data-sz="16"></span><span data-settings-en="Manage projects">Gerenciar projetos</span></button>
         </div>
-        <button class="work-tool" id="adicionar-pasta" aria-label="Abrir pasta de projeto" type="button"><span data-ico="plus" data-sz="16"></span></button>
-        <button class="btn-cidade-visao" id="btn-visao-cidade" type="button" title="Ver todos os projetos no mapa" aria-pressed="false">Panorâmica</button>
+        <button class="work-tool" id="adicionar-pasta" aria-label="Novo projeto" data-settings-aria-en="New project" title="Novo projeto" data-settings-title-tooltip-en="New project" type="button"><span data-ico="plus" data-sz="16"></span><span data-settings-en="New project">Novo projeto</span></button>
+        <button class="work-tool" id="atlas-abrir" type="button" aria-haspopup="dialog"><span data-ico="map"></span>Atlas</button>
+        <button class="work-tool" id="equipe-ativa" type="button" aria-controls="equipe" aria-haspopup="dialog" hidden><span data-ico="users"></span><span id="equipe-texto"></span></button>
+        <button class="btn-cidade-visao" id="btn-visao-cidade" type="button" title="Ver projetos desta cidade e viajar entre cidades" data-settings-title-tooltip-en="View local projects and travel between cities" aria-pressed="false" data-settings-en="Overview">Panorâmica</button>
       </div>
 
-      <div class="kpis" aria-label="Indicadores da cidade">
-        <span class="kpi-inline mono" id="k-resumo-cidade">0 prédios · 0 agentes</span>
-        <span class="kpi-pill-live" id="box-trab" style="display:none"><b id="k-trab">0</b> trabalhando</span>
-        <button class="kpi-pill-warn" id="box-prec" type="button" style="display:none" title="Ir ao prédio com aprovação pendente"><b id="k-prec">0</b> <span id="lbl-prec">revisão</span></button>
+      <div class="kpis" role="group" aria-label="Indicadores da cidade" data-settings-aria-en="City indicators">
+        <span class="kpi-inline mono" id="k-resumo-cidade" data-settings-en="0 buildings · 0 agents">0 prédios · 0 agentes</span>
+        <span class="kpi-pill-live" id="box-trab" style="display:none"><b id="k-trab">0</b> <span data-settings-en="working">trabalhando</span></span>
+        <button class="kpi-pill-warn" id="box-prec" type="button" hidden title="Ir ao prédio com aprovação pendente" data-settings-title-tooltip-en="Go to the building waiting for approval"><b id="k-prec">0</b> <span id="lbl-prec">revisão</span></button>
       </div>
     </div>
 
     <div class="toolbar">
-      <button class="work-tool" id="btn-arqs" type="button" aria-label="Arquivos do projeto" title="Arquivos do projeto" style="display:none"><span data-ico="folder"></span><span class="tool-label">Arquivos</span></button>
+      <button class="work-tool" id="comandos-hud" type="button" aria-haspopup="dialog" aria-controls="modal-cmdk" aria-label="Buscar comandos" data-settings-aria-en="Search commands">
+        <span data-ico="search" data-sz="14"></span><kbd></kbd>
+      </button>
+      <button class="work-tool" id="btn-arqs" type="button" aria-label="Arquivos do projeto" data-settings-aria-en="Project files" title="Arquivos do projeto" data-settings-title-tooltip-en="Project files" style="display:none"><span data-ico="folder"></span><span class="tool-label" data-settings-en="Files">Arquivos</span></button>
       <span class="tb-sep" aria-hidden="true"></span>
       <div class="contas-bar" id="contas-bar">
-        <button id="btn-topbar-ias" type="button" aria-controls="pop-topbar-ias" aria-expanded="false" aria-haspopup="dialog" title="Gerenciar conexões de IA">
+        <button id="btn-topbar-ias" type="button" aria-controls="pop-topbar-ias" aria-expanded="false" aria-haspopup="dialog" title="Gerenciar conexões de IA" data-settings-title-tooltip-en="Manage AI connections">
           <span class="ai-marks" id="ias-icons"></span><span id="ias-label">IAs</span><span data-ico="chevronDown" data-sz="13"></span>
         </button>
       </div>
-      <button class="work-tool" id="btn-topbar-uso" type="button" aria-label="Consumo e cotas de IA" title="Consumo e cotas de IA" aria-controls="pop-uso" aria-expanded="false" aria-haspopup="dialog"><span data-ico="barChart" data-sz="16"></span><span class="tool-label">Uso</span></button>
-      <button class="work-tool" id="btn-topbar-prune" type="button" aria-label="Economia com Prune" title="Economia com Prune" aria-controls="pop-prune" aria-expanded="false" aria-haspopup="dialog"><span data-ico="layers" data-sz="16" aria-hidden="true"></span><span class="tool-label">Prune</span></button>
-      <label class="pill-switch prune-switch" title="Prune em todos os projetos">
-        <input type="checkbox" role="switch" id="prune-toggle" aria-label="Prune em todos os projetos" disabled><i></i>
+      <button class="work-tool" id="btn-topbar-uso" type="button" aria-label="Consumo e cotas de IA" data-settings-aria-en="AI usage and quotas" title="Consumo e cotas de IA" data-settings-title-tooltip-en="AI usage and quotas" aria-controls="pop-uso" aria-expanded="false" aria-haspopup="dialog"><span data-ico="barChart" data-sz="16"></span><span class="tool-label" data-settings-en="Usage">Uso</span><span id="uso-saldo" aria-hidden="true" hidden></span></button>
+      <button class="work-tool" id="btn-topbar-prune" type="button" aria-label="Economia com Prune" data-settings-aria-en="Prune savings" title="Economia com Prune" data-settings-title-tooltip-en="Prune savings" aria-controls="pop-prune" aria-expanded="false" aria-haspopup="dialog"><span data-ico="layers" data-sz="16" aria-hidden="true"></span><span class="tool-label">Prune</span></button>
+      <label class="pill-switch prune-switch" title="Prune em todos os projetos" data-settings-title-tooltip-en="Prune for all projects">
+        <input type="checkbox" role="switch" id="prune-toggle" aria-label="Prune em todos os projetos" data-settings-aria-en="Prune for all projects" disabled><i></i>
       </label>
-      <button class="work-tool" id="tab-btn-config" type="button" aria-label="Configurações" title="Configurações">
+      <button class="work-tool" id="tab-btn-config" type="button" aria-label="Configurações" data-settings-aria-en="Settings" title="Configurações" data-settings-title-tooltip-en="Settings">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
           <path d="M10 2h4l.7 2.6 2.1 1.2 2.6-.7 2 3.5-1.9 2v2.8l1.9 2-2 3.5-2.6-.7-2.1 1.2L14 22h-4l-.7-2.6-2.1-1.2-2.6.7-2-3.5 1.9-2v-2.8l-1.9-2 2-3.5 2.6.7 2.1-1.2Z"/>
           <circle cx="12" cy="12" r="3.5"/>
         </svg>
       </button>
-      <button class="work-tool" id="btn-opcoes" type="button" popovertarget="opcoes-app" aria-label="Mais opções" title="Comandos, som e ajuda">
+      <button class="work-tool" id="btn-opcoes" type="button" popovertarget="opcoes-app" aria-label="Mais opções" data-settings-aria-en="More options" title="Comandos, som e ajuda" data-settings-title-tooltip-en="Commands, sound and help">
         <svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true" fill="currentColor"><circle cx="3" cy="8" r="1.3"/><circle cx="9" cy="8" r="1.3"/><circle cx="15" cy="8" r="1.3"/></svg>
       </button>
       <div id="opcoes-app" popover>
-        <button id="btn-comandos" type="button"><span data-ico="command"></span>Buscar comandos</button>
-        <button id="btn-som" type="button" aria-pressed="false"><span id="som-icone"><span data-ico="volumeOff"></span></span>Som da cidade<span id="som-estado">Desligado</span></button>
-        <button id="btn-ajuda" type="button" aria-haspopup="dialog" aria-controls="modal-ajuda"><span data-ico="help"></span>Atalhos e guia</button>
+        <button id="btn-comandos" type="button"><span data-ico="command"></span><span data-settings-en="Search commands">Buscar comandos</span></button>
+        <button id="btn-salas-equipe" type="button" aria-haspopup="dialog" aria-controls="equipe" hidden><span data-ico="users"></span><span data-settings-en="Team rooms">Salas da equipe</span></button>
+        <button id="btn-fila" hidden type="button" aria-haspopup="dialog" aria-controls="fila-projeto" disabled><span data-ico="clock"></span><span data-settings-en="Request queue">Fila de pedidos</span></button>
+        <button id="btn-auditoria" type="button" aria-haspopup="dialog" aria-controls="auditoria-agentes" disabled><span data-ico="shield"></span><span data-settings-en="Agent audit">Auditoria dos agentes</span></button>
+        <button id="btn-foco" type="button" aria-pressed="false"><span data-ico="terminal"></span><span data-settings-en="Focus mode">Modo foco</span></button>
+        <button id="btn-som" type="button" aria-pressed="false"><span id="som-icone"><span data-ico="volumeOff"></span></span><span data-settings-en="City sound">Som da cidade</span><span id="som-estado" data-settings-en="Off">Desligado</span></button>
+        <button id="btn-ajuda" type="button" aria-haspopup="dialog" aria-controls="modal-ajuda"><span data-ico="help"></span><span data-settings-en="Shortcuts and guide">Atalhos e guia</span></button>
       </div>
     </div>
   </header>
@@ -113,14 +162,19 @@
 
   <!-- ==================== SUPERFÍCIE 1: CIDADE MULTI-PROJETO ==================== -->
   <main id="palco">
-    <canvas id="c" tabindex="0" aria-label="Mapa da cidade. Use as setas para mover, mais e menos para ampliar e reduzir, e Home para centralizar o projeto."></canvas>
-    <div id="mapa-projetos" role="group" aria-label="Projetos no mapa"></div>
-    <div id="mapa-controles" role="group" aria-label="Controles do mapa">
+    <canvas id="c" tabindex="0" aria-label="Mapa da cidade. Use as setas para mover, mais e menos para ampliar e reduzir, e Home para centralizar o projeto." data-settings-aria-en="City map. Use the arrow keys to move, plus and minus to zoom, and Home to center the project."></canvas>
+    <div id="mapa-projetos" role="group" aria-label="Projetos no mapa" data-settings-aria-en="Projects on the map"></div>
+    <nav id="trilha" aria-label="Cidades" data-settings-aria-en="Cities">
+      <button id="regiao-anterior" aria-label="Cidade anterior" data-settings-aria-en="Previous city"><span data-ico="chevronLeft"></span></button>
+      <button id="regiao-atual"><span data-ico="map"></span><strong id="regiao-nome"></strong><small id="regiao-numero"></small></button>
+      <button id="regiao-proxima" aria-label="Próxima cidade" data-settings-aria-en="Next city"><span data-ico="chevronRight"></span></button>
+    </nav>
+    <div id="mapa-controles" role="group" aria-label="Controles do mapa" data-settings-aria-en="Map controls">
       <button type="button" id="mapa-luz" aria-label="Alternar iluminação do mapa"></button>
-      <button type="button" id="mapa-focar" aria-label="Centralizar projeto atual" title="Centralizar projeto atual"><span data-ico="target" data-sz="17"></span></button>
-      <button type="button" id="mapa-menos" aria-label="Reduzir zoom" title="Reduzir zoom (−)"><span data-ico="minus" data-sz="16"></span></button>
+      <button type="button" id="mapa-focar" aria-label="Centralizar projeto atual" data-settings-aria-en="Center current project" title="Centralizar projeto atual" data-settings-title-tooltip-en="Center current project"><span data-ico="target" data-sz="17"></span></button>
+      <button type="button" id="mapa-menos" aria-label="Reduzir zoom" data-settings-aria-en="Zoom out" title="Reduzir zoom (−)" data-settings-title-tooltip-en="Zoom out (−)"><span data-ico="minus" data-sz="16"></span></button>
       <span id="mapa-zoom" class="mono">100%</span>
-      <button type="button" id="mapa-mais" aria-label="Ampliar zoom" title="Ampliar zoom (+)"><span data-ico="plus" data-sz="16"></span></button>
+      <button type="button" id="mapa-mais" aria-label="Ampliar zoom" data-settings-aria-en="Zoom in" title="Ampliar zoom (+)" data-settings-title-tooltip-en="Zoom in (+)"><span data-ico="plus" data-sz="16"></span></button>
     </div>
   </main>
 
@@ -130,34 +184,30 @@
   </button>
 
   <!-- Minimapa Urbano no Canto -->
-  <aside id="minimapa-card" data-modo="salas" aria-label="Minimapa das ilhas">
+  <aside id="minimapa-card" data-modo="salas" aria-label="Minimapa da cidade">
     <div class="mini-head">
-      <span><span data-ico="map" data-sz="12"></span> Mapa</span>
       <div role="group" aria-label="Visualização do minimapa">
-        <button data-mini-modo="salas" aria-pressed="true">Salas</button>
-        <button data-mini-modo="cidade" aria-pressed="false">Cidade</button>
+        <button type="button" data-mini-modo="salas" aria-pressed="true"><span data-ico="map" data-sz="14"></span>Salas</button>
+        <button type="button" data-mini-modo="cidade" aria-pressed="false">Cidade</button>
       </div>
+      <button type="button" id="mini-toggle" aria-label="Recolher minimapa" aria-expanded="true" aria-controls="mini-conteudo"><span data-ico="chevronUp" data-sz="16"></span></button>
     </div>
-    <div class="mini-planta" role="group" aria-label="Salas do projeto"></div>
-    <div class="mini-dica"></div>
-    <div class="mini-estilos" role="group" aria-label="Estilo do prédio">
-      <span id="mini-estilo"></span>
-      <button type="button" aria-label="Oficina" title="Oficina"></button>
-      <button type="button" aria-label="Jardim" title="Jardim"></button>
-      <button type="button" aria-label="Observatório" title="Observatório"></button>
-    </div>
-    <canvas id="c-mini" width="206" height="76"></canvas>
-    <div class="mini-legenda">
-      <span><i class="mini-dot projeto"></i> projeto</span>
-      <span><i class="mini-dot trabalho"></i> trabalho</span>
-      <span><i class="mini-dot revisao"></i> revisão</span>
-      <span><i class="mini-dot livre"></i> livre</span>
+    <div id="mini-conteudo">
+      <div class="mini-planta" role="group" aria-label="Salas do projeto"></div>
+      <div class="mini-dica"></div>
+      <canvas id="c-mini" width="206" height="76"></canvas>
+      <div class="mini-legenda">
+        <span><i class="mini-dot projeto"></i> projeto</span>
+        <span><i class="mini-dot trabalho"></i> trabalho</span>
+        <span><i class="mini-dot revisao"></i> revisão</span>
+        <span><i class="mini-dot livre"></i> livre</span>
+      </div>
     </div>
   </aside>
 
   <aside id="painel-esq" aria-label="Lista de setores e agentes">
     <div class="painel-head">
-      <b id="painel-esq-titulo">Agentes</b>
+      <b id="painel-esq-titulo">Agentes</b><span id="ag-total"></span>
       <button class="ghost-btn" id="btn-toggle-esq" type="button" style="width:26px;height:26px" aria-label="Recolher painel lateral" title="Recolher painel">
         <span data-ico="chevronLeft" data-sz="14"></span>
       </button>
@@ -245,10 +295,6 @@
           <small id="cli-agent-sub"></small>
         </div>
       </div>
-      <div class="chat-view-toggle" role="group" aria-label="Visualização do painel">
-        <button type="button" id="cli-tab" hidden aria-pressed="false" aria-controls="cli-panel"><span data-ico="terminal" data-sz="15"></span>Terminal</button>
-        <button type="button" id="chat-modo-chat" aria-pressed="true" aria-controls="chat-conversa"><span data-ico="users" data-sz="15"></span>Equipe</button>
-      </div>
       <h2 id="chat-titulo"><span data-ico="users" data-sz="15"></span>Equipe</h2>
       <div class="chat-head-right">
         <button class="ghost-btn" id="btn-comunicacao" type="button" aria-haspopup="dialog" aria-controls="modal-comunicacao" aria-label="Comunicação da equipe" title="Comunicação da equipe" disabled><span data-ico="messages" data-sz="16" aria-hidden="true"></span></button>
@@ -276,9 +322,15 @@
         </div>
         <div class="cli-launch">
           <h3 id="cli-title">Iniciar sessão</h3>
+          <p id="cli-compartilhada">Os terminais compartilham a pasta principal do projeto.</p>
           <div id="cli-agents"></div>
           <p id="cli-note" role="status"></p>
         </div>
+        <button id="cli-isolar" type="button" hidden>
+          <span data-ico="gitBranch" data-sz="16" aria-hidden="true"></span>
+          <span>Tarefa isolada<small>Trabalhar em uma pasta e branch próprias</small></span>
+          <span data-ico="chevronRight" data-sz="14" aria-hidden="true"></span>
+        </button>
         <div id="cli-context"></div>
       </div>
       <div class="cli-tools" id="cli-tools" hidden>
@@ -298,7 +350,8 @@
           <span id="chat-live-motor" role="status"></span>
           <span id="chat-live-seg" class="mono" aria-hidden="true"></span>
         </div>
-        <span id="chat-fila" role="status"></span>
+        <span role="status" id="chat-fila"></span>
+        <button type="button" id="chat-abrir-fila" class="chat-ver-execucao" aria-haspopup="dialog" aria-controls="fila-projeto" hidden></button>
         <button type="button" id="chat-detalhes" class="chat-ver-execucao" aria-controls="chat-terminal" aria-expanded="false" hidden>Detalhes<span data-ico="chevronRight" data-sz="13"></span></button>
         <button class="btn-stop" id="par" type="button" title="Interromper a execução e cancelar a fila deste projeto" hidden><span data-ico="stop" data-sz="12"></span> Parar</button>
       </div>
@@ -331,6 +384,7 @@
             <option value="auto" selected>Automático</option>
             <option value="chat">Conversar</option>
             <option value="tarefa">Delegar tarefa</option>
+            <option value="isolada">Tarefa isolada</option>
           </select>
           <button class="btn-primario-white" id="env" type="button">Enviar</button>
         </div>
@@ -346,6 +400,7 @@
           <span class="ativ-label"><b>Atividade</b> <span id="ativ-count-lbl" class="mono"></span></span>
           <span id="ativ-seta" aria-hidden="true"><span data-ico="chevronUp" data-sz="14"></span></span>
         </button>
+        <button type="button" id="btn-ativ-auditoria" class="ghost-btn" aria-label="Auditoria dos agentes" title="Auditoria dos agentes" aria-haspopup="dialog" aria-controls="auditoria-agentes" disabled><span data-ico="shield" data-sz="15" aria-hidden="true"></span><span data-settings-en="Audit">Auditoria</span></button>
         <button type="button" id="btn-ativ-limpar" class="ghost-btn" title="Limpar histórico visual de atividade">Limpar</button>
       </div>
       <div id="log" aria-live="polite"></div>
@@ -558,6 +613,7 @@
                       <h3 class="cfg-sec-title"><span data-settings-en="Active MCP servers">Servidores MCP ativos</span> (<span id="mcp-ativos-qtd">0</span>)</h3>
                       <button class="cfg-btn-primary" id="btn-novo-mcp" type="button"><span data-ico="plus" data-sz="13"></span> <span data-settings-en="Custom MCP">MCP personalizado</span></button>
                     </div>
+                    <p class="mcp-intro" data-settings-en="For Codex and Claude Code tasks managed by Ayllu. New tools are blocked by default. These rules do not apply to standalone terminals.">Para tarefas do Codex e Claude Code coordenadas pelo Ayllu. Novas ferramentas começam bloqueadas. As regras não se aplicam aos terminais livres.</p>
                     <div class="mcp-list" id="mcp-lista-box"></div>
                   </div>
 
@@ -599,6 +655,27 @@
                 </details>
               </div>
               <div class="cfg-subpane" id="sub-mot-cota">
+                <div class="cfg-sec-wrap">
+                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Daily limits across projects">Limites diários de todos os projetos</h3></div>
+                  <p class="cfg-row-desc" id="orq-uso-diario" role="status"></p>
+                  <div class="cfg-group">
+                    <div class="cfg-row">
+                      <div class="cfg-row-info">
+                        <label class="cfg-row-title" for="orq-chamadas-dia" data-settings-en="AI calls per day">Chamadas de IA por dia</label>
+                        <div class="cfg-row-desc" data-settings-en="Each agent request counts, including failed attempts. Direct terminal commands are outside these limits.">Cada chamada do agente conta, inclusive tentativas com erro. Comandos diretos no terminal ficam fora destes limites.</div>
+                      </div>
+                      <div class="cfg-row-ctrl"><input class="cfg-input mono-in" type="number" min="0" step="1" id="orq-chamadas-dia"></div>
+                    </div>
+                    <div class="cfg-row">
+                      <div class="cfg-row-info">
+                        <label class="cfg-row-title" for="orq-tokens-dia" data-settings-en="Tokens per day">Tokens por dia</label>
+                        <div class="cfg-row-desc" data-settings-en="New calls pause once reported or estimated usage reaches the limit. Calls in progress can exceed it.">Pausa novas chamadas após atingir o consumo informado ou estimado. Chamadas em curso podem ultrapassar o valor.</div>
+                      </div>
+                      <div class="cfg-row-ctrl"><input class="cfg-input mono-in" type="number" min="0" step="1" id="orq-tokens-dia"></div>
+                    </div>
+                  </div>
+                  <p class="cfg-row-desc" data-settings-en="Use 0 for unlimited. Resets at midnight on the machine running Ayllu.">Use 0 para deixar sem limite. Renova à meia-noite no computador que executa o Ayllu.</p>
+                </div>
                 <div class="cfg-group">
                     <div class="cfg-row">
                       <div class="cfg-row-info">
@@ -703,7 +780,7 @@
                   <div class="cfg-row">
                     <div class="cfg-row-info">
                       <div class="cfg-row-title" data-settings-en="Include project files in context" id="orq-ctxarqs-label">Incluir arquivos do projeto no contexto</div>
-                      <div class="cfg-row-desc" data-settings-en="Attach files from the project folder to the task context.">Anexa arquivos da pasta do projeto ao contexto da tarefa.</div>
+                      <div class="cfg-row-desc" data-settings-en="Prioritize paths mentioned in the request, related code, tests and manifests.">Prioriza caminhos citados no pedido, código relacionado, testes e manifestos. Filtra arquivos ignorados e possíveis credenciais.</div>
                     </div>
                     <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="orq-ctxarqs" aria-labelledby="orq-ctxarqs-label"><i></i></label></div>
                   </div>
@@ -779,11 +856,11 @@
 
               <div class="cfg-sec-wrap" id="sec-automacoes">
                 <div class="cfg-sec-head">
-                  <h3 class="cfg-sec-title" data-busca="cron agendamento rotina recorrente automacao" data-settings-en="Scheduled automations">Automações agendadas (Cron)</h3>
+                  <h3 class="cfg-sec-title" data-busca="cron agendamento rotina recorrente automacao" data-settings-en="Scheduled automations">Automações agendadas</h3>
                   <button class="cfg-btn" id="btn-nova-automacao" type="button"><span data-ico="plus" data-sz="13"></span> <span data-settings-en="New automation">Nova automação</span></button>
                 </div>
                 <p class="cfg-row-desc" style="margin:0 0 12px" data-settings-en="Run recurring tasks on a project agent in the background. You can also ask the Director in the terminal to schedule jobs.">Executa tarefas recorrentes em um agente do projeto em segundo plano. Você também pode pedir ao Diretor no terminal para criar agendamentos.</p>
-                <form id="auto-form" class="cfg-group" style="padding:14px 16px;margin-bottom:14px;display:grid;gap:10px" hidden>
+                <form id="auto-form" class="cfg-group" style="padding:14px 16px;margin-bottom:14px;gap:10px" hidden>
                   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
                     <div class="cfg-field">
                       <label for="auto-titulo">Título</label>
@@ -792,11 +869,11 @@
                     <div class="cfg-field">
                       <label for="auto-preset">Frequência</label>
                       <select id="auto-preset" class="cfg-select">
-                        <option value="0 9 * * 1-5">Seg–Sex às 09:00</option>
-                        <option value="0 9 * * *">Todo dia às 09:00</option>
+                        <option value="0 9 * * 1-5" data-settings-en="Weekdays">Segunda a sexta</option>
+                        <option value="0 9 * * *" data-settings-en="Every day">Todos os dias</option>
                         <option value="0 * * * *">A cada hora</option>
                         <option value="*/30 * * * *">A cada 30 minutos</option>
-                        <option value="30 8 * * 1">Toda segunda às 08:30</option>
+                        <option value="30 8 * * 1" data-settings-en="Every Monday">Toda segunda-feira</option>
                         <option value="custom">Personalizado (cron)</option>
                       </select>
                     </div>
@@ -810,11 +887,16 @@
                       <label for="auto-agente">Agente</label>
                       <select id="auto-agente" class="cfg-select"></select>
                     </div>
-                    <div class="cfg-field">
-                      <label for="auto-cron">Expressão Cron (5 campos)</label>
-                      <input id="auto-cron" class="cfg-input mono-in" value="0 9 * * 1-5" placeholder="0 9 * * 1-5" required>
+                    <div class="cfg-field" id="auto-horario-campo">
+                      <label for="auto-horario" data-settings-en="Start time">Horário</label>
+                      <input id="auto-horario" type="time" class="cfg-input" value="09:00" required>
+                    </div>
+                    <div class="cfg-field" id="auto-cron-campo" hidden>
+                      <label for="auto-cron" data-settings-en="Cron expression (5 fields)">Expressão Cron (5 campos)</label>
+                      <input id="auto-cron" class="cfg-input mono-in" value="0 9 * * 1-5" placeholder="0 9 * * 1-5" required disabled>
                     </div>
                   </div>
+                  <div class="cfg-row-desc" id="auto-fuso"></div>
                   <div class="cfg-field">
                     <label for="auto-tarefa">Tarefa para o agente</label>
                     <textarea id="auto-tarefa" class="cfg-textarea" rows="2" placeholder="Ex.: Rode a suíte de testes, verifique alterações locais e resuma eventuais falhas." required></textarea>
@@ -920,6 +1002,10 @@
                         <button class="cfg-btn folder-picker-btn" id="btn-prj-escolher-pasta" type="button" hidden><span data-ico="folder" data-sz="13"></span> Escolher pasta…</button>
                       </div>
                     </div>
+                  </div>
+                  <div class="cfg-field">
+                    <label for="prj-det-estilo" data-settings-en="Building style (saved automatically on this device)">Estilo do prédio (salvo automaticamente neste dispositivo)</label>
+                    <select class="cfg-input" id="prj-det-estilo"></select>
                   </div>
                   <div class="cfg-field">
                     <label>Cor de destaque na Cidade e Minimapa</label>
@@ -1070,7 +1156,7 @@
                 </div>
                 <div style="display:flex;gap:8px">
                   <button class="cfg-btn" id="btn-git-refresh" type="button"><span data-ico="refresh" data-sz="13"></span> Atualizar</button>
-                  <button class="cfg-btn ghost-danger" id="btn-git-reverter" type="button" title="Desfaz o último commit de checkpoint com git reset --hard HEAD~1">Reverter último checkpoint</button>
+                  <button class="cfg-btn ghost-danger" id="btn-git-reverter" type="button" title="Volta ao commit anterior se não houver alterações locais">Reverter último checkpoint</button>
                 </div>
               </div>
 
@@ -1281,7 +1367,7 @@
                   <div class="cfg-row prune-python">
                     <div class="cfg-row-info">
                       <div class="cfg-row-title" data-prune-text="amostra">Diagnóstico local</div>
-                      <div class="cfg-row-desc" data-prune-text="amostraInfo">Amostra de 100 testes. A redução fica fora da economia registrada.</div>
+                      <div class="cfg-row-desc" data-prune-text="amostraInfo">Verifica os arquivos instalados do Prune. A redução do teste fica fora do histórico.</div>
                       <div class="cfg-row-desc" id="prune-resultado" role="status"></div>
                     </div>
                     <button class="cfg-btn" type="button" id="prune-testar" data-prune-text="testar" disabled>Testar compactação</button>
@@ -1357,6 +1443,34 @@
                       <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="amb-autosave" aria-labelledby="amb-autosave-label"><i></i></label></div>
                     </div>
                   </div>
+                </div>
+
+                <div class="cfg-sec-wrap" id="execucao-desktop" hidden>
+                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Background activity">Execução em segundo plano</h3></div>
+                  <div class="cfg-group">
+                    <div class="cfg-row">
+                      <div class="cfg-row-info">
+                        <label class="cfg-row-title" for="execucao-ativo" data-settings-en="Keep running when the window closes">Continuar ao fechar a janela</label>
+                        <div class="cfg-row-desc" id="execucao-ativo-desc" data-settings-en="Agents, terminals and rooms stay active. To stop them, choose Quit Ayllu in the system menu.">Agentes, terminais e salas continuam ativos. Para interromper, use Sair do Ayllu no menu do sistema.</div>
+                      </div>
+                      <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="execucao-ativo" aria-describedby="execucao-ativo-desc" disabled><i></i></label></div>
+                    </div>
+                    <div class="cfg-row">
+                      <div class="cfg-row-info">
+                        <label class="cfg-row-title" for="execucao-iniciarComSistema" data-settings-en="Start at login">Iniciar ao entrar no computador</label>
+                        <div class="cfg-row-desc" id="execucao-iniciarComSistema-desc" data-settings-en="When background mode is enabled, Ayllu starts with its window hidden.">Com o segundo plano ativo, o Ayllu inicia sem abrir a janela.</div>
+                      </div>
+                      <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="execucao-iniciarComSistema" aria-describedby="execucao-iniciarComSistema-desc" disabled><i></i></label></div>
+                    </div>
+                    <div class="cfg-row">
+                      <div class="cfg-row-info">
+                        <label class="cfg-row-title" for="execucao-manterAcordado" data-settings-en="Prevent idle sleep on AC power">Evitar repouso na tomada</label>
+                        <div class="cfg-row-desc" id="execucao-manterAcordado-desc" data-settings-en="Prevents idle sleep while Ayllu runs on AC power. The screen may turn off. Closing the lid may suspend tasks.">Evita a suspensão por inatividade enquanto o Ayllu roda. A tela pode apagar. Fechar a tampa pode suspender as tarefas.</div>
+                      </div>
+                      <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="execucao-manterAcordado" aria-describedby="execucao-manterAcordado-desc" disabled><i></i></label></div>
+                    </div>
+                  </div>
+                  <div id="execucao-aviso" class="cfg-row-desc" role="status"></div>
                 </div>
 
                 <div class="cfg-sec-wrap">
@@ -1625,7 +1739,7 @@
                   <div class="cfg-group">
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title">Ayllu <span class="st-tag mono" id="sobre-versao-lbl">v1.7.0</span></div>
+                        <div class="cfg-row-title">Ayllu <span class="st-tag mono" id="sobre-versao-lbl">—</span></div>
                         <div class="cfg-row-desc">Orquestrador local multi-agente com execução 100% em disco e loopback (127.0.0.1).</div>
                       </div>
                     </div>
@@ -1695,6 +1809,7 @@
       <button class="ghost-btn" id="pop-uso-fechar" type="button" aria-label="Fechar consumo e cotas"><span data-ico="close" data-sz="16" aria-hidden="true"></span></button>
     </div>
     <div class="sb-pop-body" id="pop-uso-body"></div>
+      <button class="cfg-link-row" type="button" data-historico="btn-topbar-uso" aria-haspopup="dialog"><span data-ico="barChart" data-sz="14"></span><span data-settings-en="Usage history">Histórico de consumo</span></button>
   </div>
 
   <div class="sb-popover" id="pop-prune" role="dialog" aria-labelledby="pop-prune-titulo">
@@ -1709,6 +1824,7 @@
         <div><dt data-prune-text="perfil"></dt><dd id="prune-resumo-nivel"></dd></div>
         <div><dt>Proxy</dt><dd id="prune-resumo-proxy"></dd></div>
       </dl>
+      <button class="cfg-link-row" type="button" data-historico="btn-topbar-prune" aria-haspopup="dialog"><span data-ico="barChart" data-sz="14"></span><span data-settings-en="Usage history">Histórico de consumo</span></button>
       <button id="pop-prune-config" class="cfg-link-row" type="button"><span data-ico="settings" data-sz="14" aria-hidden="true"></span><span data-prune-text="configurarPrune">Configurar Prune</span></button>
     </div>
   </div>
@@ -1763,18 +1879,34 @@
       <section class="fichas-conteudo" aria-label="Detalhes da entrega">
         <p id="fichas-feedback" role="status" hidden></p>
         <form id="ficha-form" hidden>
-          <h3>Nova ficha de entrega</h3>
+          <h3 id="ficha-titulo">Nova ficha de entrega</h3>
+          <p class="fichas-nota" id="ficha-isolamento"></p>
+          <p class="fichas-nota" id="ficha-reserva" hidden></p>
           <label for="ficha-pedido">Pedido</label>
+          <details id="ficha-notas-linha" hidden><summary></summary><div></div></details>
           <textarea id="ficha-pedido" rows="3" maxlength="4000" required placeholder="Descreva o que precisa ser entregue"></textarea>
           <label for="ficha-criterios">Critérios de aceite</label>
           <textarea id="ficha-criterios" rows="3" maxlength="3851" required placeholder="Um critério por linha"></textarea>
+          <details id="plano-diretor">
+            <summary>Plano do Diretor <span></span></summary>
+            <div>
+              <p id="plano-sugestao"></p>
+              <button type="button" id="plano-aplicar" class="cfg-btn" hidden>Usar responsável sugerido</button>
+              <label class="ficha-colaboracao-opcao"><input type="checkbox" id="plano-verificar"> Executar a verificação ao terminar</label>
+              <label class="ficha-colaboracao-opcao"><input type="checkbox" id="plano-corrigir" disabled> Permitir uma correção e repetir o teste</label>
+              <label for="plano-revisor">Segunda opinião</label>
+              <select id="plano-revisor"></select>
+              <ol id="plano-roteiro"></ol>
+              <p id="plano-nota" class="fichas-nota"></p>
+            </div>
+          </details>
           <label for="ficha-agente">Agente responsável</label>
           <select id="ficha-agente" required></select>
           <label class="ficha-colaboracao-opcao"><input id="ficha-colaboracao" type="checkbox" aria-describedby="ficha-colaboracao-nota"> Permitir que o agente consulte especialistas</label>
           <p class="fichas-nota" id="ficha-colaboracao-nota">Até duas consultas por tentativa. As respostas ficam na ficha e usam a cota do especialista.</p>
           <label for="ficha-comando">Comando de verificação</label>
           <input id="ficha-comando" type="text" maxlength="500" required placeholder="npm test" spellcheck="false" autocomplete="off">
-          <p class="fichas-nota">Você executa a verificação depois da implementação. A ficha registra a saída e o código de saída do comando.</p>
+          <p class="fichas-nota" id="ficha-verificacao-ajuda">Você executa a verificação depois da implementação. A ficha registra a saída e o código de saída do comando.</p>
           <details class="ficha-preparo-form">
             <summary>Preparação da worktree</summary>
             <label for="ficha-setup">Comando de preparação opcional</label>
@@ -1830,18 +1962,46 @@
   </section>
 
   <!-- Command Palette (Cmd+K / Ctrl+K) -->
-  <div class="modal-bg" id="modal-cmdk" role="dialog" aria-modal="true" aria-label="Paleta de comandos">
+  <dialog class="workspace-dialog" id="modal-cmdk" aria-label="Paleta de comandos">
     <div class="cmdk-card">
       <div class="cmdk-input-wrap">
         <span data-ico="search" data-sz="15"></span>
-        <input id="cmdk-input" type="text" placeholder="Ir para projeto, configuração, terminal ou atalho de prompt…" autocomplete="off">
+        <input id="cmdk-input" autofocus type="text" aria-label="Buscar comandos" data-settings-aria-en="Search commands" placeholder="Ir para projeto, configuração, terminal ou atalho de prompt…" autocomplete="off">
         <span class="kbd-badge">Esc</span>
       </div>
       <div class="cmdk-list" id="cmdk-list"></div>
     </div>
-  </div>
+  </dialog>
 
   <!-- Modal: Adicionar / Editar Servidor MCP -->
+  <dialog id="mcp-descoberta-confirmar" class="mcp-dialog" aria-labelledby="mcp-descoberta-titulo" aria-describedby="mcp-descoberta-aviso">
+    <h2 id="mcp-descoberta-titulo" data-settings-en="Discover tools?">Descobrir ferramentas?</h2>
+    <p id="mcp-descoberta-nome"></p>
+    <pre id="mcp-descoberta-destino"></pre>
+    <p id="mcp-descoberta-aviso"></p>
+    <footer>
+      <button type="button" class="cfg-btn" id="mcp-cancelar-descoberta" data-settings-en="Cancel" autofocus>Cancelar</button>
+      <button type="button" class="cfg-btn-primary" id="mcp-descobrir" data-settings-en="List tools">Listar ferramentas</button>
+    </footer>
+  </dialog>
+
+  <dialog id="mcp-aprovacao" class="mcp-dialog" aria-labelledby="mcp-aprovacao-titulo">
+    <header><h2 id="mcp-aprovacao-titulo" data-settings-en="Allow this tool?">Permitir o uso desta ferramenta?</h2><span id="mcp-fila"></span></header>
+    <dl>
+      <dt data-settings-en="Project">Projeto</dt><dd id="mcp-projeto"></dd>
+      <dt data-settings-en="Agent">Agente</dt><dd id="mcp-agente"></dd>
+      <dt data-settings-en="MCP server">Servidor MCP</dt><dd id="mcp-servidor"></dd>
+      <dt data-settings-en="Tool">Ferramenta</dt><dd><code id="mcp-ferramenta"></code></dd>
+    </dl>
+    <p data-settings-en="Arguments sent to the server">Argumentos enviados ao servidor</p>
+    <pre id="mcp-argumentos" tabindex="0"></pre>
+    <footer>
+      <span id="mcp-tempo"></span>
+      <button id="mcp-negar" class="cfg-btn" type="button" data-settings-en="Deny" autofocus>Negar</button>
+      <button id="mcp-permitir" class="cfg-btn-primary" type="button" data-settings-en="Allow once">Permitir uma vez</button>
+    </footer>
+  </dialog>
+
   <div class="modal-bg" id="modal-mcp-editor" role="dialog" aria-modal="true" aria-labelledby="mcp-modal-title">
     <div class="modal-card na-modal-card">
       <div class="modal-head">
@@ -1871,23 +2031,25 @@
               <label>Transporte</label>
               <select class="cfg-select" id="mcp-ed-transporte">
                 <option value="stdio">stdio (Comando local / npx)</option>
-                <option value="http">http / sse (Endpoint remoto)</option>
+                <option value="http">Streamable HTTP</option>
               </select>
             </div>
             <div class="cfg-field"><label>Descrição curta</label><input class="cfg-input" id="mcp-ed-desc" placeholder="Ferramentas expostas aos agentes"></div>
           </div>
           <div id="mcp-campos-stdio" class="ag-grid-2">
             <div class="cfg-field"><label>Comando</label><input class="cfg-input mono-in" id="mcp-ed-cmd" placeholder="npx"></div>
-            <div class="cfg-field"><label>Argumentos (separados por espaço)</label><input class="cfg-input mono-in" id="mcp-ed-args" placeholder="-y @upstash/context7-mcp"></div>
+            <div class="cfg-field"><label for="mcp-ed-args">Argumentos separados por espaço ou lista JSON</label><input class="cfg-input mono-in" id="mcp-ed-args" placeholder="-y @upstash/context7-mcp"></div>
           </div>
           <div id="mcp-campos-http" class="cfg-field" style="display:none">
-            <label>URL do Endpoint HTTP / SSE</label>
-            <input class="cfg-input mono-in" id="mcp-ed-url" placeholder="https://mcp.exemplo.com/sse">
+            <label for="mcp-ed-url">URL do servidor HTTPS ou HTTP local</label>
+            <input class="cfg-input mono-in" id="mcp-ed-url" placeholder="https://mcp.exemplo.com/mcp" maxlength="300">
           </div>
           <div class="cfg-field">
-            <label>Variáveis de ambiente (1 por linha: CHAVE=VALOR)</label>
-            <textarea class="ag-prompt-area" id="mcp-ed-env" style="min-height:74px" placeholder="GITHUB_PERSONAL_ACCESS_TOKEN=..."></textarea>
+            <label for="mcp-ed-env">Variáveis de ambiente (uma por linha, CHAVE=VALOR)</label>
+            <small id="mcp-http-token" class="mcp-nota" hidden>Para HTTPS, use MCP_BEARER_TOKEN se o serviço exigir autenticação.</small>
+            <textarea class="ag-prompt-area" id="mcp-ed-env" autocomplete="off" spellcheck="false" style="min-height:74px" placeholder="GITHUB_PERSONAL_ACCESS_TOKEN=..."></textarea>
           </div>
+          <small class="mcp-nota">Alterar a conexão, as variáveis ou o escopo bloqueia todas as ferramentas até uma nova descoberta.</small>
         </div>
       </div>
 
@@ -1914,19 +2076,28 @@
   </div>
 
   <!-- Modal: Explorador Rápido de Arquivos e Artefatos -->
-  <div class="modal-bg" id="modal-arqs" role="dialog" aria-modal="true" aria-labelledby="arqs-title">
+  <dialog class="workspace-dialog" id="modal-arqs" aria-labelledby="arqs-title">
     <div class="modal-card">
       <div class="modal-head">
-        <h3 id="arqs-title"><span data-ico="folder" data-sz="16"></span> Arquivos e Artefatos do Projeto</h3>
+        <h3 id="arqs-title"><span data-ico="folder" data-sz="16"></span> <span data-settings-en="Project files and artifacts">Arquivos e artefatos do projeto</span></h3>
         <button class="cfg-close-btn" data-close="modal-arqs" type="button" aria-label="Fechar"><span data-ico="close" data-sz="14"></span></button>
       </div>
-      <div class="viewer-pills" id="arqs-lista" style="margin:10px 0"></div>
+      <div class="viewer-pills" id="arqs-lista"></div>
       <div class="code-viewer-box">
         <div class="code-viewer-head"><span id="arqs-path-head">Selecione um arquivo</span></div>
+        <div id="arqs-notas" hidden></div>
         <pre class="code-viewer-pre" id="arqs-conteudo">Nenhum arquivo selecionado.</pre>
       </div>
     </div>
-  </div>
+  </dialog>
+
+  <dialog id="escolha-ia" aria-labelledby="escolha-ia-titulo" aria-describedby="escolha-ia-detalhes">
+    <small data-projeto></small>
+    <h2 id="escolha-ia-titulo">Escolha a IA de <span data-agente></span></h2>
+    <p id="escolha-ia-detalhes">O pedido está aguardando. Escolha uma IA para continuar e salvar a preferência deste agente no projeto.</p>
+    <div data-opcoes></div>
+    <button type="button" data-cancelar autofocus>Cancelar tarefa</button>
+  </dialog>
 
   <dialog class="modal-guia" id="modal-onboarding" aria-labelledby="onboarding-title" aria-describedby="onboarding-progresso">
     <header class="onboarding-head">
@@ -1953,7 +2124,7 @@
         <input class="cfg-input" id="onboarding-nome" placeholder="Nome da pasta" maxlength="60" required>
       </section>
       <section id="onboarding-cli" hidden>
-        <p id="onboarding-cli-ajuda">Use uma IA já instalada para conversar com a equipe. Você também pode conectar depois, em Configurações.</p>
+        <p id="onboarding-cli-ajuda">Escolha uma CLI instalada para trabalhar no projeto. Você também pode conectar depois, em Configurações.</p>
         <div id="onboarding-cli-escolha">
           <label for="onboarding-cli-id"><span id="onboarding-marca"></span> IA instalada</label>
           <div class="guia-linha">
@@ -2002,8 +2173,8 @@
         <div class="guia-item">
           <div class="guia-ico"><span data-ico="crown" data-sz="15"></span></div>
           <div>
-            <b data-settings-en="Chat and tasks">Terminal e tarefas</b>
-            <p data-settings-en="Ask questions in Chat or submit a task to the project team. Turn on prompt review and QA in Task execution.">Use o terminal para falar com a CLI ou delegue uma tarefa na aba Equipe. Ative a revisão do prompt e o QA em Execução de tarefas.</p>
+            <b data-settings-en="Terminal and tasks">Terminal e tarefas</b>
+            <p data-settings-en="In the desktop app, open the Director’s terminal to delegate work. Select a specialist to follow the task.">No aplicativo, abra o terminal do Diretor para delegar. Selecione um especialista para acompanhar a tarefa.</p>
           </div>
         </div>
         <div class="guia-item">
@@ -2275,6 +2446,356 @@
     </div>
   </div>
 
+  <dialog id="equipe" aria-labelledby="equipe-titulo">
+    <header><span data-ico="users" data-sz="18"></span><h2 id="equipe-titulo" data-settings-en="Team rooms">Salas da equipe</h2>
+      <small id="equipe-conta"></small>
+      <button id="equipe-sair" hidden data-settings-en="Disconnect">Desconectar</button>
+      <button id="equipe-fechar" aria-label="Fechar" data-settings-aria-en="Close"><span data-ico="close"></span></button>
+    </header>
+    <div id="equipe-confirmar" hidden>
+      <span data-settings-en="End the room for everyone and clear its history?">Encerrar a sala para todos e apagar o histórico?</span>
+      <button id="equipe-cancelar" data-settings-en="Cancel">Cancelar</button>
+      <button id="equipe-encerrar" data-settings-en="End room">Encerrar sala</button>
+    </div>
+    <div id="equipe-erro" role="alert"></div>
+    <div id="equipe-acesso">
+      <div id="equipe-inicio">
+        <section id="equipe-salva" hidden>
+          <div><strong id="equipe-salva-nome"></strong><small id="equipe-salva-info"></small></div>
+          <button type="button" id="equipe-retomar" class="equipe-principal" data-settings-en="Resume room">Retomar sala</button>
+          <button type="button" id="equipe-esquecer" data-settings-en="Forget">Esquecer</button>
+          <div id="equipe-esquecer-aviso" hidden>
+            <small data-settings-en="Remove access on this device? A new invitation will be needed.">Remover o acesso deste computador? Será necessário criar outra sala ou receber um novo convite.</small>
+            <button type="button" id="equipe-manter" data-settings-en="Cancel">Cancelar</button>
+            <button type="button" id="equipe-apagar" data-settings-en="Remove access">Apagar acesso</button>
+          </div>
+        </section>
+        <div id="equipe-abas">
+          <button id="equipe-aba-criar" aria-pressed="true" aria-controls="equipe-hospedar" data-settings-en="Invite people">Convidar pessoas</button>
+          <button id="equipe-aba-entrar" aria-pressed="false" aria-controls="equipe-participar" data-settings-en="Join with a link">Entrar com link</button>
+        </div>
+        <form id="equipe-hospedar" autocomplete="off">
+          <div>
+            <h3 data-settings-en="Share agent activity">Compartilhe a atividade dos agentes</h3>
+            <p data-settings-en="You choose which agents to show. Files, prompts and terminals stay private.">Você escolhe quais agentes mostrar. Arquivos, prompts e terminais ficam privados.</p>
+          </div>
+          <div class="equipe-par">
+            <label><span data-settings-en="Room name">Nome da sala</span><input id="equipe-sala-nome" maxlength="60" required></label>
+            <label><span data-settings-en="Your display name">Seu nome na sala</span><input id="equipe-apelido" maxlength="60" required></label>
+          </div>
+          <div class="equipe-par">
+            <label><span data-settings-en="Connection">Conexão</span>
+              <select id="equipe-rede" aria-describedby="equipe-rede-info">
+                <option value="local" data-settings-en="Same local network">Mesma rede local</option>
+                <option value="internet" data-settings-en="Internet · experimental">Internet · experimental</option>
+              </select>
+              <small id="equipe-rede-info"></small>
+            </label>
+            <label><span data-settings-en="Guest access">Permissão do convite</span>
+              <select id="equipe-permissao" aria-describedby="equipe-papel-info">
+                <option value="observador" data-settings-en="Viewer">Observador</option>
+                <option value="colaborador" data-settings-en="Contributor">Colaborador</option>
+              </select>
+              <small id="equipe-papel-info"></small>
+            </label>
+          </div>
+          <label class="equipe-lembrar" id="equipe-lan" hidden>
+            <input id="equipe-permitir-lan" type="checkbox">
+            <span data-settings-en="Also accept connections on this Wi-Fi">Aceitar também conexões no mesmo Wi-Fi</span>
+            <small data-settings-en="Use only with trusted guests. During connection, your computer’s local IP addresses may be visible to peers with the room key.">Use com pessoas de confiança. Durante a conexão, quem tem a chave da sala pode ver os endereços IP locais deste computador.</small>
+          </label>
+          <label class="equipe-lembrar" hidden>
+            <input id="equipe-lembrar-host" type="checkbox">
+            <span data-settings-en="Remember this room on this computer">Lembrar esta sala neste computador</span>
+            <small data-settings-en="Resume on this computer and network. Members are kept. Pending links and history expire on quit.">Para retomar, abra a sala novamente no mesmo computador e na mesma rede. Os membros são mantidos. Convites pendentes e histórico expiram ao sair do app.</small>
+          </label>
+          <div class="equipe-rodape">
+            <small id="equipe-duracao" data-settings-en="Keep Ayllu open. Without saved access, quitting ends this room.">Mantenha o Ayllu aberto. Sem acesso salvo, sair do app encerra a sala.</small>
+            <button class="equipe-principal" id="equipe-gerar" data-settings-en="Create invite link">Gerar link de convite</button>
+          </div>
+        </form>
+        <form id="equipe-participar" hidden autocomplete="off">
+          <div>
+            <h3 data-settings-en="Join a team room">Entre na sala da equipe</h3>
+            <p data-settings-en="Use a link from someone you trust. You can follow activity without a local project.">Use um link de alguém de confiança. Você pode acompanhar a atividade sem ter o projeto no computador.</p>
+          </div>
+          <label><span data-settings-en="Invite link">Link de convite</span><input id="equipe-link" type="password" autocomplete="off" spellcheck="false" maxlength="220" placeholder="ayllu://sala/…" required></label>
+          <label><span data-settings-en="Your display name">Seu nome na sala</span><input id="equipe-visitante" maxlength="60" required></label>
+          <label class="equipe-lembrar" hidden>
+            <input id="equipe-lembrar-visita" type="checkbox">
+            <span data-settings-en="Remember this room on this computer">Lembrar esta sala neste computador</span>
+            <small data-settings-en="Access is protected by your system key store. After a restart the host must also save and reopen the room. Publishing is optional.">O cofre do sistema protege seu acesso. Se o anfitrião reiniciar o app, ele também precisa ter salvo a sala e reabri-la. Publicar é opcional.</small>
+          </label>
+          <div class="equipe-rodape">
+            <small id="equipe-destino" aria-live="polite"></small>
+            <button class="equipe-principal" data-settings-en="Join room">Entrar na sala</button>
+          </div>
+        </form>
+        <small id="equipe-sem-cofre" hidden data-settings-en="System key store unavailable. Access will only last for this session.">Cofre do sistema indisponível. O acesso valerá só nesta sessão.</small>
+        <div id="equipe-aguarde" hidden role="status" data-settings-en="Connecting… This may take up to 24 seconds.">Conectando… Pode levar até 24 segundos.</div>
+        <details id="equipe-avancado">
+        <summary data-settings-en="Use your own server">Usar servidor próprio</summary>
+      <form id="equipe-login" autocomplete="off">
+        <h3 data-settings-en="Connect to your team's server">Conectar ao servidor da equipe</h3>
+        <p data-settings-en="Share agent activity only. Files and terminals stay on each computer. Ask your team administrator for the server address and your personal credential.">A sala compartilha a atividade dos agentes. Arquivos e terminais ficam em cada computador. Peça o endereço do servidor e sua credencial pessoal a quem administra a equipe.</p>
+        <label><span data-settings-en="Server">Servidor</span><input id="equipe-url" type="url" placeholder="https://equipe.exemplo.com" required spellcheck="false"></label>
+        <label><span data-settings-en="Personal credential">Credencial pessoal</span><input id="equipe-token" type="password" autocomplete="off" maxlength="43" required></label>
+        <small data-settings-en="Check the server address. Your credential stays in memory for this session. Enter your invitation code after connecting.">Confira o endereço. A credencial fica na memória durante esta sessão. Se recebeu um código de convite, use-o depois de conectar.</small>
+        <button class="equipe-principal" data-settings-en="Connect">Conectar</button>
+      </form>
+      </details>
+      </div>
+      <div id="equipe-entrada" hidden>
+        <form id="equipe-criar">
+          <h3 data-settings-en="Create a room">Criar sala</h3>
+          <p data-settings-en="Choose a public name. Files stay private until you share them in Inspect.">Escolha um nome público. Os arquivos ficam privados até você compartilhar uma cópia em Inspeção.</p>
+          <label><span data-settings-en="Room name">Nome da sala</span><input id="equipe-nome" maxlength="60" required></label>
+          <button data-settings-en="Create room">Criar sala</button>
+        </form>
+        <form id="equipe-entrar" autocomplete="off">
+          <h3 data-settings-en="Accept invitation">Aceitar convite</h3>
+          <p data-settings-en="You can follow a team without a local project.">Você pode acompanhar uma equipe mesmo sem projeto local.</p>
+          <label><span data-settings-en="Single-use code">Código de uso único</span><input id="equipe-codigo" type="password" autocomplete="off" maxlength="43" required></label>
+          <button data-settings-en="Join room">Entrar na sala</button>
+        </form>
+        <section id="equipe-salas"></section>
+      </div>
+    </div>
+    <div id="equipe-painel" hidden>
+      <header><button id="equipe-voltar" data-settings-en="Rooms">Salas</button>
+        <h3 id="equipe-sala"></h3>
+        <small id="equipe-sinal"></small>
+        <button id="equipe-repetir" type="button" hidden data-settings-en="Retry">Tentar agora</button>
+        <button id="equipe-pausar" data-settings-en="Pause">Pausar</button>
+      </header>
+      <nav id="codigo-abas" aria-label="Visão da sala" data-settings-aria-en="Room view">
+        <button type="button" id="equipe-aba-atividade" aria-controls="equipe-colunas" aria-pressed="true"><span data-ico="users"></span><span data-settings-en="Activity">Atividade</span></button>
+        <button type="button" id="equipe-aba-codigo" aria-controls="codigo-painel" aria-pressed="false"><span data-ico="gitBranch"></span><span data-settings-en="Code">Código</span><span id="codigo-ativo" hidden data-settings-en="Shared">Publicado</span></button>
+        <button type="button" id="equipe-aba-inspecao" aria-controls="insp-painel" aria-pressed="false"><span data-ico="fileCode"></span><span data-settings-en="Inspect">Inspeção</span><span id="insp-contagem" hidden></span></button>
+        <button type="button" id="equipe-aba-coordenacao" aria-controls="coord-painel" aria-pressed="false"><span data-ico="workflow"></span><span data-settings-en="Coordination">Coordenação</span><span id="coord-contagem" hidden></span></button>
+        <button type="button" id="equipe-aba-delegacao" aria-controls="deleg-painel" aria-pressed="false" hidden><span data-ico="target"></span><span data-settings-en="Delegation">Delegação</span><span id="deleg-contagem" hidden></span></button>
+      </nav>
+      <section id="insp-painel" hidden>
+        <div class="insp-barra">
+          <span data-ico="lock"></span><strong id="insp-status"></strong>
+          <select id="insp-projeto" aria-label="Projeto para inspeção" hidden></select>
+          <label id="insp-permissao" hidden><input type="checkbox" id="insp-comentar"> Permitir comentários de observadores</label>
+          <button id="insp-voltar" hidden>Alterar seleção</button>
+          <button id="insp-publicar" class="equipe-principal" hidden>Conferir seleção</button>
+          <button id="insp-retirar" hidden>Encerrar inspeção</button>
+        </div>
+        <p id="insp-aviso" role="status"></p>
+        <div class="insp-area">
+          <aside>
+            <input type="search" placeholder="Filtrar arquivos" id="insp-filtro" aria-label="Filtrar arquivos">
+            <div id="insp-arvore" class="insp-arvore"></div>
+          </aside>
+          <div id="insp-leitor">
+            <div class="insp-titulo"><span data-ico="fileCode"></span><strong id="insp-caminho"></strong><button id="insp-proximo" hidden>Próxima nota</button></div>
+            <div id="insp-codigo" class="insp-codigo"></div>
+            <div id="insp-parecer" hidden>
+              <div class="insp-titulo"><strong id="insp-linha"></strong><button id="insp-fechar" aria-label="Fechar comentários"><span data-ico="close"></span></button></div>
+              <div id="insp-notas"></div>
+              <form id="insp-form" hidden>
+                <textarea rows="2" id="insp-texto" maxlength="500" placeholder="O que você mudaria nesta linha?" aria-label="Comentário na linha" required></textarea>
+                <div><small>Visível na sala e salvo pelo responsável.</small><button class="equipe-principal" id="insp-enviar">Comentar</button></div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="deleg-painel" hidden>
+        <aside>
+          <h3 data-settings-en="Delegate a task">Delegar tarefa</h3>
+          <button type="button" id="deleg-repo" title="Escolher em Código"><span data-ico="gitBranch"></span><span id="deleg-nome"></span><span data-ico="chevronRight"></span></button>
+          <form id="deleg-form">
+            <label for="deleg-resumo" data-settings-en="Request">Pedido</label>
+            <textarea id="deleg-resumo" rows="3" placeholder="Ex. Ajustar o filtro de categorias" maxlength="240" minlength="3" required></textarea>
+            <label for="deleg-arquivos" data-settings-en="Files · one path per line">Arquivos · um caminho por linha</label>
+            <textarea id="deleg-arquivos" rows="2" spellcheck="false" placeholder="src/catalogo.ts" required maxlength="1100"></textarea>
+            <label for="deleg-funcao" data-settings-en="Specialty">Especialidade</label>
+            <select id="deleg-funcao"></select>
+            <h4><span data-ico="crown"></span><span data-settings-en="Director’s suggestion">Sugestão do Diretor</span></h4>
+            <div id="deleg-recomendacao" aria-live="polite"></div>
+            <button type="submit" id="deleg-enviar" class="equipe-principal" data-settings-en="Send request" disabled>Enviar pedido</button>
+            <p data-settings-en="The recipient and room server receive the request and paths. Keep private data out.">O destinatário e o servidor da sala recebem o pedido e os caminhos. Evite dados privados.</p>
+          </form>
+        </aside>
+        <div id="deleg-lista">
+          <div class="deleg-linha"><h3 data-settings-en="On this computer">Neste computador</h3><small id="deleg-sinal"></small></div>
+          <div class="deleg-linha">
+            <select id="deleg-agente" aria-label="Agente local" data-settings-aria-en="Local agent"></select>
+            <button type="button" id="deleg-oferecer" data-settings-en="Offer agent">Oferecer agente</button>
+          </div>
+          <div id="deleg-ofertas"></div>
+          <p data-settings-en="The room sees the role, repository and availability. You confirm each run.">A sala vê função, repositório e disponibilidade. Você confirma cada execução.</p>
+          <p id="deleg-erro" role="alert"></p>
+          <h4><span data-ico="download"></span><span data-settings-en="Received">Recebidas</span></h4>
+          <div id="deleg-recebidas"></div>
+          <h4><span data-ico="upload"></span><span data-settings-en="Sent">Enviadas</span></h4>
+          <div id="deleg-enviadas"></div>
+        </div>
+      </section>
+      <section id="coord-painel" hidden>
+        <aside>
+          <div class="coord-linha">
+            <h4 data-settings-en="Assign files">Distribuir arquivos</h4>
+            <button id="coord-atualizar" data-settings-aria-en="Refresh local files" aria-label="Atualizar arquivos locais"><span data-ico="refresh"></span></button>
+          </div>
+          <div class="coord-linha coord-origem"><span data-ico="gitBranch"></span><strong id="coord-repo"></strong>
+            <button id="coord-origem" data-settings-en="Switch in Code">Trocar em Código</button>
+          </div>
+          <p id="coord-aviso" role="status"></p>
+          <div id="coord-form">
+            <label for="coord-agente" data-settings-en="Local agent">Agente local</label>
+            <select id="coord-agente"></select>
+            <div class="coord-linha"><strong data-settings-en="Files">Arquivos</strong><small id="coord-total"></small></div>
+            <div id="coord-arquivos"></div>
+            <form id="coord-incluir">
+              <input id="coord-caminho" maxlength="220" data-settings-aria-en="Planned relative path" aria-label="Caminho relativo planejado" placeholder="src/menu.ts" autocomplete="off" spellcheck="false" required>
+              <button type="submit" data-settings-en="Add path">Adicionar</button>
+            </form>
+            <div id="coord-sugestao"></div>
+            <button id="coord-reservar" type="button" class="equipe-principal" disabled data-settings-en="Reserve files">Reservar arquivos</button>
+            <p data-settings-en="Shares your role, repository, and selected paths. Your request and file contents stay private.">A equipe verá a função, o repositório e os caminhos marcados. Pedido e conteúdo ficam privados.</p>
+          </div>
+        </aside>
+        <div id="coord-quadro">
+          <div class="coord-linha"><h4 data-settings-en="Work queue">Fila de trabalho</h4><small id="coord-sinal" role="status"></small></div>
+          <p id="coord-erro" role="alert"></p>
+          <div id="coord-resumo" aria-live="polite"></div>
+          <h5 data-settings-en="My agents">Meus agentes</h5>
+          <div id="coord-minhas"></div>
+          <h5 data-settings-en="Other participants">Outros participantes</h5>
+          <div id="coord-equipe"></div>
+          <div id="coord-dependencias"></div>
+          <p id="coord-nota" data-settings-en="Reservations expire after 90 s without renewal. They coordinate work in this room and leave Git and terminals unlocked.">Reservas expiram após 90 s sem renovação. Elas organizam o trabalho na sala. Git e terminais continuam livres.</p>
+        </div>
+      </section>
+      <section id="codigo-painel" hidden>
+        <aside id="codigo-meu">
+          <div class="codigo-linha">
+            <h4 data-settings-en="My workspace">Meu projeto</h4>
+            <button type="button" id="codigo-atualizar"><span data-ico="refresh" data-sz="14"></span><span data-settings-en="Refresh">Atualizar</span></button>
+          </div>
+          <label><span data-settings-en="Local project">Projeto local</span><select id="codigo-projeto"></select></label>
+          <label><span data-settings-en="Working tree">Área de trabalho</span><select id="codigo-ficha"></select></label>
+          <div id="codigo-previa"></div>
+          <p id="codigo-informe" role="status"></p>
+          <div id="codigo-pareceres"></div>
+          <div class="codigo-linha codigo-acoes">
+            <button id="codigo-compartilhar" type="button" class="equipe-principal" disabled data-settings-en="Share list">Compartilhar lista</button>
+            <button id="codigo-retirar" type="button" hidden data-settings-en="Stop sharing">Retirar da sala</button>
+          </div>
+          <p id="codigo-privacidade"></p>
+          <button id="codigo-tarefa" type="button" hidden></button>
+        </aside>
+        <div id="codigo-revisao">
+          <div class="codigo-linha"><h4 data-settings-en="Team review">Revisão da equipe</h4><small id="codigo-contagem"></small></div>
+          <p id="codigo-erro" role="alert"></p>
+          <div id="codigo-alertas"></div>
+          <div id="codigo-equipe"></div>
+          <section id="codigo-github" hidden>
+            <div class="codigo-linha">
+              <strong>Pull requests</strong>
+              <button type="button" id="codigo-consultar-gh"><span data-ico="gitBranch" data-sz="14"></span><span data-settings-en="Check GitHub">Consultar GitHub</span></button>
+            </div>
+            <p id="codigo-gh-estado" role="status"></p>
+            <div id="codigo-prs"></div>
+          </section>
+          <p id="codigo-limites" data-settings-en="Room reviews apply to the list and commit only. They do not affect GitHub.">O parecer da sala vale para a lista e o commit. O PR no GitHub fica intacto.</p>
+        </div>
+      </section>
+      <div id="equipe-colunas">
+        <section>
+          <h4 data-settings-en="Published activity">Atividade publicada</h4>
+          <div id="equipe-conexao"><span id="equipe-rede-atual"></span><span id="equipe-presenca"></span><span id="equipe-lembrada" hidden data-settings-en="Saved on this device">Acesso salvo</span></div>
+          <p id="equipe-diagnostico" role="status" hidden></p>
+          <section id="equipe-copia" hidden aria-labelledby="equipe-copia-titulo">
+            <h4 id="equipe-copia-titulo" data-settings-en="Work with a local copy">Trabalhe com uma cópia local</h4>
+            <p id="equipe-sem-repo" data-settings-en="The invite does not download files. Request repository access, clone the project and add its folder. To read shared files without a local copy, open Inspect.">O convite não baixa os arquivos. Peça acesso ao repositório, clone o projeto e adicione a pasta. Para apenas ler os arquivos compartilhados, abra Inspeção.</p>
+            <div id="equipe-github" hidden>
+              <a id="equipe-repo" target="_blank" rel="noopener noreferrer"></a>
+              <p data-settings-en="Private repository? Sign in with an account that has read access. The invite only grants room access.">Repositório privado? Entre com uma conta que tenha acesso de leitura. O convite só dá acesso à sala.</p>
+              <div class="equipe-git-acoes">
+                <select id="equipe-metodo" aria-label="Acesso ao GitHub" data-settings-aria-en="GitHub access"></select>
+                <button id="equipe-conectar-github" type="button" data-settings-en="Connect GitHub">Conectar GitHub</button>
+              </div>
+              <label id="equipe-token-unico" hidden><span data-settings-en="GitHub token · used only for this clone">Token do GitHub · usado só nesta clonagem</span>
+                <input type="password" autocomplete="off" maxlength="400" spellcheck="false">
+              </label>
+              <div id="equipe-dispositivo" hidden>
+                <a href="https://github.com/login/device" target="_blank" rel="noopener noreferrer" data-settings-en="Authorize on GitHub">Autorizar no GitHub</a>
+                <code></code>
+                <small data-settings-en="Enter this code only at github.com/login/device. Never share it.">Digite o código apenas em github.com/login/device. Não o compartilhe.</small>
+              </div>
+              <div id="equipe-git-status" role="status"></div>
+              <button id="equipe-clonar" type="button" class="equipe-principal" data-settings-en="Choose folder and clone…">Escolher pasta e clonar…</button>
+              <button id="equipe-cancelar-git" type="button" hidden data-settings-en="Cancel">Cancelar</button>
+            </div>
+            <button type="button" id="equipe-adicionar" data-settings-en="Add folder…">Adicionar pasta…</button>
+            <button type="button" id="equipe-escolher" data-settings-en="Choose local project">Escolher projeto local</button>
+          </section>
+          <div id="equipe-clonado" hidden><span></span><button type="button" data-settings-en="Open project">Abrir projeto</button></div>
+          <label id="equipe-mapa" hidden><span data-settings-en="Show team on map">Ver equipe no mapa</span><select id="equipe-mapa-projeto"></select></label>
+          <div id="equipe-feed"></div>
+          <small data-settings-en="Up to 200 events from the last 7 days. Click an agent for its timeline.">Até 200 eventos dos últimos 7 dias. Clique em um agente para ver o histórico.</small>
+        </section>
+        <aside>
+          <h4 data-settings-en="Who can see this">Quem pode ver</h4>
+          <div id="equipe-pessoas"></div>
+          <form id="equipe-convidar" hidden>
+            <label><span data-settings-en="Participant ID">Identificador da pessoa</span><input id="equipe-usuario" placeholder="ana" required maxlength="40"></label>
+            <select id="equipe-papel" aria-label="Permissão" data-settings-aria-en="Permission">
+              <option value="observador" data-settings-en="Viewer">Observador</option><option value="colaborador" data-settings-en="Contributor">Colaborador</option>
+            </select>
+            <small id="equipe-papel-detalhe"></small>
+            <button data-settings-en="Invite">Convidar</button>
+          </form>
+          <div id="equipe-segredo" hidden><label for="equipe-convite" data-settings-en="Send the code privately. Single use, valid for 24 hours.">Envie o código em privado. Uso único, válido por 24 horas.</label>
+            <div><input id="equipe-convite" type="password" readonly autocomplete="off"><button id="equipe-copiar" class="equipe-principal" aria-live="polite" data-settings-en="Copy">Copiar</button></div>
+          </div>
+          <div id="equipe-pendentes"></div>
+          <div id="equipe-publicacao" hidden>
+            <h4 data-settings-en="My agents">Meus agentes</h4>
+            <form id="equipe-prever">
+              <label><span data-settings-en="Local project">Projeto local</span><select id="equipe-projeto"></select></label>
+              <p data-settings-en="Check the project. Only the role, status and any public label you enter are shared, with time and a random ID.">Confira o projeto. Serão enviados a função, o estado e o rótulo público que você preencher, com horário e um identificador aleatório.</p>
+              <div id="equipe-agentes"></div>
+              <small data-settings-en="Sharing continues after closing the panel. Members may save what they see.">Ao fechar o painel, a publicação continua. Membros podem guardar o que já viram.</small>
+              <button id="equipe-publicar" class="equipe-principal" disabled data-settings-en="Publish selected">Publicar selecionados</button>
+            </form>
+            <p id="equipe-publicando" hidden></p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="atlas" aria-label="Atlas">
+    <header><span data-ico="map" data-sz="19"></span><strong>Atlas</strong>
+      <label><span data-ico="search"></span><input id="atlas-busca" type="search" aria-label="Buscar" placeholder="Buscar projeto, cidade ou pasta" data-settings-placeholder-en="Search projects, cities or folders" data-settings-aria-en="Search"></label>
+      <button id="atlas-novo"><span data-ico="plus"></span><span data-settings-en="New project">Novo projeto</span></button>
+      <button id="atlas-fechar" aria-label="Fechar" data-settings-aria-en="Close"><span data-ico="close"></span></button>
+    </header>
+    <aside>
+      <nav id="atlas-filtros"></nav>
+      <button id="equipe-abrir" hidden><span data-ico="users"></span><span data-settings-en="Team rooms">Salas da equipe</span></button>
+      <h4 data-settings-en="Cities">Cidades</h4>
+      <nav id="atlas-cidades"></nav>
+    </aside>
+    <section>
+      <header><h3 id="atlas-titulo"></h3><small id="atlas-total"></small>
+        <button id="atlas-renomear" data-settings-en="Rename">Renomear</button>
+        <button id="atlas-ir"><span data-ico="map"></span><span data-settings-en="Visit city">Ver cidade</span></button>
+      </header>
+      <form id="atlas-nome" hidden>
+        <input id="atlas-texto" aria-label="Nome da cidade" data-settings-aria-en="City name" maxlength="36">
+        <button data-settings-en="Save">Salvar</button>
+      </form>
+      <div id="atlas-lista"></div>
+      <div id="atlas-status" role="status"></div>
+    </section>
+  </dialog>
   <dialog id="modal-lote" aria-labelledby="lote-title">
     <form id="lote-form" novalidate autocomplete="off">
       <div class="modal-head">
@@ -2297,6 +2818,10 @@
           <label for="lote-nome">Nome do projeto</label>
           <input class="cfg-input" id="lote-nome" maxlength="60" required placeholder="Mesmo nome da pasta" aria-describedby="lote-erro">
         </div>
+        <div class="cfg-field">
+          <label for="lote-cidade" data-settings-en="City on the map">Cidade no mapa</label>
+          <select class="cfg-select" id="lote-cidade"></select>
+        </div>
         <details id="lote-equipe">
           <summary><span data-ico="chevronRight" data-sz="14" aria-hidden="true"></span> Equipe e edifício <span id="lote-resumo"></span></summary>
           <div class="cfg-grid-2">
@@ -2317,10 +2842,9 @@
             </div>
           </div>
           <div class="cfg-field" id="lote-conta-campo">
-            <label for="lote-conta">Conta principal da equipe</label>
+            <label for="lote-conta">IA do Diretor</label>
             <select class="cfg-select" id="lote-conta"></select>
           </div>
-          <p id="lote-end-sub"></p>
         </details>
       </div>
 
@@ -2332,6 +2856,26 @@
     </form>
   </dialog>
 
+  <script type="module" src="/launch.js"></script>
   <script type="module" src="/app.js?v=2.0.0"></script>
+  <dialog id="historico-uso" aria-labelledby="historico-titulo">
+    <form method="dialog" class="fichas-cabecalho">
+      <h2 id="historico-titulo" data-settings-en="Usage history">Histórico de consumo</h2>
+      <button class="ghost-btn" aria-label="Fechar" data-settings-aria-en="Close"><span data-ico="close"></span></button>
+    </form>
+    <div class="hist-filtros">
+      <select id="historico-periodo" aria-label="Período" data-settings-aria-en="Period">
+        <option value="1" data-settings-en="Today">Hoje</option>
+        <option value="7" selected data-settings-en="Last 7 days">Últimos 7 dias</option>
+        <option value="30" data-settings-en="Last 30 days">Últimos 30 dias</option>
+      </select>
+      <select id="historico-grupo" aria-label="Agrupar por" data-settings-aria-en="Group by">
+        <option value="projeto" data-settings-en="Project">Projeto</option>
+        <option value="agente" data-settings-en="Agent">Agente</option>
+        <option value="conta" data-settings-en="AI account">Conta de IA</option>
+      </select>
+    </div>
+    <div role="status"></div>
+  </dialog>
 </body>
 </html>

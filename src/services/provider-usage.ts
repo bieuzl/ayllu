@@ -18,24 +18,40 @@ export interface CotasProvedor {
 }
 
 export function criarMonitorCota(
-  consultar: () => Promise<CotaProvedor[]>, conectado: () => boolean, publicar: () => void, intervaloMinMs: number
+  consultar: () => Promise<CotaProvedor[]>, conexao: () => boolean | string | undefined, publicar: () => void, intervaloMinMs: number
 ) {
   let dados: CotasProvedor = { estado: 'aguardando', cotas: [] };
-  let consultadoEm = 0;
+  let conta: ReturnType<typeof conexao>;
+  let consultadoEm = -Infinity;
   let pendente: Promise<void> | null = null;
   let encerrado = false;
+
+  function conectado() {
+    const atual = conexao();
+    if (atual !== conta) {
+      conta = atual;
+      dados = { estado: 'aguardando', cotas: [] };
+      consultadoEm = -Infinity;
+      pendente = null;
+    }
+    return Boolean(atual);
+  }
 
   function atualizar() {
     if (encerrado || !conectado()) return Promise.resolve();
     if (pendente) return pendente;
     if (Date.now() - consultadoEm < intervaloMinMs) return Promise.resolve();
-    pendente = consultar().catch(() => []).then(cotas => {
-      if (encerrado || !conectado()) return;
+    const consulta = consultar().catch(() => []).then(cotas => {
+      // Uma consulta iniciada antes da reconexão pode terminar depois da nova.
+      if (encerrado || !conectado() || pendente !== consulta) return;
       dados = { estado: cotas.length ? 'disponivel' : 'indisponivel', cotas };
       consultadoEm = Date.now();
       publicar();
-    }).finally(() => { pendente = null; });
-    return pendente;
+    }).finally(() => {
+      if (pendente === consulta) pendente = null;
+    });
+    pendente = consulta;
+    return consulta;
   }
 
   return {

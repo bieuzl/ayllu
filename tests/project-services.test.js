@@ -8,12 +8,12 @@ import { Cancelado } from '../build-ts/src/services/ai-adapters.js';
 import { backupImportBodySchema } from '../build-ts/src/security/validators.js';
 import { criarServicoGit } from '../build-ts/src/services/git.js';
 import { criarOrquestradorProjetos, resolverModoPedido } from '../build-ts/src/services/orchestrator.js';
-import { cancelarFilaProjeto, criarFilaProjeto } from '../build-ts/src/services/project-queue.js';
+import { adicionarPedido, alterarFila, consultarFila, cancelarFilaProjeto, criarFilaProjeto } from '../build-ts/src/services/project-queue.js';
 import { cancelarExecucoesProjeto, criarRuntimeProjetos } from '../build-ts/src/services/project-runtime.js';
 import { obterGeometriaPredio, obterLotesCidade } from '../public/world.js';
 
 const pedido = (texto, modo = 'auto', revisarPrompt = false) => ({ texto, modo, revisarPrompt, salaAlvo: 'auto', agenteAlvo: '' });
-const fila = (...itens) => ({ fila: itens, rodando: false, abortAtual: null });
+const fila = (...itens) => ({ fila: itens, pedidoAtual: null, filaVersao: 0, rodando: false, abortAtual: null });
 
 test('Auto direciona perguntas e explicações ao Chat e ações explícitas à Tarefa', () => {
   for (const texto of [
@@ -32,6 +32,28 @@ test('Auto direciona perguntas e explicações ao Chat e ações explícitas à 
   }
   assert.equal(resolverModoPedido({ ...pedido('corrija o bug', 'chat', true), agenteAlvo: 'dev' }), 'chat');
   assert.equal(resolverModoPedido(pedido('qual seu modelo ?', 'tarefa')), 'tarefa');
+});
+
+test('fila limita prévias, mascara segredos e só permite operações válidas sobre pendentes', () => {
+  const rt = { ...fila(), A: { dev: { nome: 'Dev' } }, SALAS: {} };
+  const texto = 'token=segredo ' + 'x'.repeat(300);
+  adicionarPedido(rt, { ...pedido(texto), agenteAlvo: 'dev' });
+  adicionarPedido(rt, pedido(texto));
+  const inicio = consultarFila(rt);
+  const [a, b] = inicio.pendentes;
+  assert.equal(a.destino, 'Dev');
+  assert.equal(a.resumo, '');
+  assert.doesNotMatch(JSON.stringify(inicio), /segredo/);
+  assert.notEqual(a.id, b.id);
+  assert.ok(alterarFila(rt, a.id, inicio.versao, 'subir'));
+  assert.ok(alterarFila(rt, b.id, inicio.versao, 'descer'));
+  assert.ok(alterarFila(rt, b.id, inicio.versao, 'outra'));
+  assert.deepEqual(consultarFila(rt), inicio);
+  assert.equal(alterarFila(rt, a.id, inicio.versao, 'descer'), '');
+  assert.equal(rt.fila[1].id, a.id);
+  assert.equal(rt.fila[1].texto, texto);
+  adicionarPedido(rt, pedido('a'.repeat(240)));
+  assert.equal(consultarFila(rt).pendentes[2].resumo.length, 180);
 });
 
 test('fila executa em ordem por projeto e continua depois de uma falha', async () => {
@@ -61,7 +83,7 @@ test('fila executa em ordem por projeto e continua depois de uma falha', async (
   await execucao;
   assert.deepEqual(chamadas, ['a1', 'b1', 'a2', 'a3']);
   assert.deepEqual(erros, [[a, 'falhou']]);
-  assert.deepEqual(a, fila());
+  assert.deepEqual(a, { ...fila(), filaVersao: 4 });
 });
 
 test('cancelar a fila aborta o pedido ativo, descarta os pendentes e permite novos pedidos', async () => {
@@ -83,7 +105,7 @@ test('cancelar a fila aborta o pedido ativo, descarta os pendentes e permite nov
   cancelarFilaProjeto(rt);
   await execucao;
   assert.ok(signal.reason instanceof Cancelado);
-  assert.deepEqual(rt, fila());
+  assert.deepEqual(rt, { ...fila(), filaVersao: 3 });
 
   rt.fila.push(pedido('novo'));
   await processar(rt);
@@ -248,35 +270,18 @@ test('pasta legada registrada por link é reaberta pelo mesmo projeto', t => {
   assert.equal(cfg.projetos.length, 2);
 });
 
-test('MCP preserva arquivos locais, atualiza exportações após reinício e respeita edição manual', t => {
-  const mcps = [];
+test('o Ayllu não exporta servidores ou segredos e preserva configurações manuais após reinício', t => {
+  const mcps = [{ id: 'local', ativo: true, escopo: 'global', transporte: 'stdio', comando: 'mcp', args: [], env: { TOKEN: 'secreto' } }];
   const { runtime, iniciar } = criarFixtureProjetos(t, mcps);
   const local = path.join(runtime.localizarProjeto('a').HB, 'mcps.json');
   const gerado = path.join(runtime.localizarProjeto('b').HB, 'mcps.json');
-  const manual = JSON.stringify({ mcpServers: { local: { url: 'https://local.example.test', env: {} } } }, null, 2);
+  const manual = JSON.stringify({ mcpServers: { local: { url: 'https://local.example.test', env: {} } } });
   fs.writeFileSync(local, manual);
   runtime.persistirConfigDisco();
-  assert.equal(fs.existsSync(gerado), false);
-  mcps.push({ id: 'global', ativo: true, escopo: 'global', transporte: 'http', url: 'https://mcp.example.test', env: {} });
-  runtime.persistirConfigDisco();
-  assert.equal(fs.readFileSync(local, 'utf8'), manual);
-  assert.equal(JSON.parse(fs.readFileSync(gerado, 'utf8')).mcpServers.global.url, mcps[0].url);
   const novo = iniciar();
   novo.sincronizarCidade();
-  novo.sincronizarArquivosMcp();
-  mcps[0].ativo = false;
   novo.persistirConfigDisco();
-  assert.deepEqual(JSON.parse(fs.readFileSync(gerado, 'utf8')), { mcpServers: {} });
-  assert.equal(fs.readFileSync(local, 'utf8'), manual);
-  fs.writeFileSync(gerado, manual);
-  mcps[0].ativo = true;
-  novo.persistirConfigDisco();
-  mcps[0].id = 'local';
-  mcps[0].url = 'https://local.example.test';
-  novo.persistirConfigDisco();
-  mcps[0].ativo = false;
-  novo.persistirConfigDisco();
-  assert.equal(fs.readFileSync(gerado, 'utf8'), manual);
+  assert.equal(fs.existsSync(gerado), false);
   assert.equal(fs.readFileSync(local, 'utf8'), manual);
 });
 
@@ -301,7 +306,7 @@ test('a sincronização MCP não escreve por links em .ayllu e mcps.json', t => 
   assert.equal(fs.readFileSync(original, 'utf8'), '{}');
 });
 
-test('persistência mantém o formato e o escopo do mcps.json por projeto', t => {
+test('persistência mantém o escopo no banco sem gravar nos projetos', t => {
   const mcps = [
     { id: 'global', ativo: true, escopo: 'global', transporte: 'http', url: 'https://mcp.example.test', env: {} },
     { id: 'local', ativo: true, escopo: 'a', transporte: 'stdio', comando: 'mcp', args: ['--local'], env: { MODO: 'local' } },
@@ -314,12 +319,7 @@ test('persistência mantém o formato e o escopo do mcps.json por projeto', t =>
   assert.deepEqual(persistencias[0].mcps, mcps);
   assert.ok(!Object.hasOwn(persistencias[0].contas[0], 'tokensUsados'));
   assert.equal(runtime.CONTAS.teste.tokensUsados, 25);
-  const lerMcp = id => JSON.parse(fs.readFileSync(path.join(runtime.localizarProjeto(id).HB, 'mcps.json'), 'utf8'));
-  const global = { url: 'https://mcp.example.test', env: {} };
-  assert.deepEqual(lerMcp('a'), {
-    mcpServers: { global, local: { command: 'mcp', args: ['--local'], env: { MODO: 'local' } } }
-  });
-  assert.deepEqual(lerMcp('b'), { mcpServers: { global } });
+  for (const id of ['a','b']) assert.equal(fs.existsSync(path.join(runtime.localizarProjeto(id).HB, 'mcps.json')), false);
 });
 
 test('Git consulta o projeto e só reverte quando o histórico tem dois commits', async t => {
@@ -327,12 +327,13 @@ test('Git consulta o projeto e só reverte quando o histórico tem dois commits'
   t.after(() => fs.rmSync(WD, { recursive: true, force: true }));
   const rt = { WD };
   const chamadas = [];
+  let sujo = true;
   let historico = ['abc', 'Checkpoint | build', 'há 1 minuto'].join('\0');
   const executarGit = async (cwd, args) => {
     assert.equal(cwd, WD);
     chamadas.push(args);
     if (args[0] === 'symbolic-ref') return 'main';
-    if (args[0] === 'status') return ' M arquivo.txt\r\n?? novo.txt\n';
+    if (args[0] === 'status') return sujo ? ' M arquivo.txt\r\n?? novo.txt\n' : '';
     if (args[0] === 'log') return historico;
     if (args[0] === 'reset') historico = ['def', 'Base', 'há 1 hora'].join('\0');
     return '';
@@ -350,9 +351,13 @@ test('Git consulta o projeto e só reverte quando o histórico tem dois commits'
   assert.ok(!chamadas.some(([cmd]) => cmd === 'reset'));
 
   historico += '\n' + ['def', 'Base', 'há 1 hora'].join('\0');
-  assert.deepEqual(await git.reverterCheckpoint(rt), { hash: 'abc', msg: 'Checkpoint | build', tempo: 'há 1 minuto' });
+  await assert.rejects(git.reverterCheckpoint(rt), /alterações locais/);
+  sujo = false;
+  await assert.rejects(git.reverterCheckpoint(rt, 'antigo'), /commit mudou/);
+  assert.ok(!chamadas.some(([cmd]) => cmd === 'reset'));
+  assert.deepEqual(await git.reverterCheckpoint(rt, 'abc'), { hash: 'abc', msg: 'Checkpoint | build', tempo: 'há 1 minuto' });
   assert.deepEqual(chamadas.slice(-4), [
-    ['reset', '--hard', 'HEAD~1'], ['symbolic-ref', '--quiet', '--short', 'HEAD'],
+    ['reset', '--keep', 'abc~1'], ['symbolic-ref', '--quiet', '--short', 'HEAD'],
     ['status', '--short'], ['log', '-n', '8', '--pretty=format:%h%x00%s%x00%cr']
   ]);
   assert.deepEqual(rt.gitInfo.commits, [{ hash: 'def', msg: 'Base', tempo: 'há 1 hora' }]);

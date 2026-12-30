@@ -1,10 +1,15 @@
+import { criarSegundoPlano } from './segundo-plano.js';
+import { criarMemoriaSala } from './memoria-sala.js';
+import { registrarGithubConvite } from './github-convite.js';
+import { registrarColaboracao } from './colaboracao.js';
 import { registrarTerminal } from './terminal.js';
 import crypto from 'node:crypto';
+import { z as schemaAtlas } from 'zod';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, session, shell } from 'electron';
+import { app, Menu, Tray, nativeImage, powerSaveBlocker, powerMonitor, BrowserWindow, dialog, ipcMain, safeStorage, session, shell } from 'electron';
 import { criarLogger } from '../build-ts/src/logging/logger.js';
 import { registrarFalhasFatais } from '../build-ts/src/logging/fatal-errors.js';
 import { linkAtualizacaoSchema } from '../build-ts/src/routes/updates.js';
@@ -52,6 +57,16 @@ function extrairUrlHttpSegura(urlBruta) {
 }
 
 let janelaPrincipal = null;
+let segundoPlano;
+let mostrarAoIniciar = false;
+function mostrarJanela() {
+  mostrarAoIniciar = true;
+  const win = janelaPrincipal;
+  if (!win || win.isDestroyed() || encerrando) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
 let serverModule = null;
 let portaAtiva = 4760;
 let origemLocalAtiva = 'http://127.0.0.1:4760';
@@ -90,8 +105,34 @@ function validarEventoIpcLocal(event) {
   }
 }
 
+// O perfil é estável mesmo com outra instância ocupando a porta padrão.
+const numeroAtlas = schemaAtlas.int().nonnegative();
+const idAtlas = schemaAtlas.string().min(1).max(256);
+const preferenciasAtlas = schemaAtlas.strictObject({
+  posicoes: schemaAtlas.array(schemaAtlas.tuple([idAtlas, numeroAtlas])).max(10000),
+  nomes: schemaAtlas.array(schemaAtlas.tuple([numeroAtlas, schemaAtlas.string().max(36)])).max(10000),
+  favoritos: schemaAtlas.array(idAtlas).max(10000)
+});
+
+let encerrarColaboracao;
 let encerrarTerminal;
 function registrarIpcSeguranca() {
+  ipcMain.handle('ayllu:segundo-plano', (event, pedido) => {
+    validarEventoIpcLocal(event);
+    if (event.senderFrame !== event.sender.mainFrame) throw new Error('Janela inválida.');
+    return segundoPlano.configurar(pedido);
+  });
+  encerrarColaboracao = registrarColaboracao(ipcMain, validarEventoIpcLocal, fetch, 8000, criarMemoriaSala(dataDir, safeStorage));
+  registrarGithubConvite({
+    ipcMain, validar: validarEventoIpcLocal, oferta: encerrarColaboracao.ofertaGithub,
+    servico: serverModule.projetoConvite,
+    escolher: repositorio => dialog.showOpenDialog(janelaPrincipal, {
+      title: 'Clonar github.com/' + repositorio,
+      message: 'Escolha a pasta onde será criado o projeto ' + repositorio,
+      buttonLabel: 'Clonar aqui',
+      properties: ['openDirectory', 'createDirectory']
+    })
+  });
   encerrarTerminal = registrarTerminal(ipcMain, validarEventoIpcLocal, serverModule.resolverTerminal);
   ipcMain.removeHandler('ayllu:get-session-token');
   ipcMain.handle('ayllu:get-session-token', (event) => {
@@ -106,6 +147,21 @@ function registrarIpcSeguranca() {
     const url = serverModule.obterLinkAtualizacao(dados.target, dados.version);
     if (!url) return false;
     await shell.openExternal(url);
+    return true;
+  });
+
+  ipcMain.removeHandler('ayllu:atlas');
+  ipcMain.handle('ayllu:atlas', (event, dados) => {
+    validarEventoIpcLocal(event);
+    const arquivo = path.join(dataDir, 'atlas.json');
+    if (dados === undefined) {
+      if (!fs.existsSync(arquivo)) return null;
+      return preferenciasAtlas.parse(JSON.parse(fs.readFileSync(arquivo, 'utf8')));
+    }
+    const texto = JSON.stringify(preferenciasAtlas.parse(dados));
+    const temporario = arquivo + '.' + crypto.randomUUID();
+    fs.writeFileSync(temporario, texto, {mode:0o600, flag:'wx'});
+    fs.renameSync(temporario, arquivo);
     return true;
   });
 
@@ -127,22 +183,19 @@ function registrarIpcSeguranca() {
 function obterOuCriarChaveMestraVault(userDataDir) {
   fs.mkdirSync(userDataDir, { recursive: true });
   const vaultFile = path.join(userDataDir, 'vault.key.enc');
-  if (!safeStorage.isEncryptionAvailable()) {
-    logger.warn('safeStorage indisponível; usando o fallback do cofre local');
-    return '';
+  const existe = fs.lstatSync(vaultFile, { throwIfNoEntry: false });
+  if (existe) {
+    if (!existe.isFile() || !safeStorage.isEncryptionAvailable()) throw new Error('Cofre protegido indisponível.');
+    const dec = safeStorage.decryptString(fs.readFileSync(vaultFile)).trim();
+    if (!/^[0-9a-fA-F]{64}$/.test(dec)) throw new Error('Chave protegida inválida.');
+    return dec;
   }
-  if (fs.existsSync(vaultFile)) {
-    try {
-      const encBuf = fs.readFileSync(vaultFile);
-      const dec = safeStorage.decryptString(encBuf).trim();
-      if (/^[0-9a-fA-F]{64}$/.test(dec)) return dec;
-    } catch (err) {
-      logger.warn('Falha ao decifrar vault.key.enc; regenerando chave mestra protegida', { erro: err });
-    }
-  }
+  // Perfis locais antigos precisam continuar usando a mesma chave.
+  if (fs.existsSync(path.join(userDataDir, 'vault.key'))) return '';
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('Desbloqueie o cofre do sistema para iniciar o Ayllu.');
   const novaHex = crypto.randomBytes(32).toString('hex');
   const encBuf = safeStorage.encryptString(novaHex);
-  fs.writeFileSync(vaultFile, encBuf, { mode: 0o600 });
+  fs.writeFileSync(vaultFile, encBuf, { mode: 0o600, flag: 'wx' });
   try { fs.chmodSync(vaultFile, 0o600); } catch {}
   return novaHex;
 }
@@ -150,11 +203,19 @@ function obterOuCriarChaveMestraVault(userDataDir) {
 async function iniciarBackendEmbutido() {
   portaAtiva = await encontrarPortaLivre(4760);
   origemLocalAtiva = `http://127.0.0.1:${portaAtiva}`;
-  const vaultKeyHex = obterOuCriarChaveMestraVault(dataDir);
+  let vaultKeyHex;
+  try {
+    vaultKeyHex = obterOuCriarChaveMestraVault(dataDir);
+  } catch (erro) {
+    if (process.env.AYLLU_SMOKE_TEST !== '1') dialog.showErrorBox('Não foi possível abrir o cofre',
+      'Desbloqueie o cofre do sistema ou restaure a chave original deste perfil. O Ayllu preservou os arquivos existentes.');
+    throw erro;
+  }
 
   if (app.isPackaged) process.env.AYLLU_PRUNE_BUNDLE = path.join(process.resourcesPath, 'prune');
   process.env.AYLLU_PACKAGED = '1';
   process.env.AYLLU_DATA_DIR = dataDir;
+  process.env.AYLLU_HOST = '127.0.0.1';
   process.env.AYLLU_PORT = String(portaAtiva);
   process.env.AYLLU_ELECTRON_IMPORT = '1';
   delete process.env.AYLLU_SESSION_TOKEN;
@@ -174,6 +235,9 @@ function criarJanelaPrincipal(urlLocal) {
   const origemAutorizada = new URL(urlLocal).origin;
   const preloadPath = path.join(APP_ROOT, 'build-ts', 'electron', 'preload.js');
 
+  // A porta local pode mudar a cada execução. O marcador pertence ao perfil.
+  const marcaAbertura = path.join(dataDir, 'abertura-vista');
+  const estreia = !fs.existsSync(marcaAbertura);
   const win = new BrowserWindow({
     width: 1380,
     height: 860,
@@ -187,6 +251,7 @@ function criarJanelaPrincipal(urlLocal) {
     show: false,
     webPreferences: {
       preload: preloadPath,
+      additionalArguments: estreia ? ['--ayllu-estreia'] : [],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -196,11 +261,28 @@ function criarJanelaPrincipal(urlLocal) {
   });
 
   win.webContents.on('did-start-navigation', (detalhes) => {
-    if (detalhes.isMainFrame && !detalhes.isSameDocument) encerrarTerminal();
+    if (detalhes.isMainFrame && !detalhes.isSameDocument) {
+      encerrarTerminal();
+      encerrarColaboracao();
+    }
   });
+  win.webContents.on('render-process-gone', encerrarColaboracao);
+  win.webContents.once('destroyed', encerrarColaboracao);
   win.webContents.on('render-process-gone', encerrarTerminal);
   win.webContents.once('destroyed', encerrarTerminal);
-  win.once('ready-to-show', () => win.show());
+  win.on('close', evento => {
+    if (encerrando || !segundoPlano.ativo()) return;
+    evento.preventDefault();
+    win.hide();
+  });
+  win.once('ready-to-show', () => {
+    if (!segundoPlano.inicioOculto || mostrarAoIniciar) win.show();
+    if (estreia && process.env.AYLLU_SMOKE_TEST !== '1') {
+      fs.writeFile(marcaAbertura, '', { flag: 'wx' }, erro => {
+        if (erro && erro.code !== 'EEXIST') logger.warn('Falha ao registrar primeira abertura', { erro });
+      });
+    }
+  });
 
   let recuperandoRenderer = false;
   async function recuperarJanela() {
@@ -219,7 +301,7 @@ function criarJanelaPrincipal(urlLocal) {
       });
       if (encerrando || win.isDestroyed()) return;
       if (response === 0) await win.loadURL(urlLocal);
-      else win.close();
+      else app.quit();
     } catch (erro) {
       logger.error('Falha ao recuperar a janela do Ayllu', { erro });
     } finally {
@@ -266,6 +348,8 @@ function criarJanelaPrincipal(urlLocal) {
 
 async function encerrarTudo() {
   encerrando = true;
+  segundoPlano?.encerrar();
+  encerrarColaboracao?.();
   encerrarTerminal?.();
   return encerramento ??= Promise.resolve().then(() => serverModule?.encerrarServidorAyllu())
     .catch(erro => logger.error('Falha ao encerrar backend embarcado', { erro }));
@@ -276,16 +360,14 @@ if (!lockOk) {
   app.quit();
 } else {
   const falhaFatal = registrarFalhasFatais({ logger, encerrar: encerrarTudo, sair: codigo => app.exit(codigo) });
-  app.on('second-instance', () => {
-    if (janelaPrincipal) {
-      if (janelaPrincipal.isMinimized()) janelaPrincipal.restore();
-      janelaPrincipal.focus();
-    }
-  });
+  app.on('second-instance', mostrarJanela);
 
   app.whenReady().then(async () => {
     try {
       if (process.platform === 'darwin') app.dock?.setIcon(path.join(APP_ROOT, 'build', 'icon-mac.png'));
+      segundoPlano = criarSegundoPlano({ app, Menu, Tray, nativeImage, powerSaveBlocker, powerMonitor,
+        dataDir, raiz:APP_ROOT, mostrar:mostrarJanela, logger,
+        personalizado:!!process.env.AYLLU_DATA_DIR || process.env.AYLLU_SMOKE_TEST==='1' });
       const info = await iniciarBackendEmbutido();
       registrarCspSessao(info.porta);
       registrarIpcSeguranca();
@@ -304,7 +386,8 @@ if (!lockOk) {
   });
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0 && serverModule) {
+    if (janelaPrincipal) mostrarJanela();
+    else if (!encerrando && BrowserWindow.getAllWindows().length === 0 && serverModule && segundoPlano) {
       janelaPrincipal = criarJanelaPrincipal(`http://127.0.0.1:${portaAtiva}`);
     }
   });

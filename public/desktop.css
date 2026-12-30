@@ -1,0 +1,143 @@
+/* Superfícies compartilhadas pelos fluxos do mapa e das preferências. */
+dialog:not(#abertura, .workspace-dialog), .modal-card, .cmdk-card {
+  background: var(--work-bg);
+  color: var(--work-text);
+  border: var(--work-edge);
+  border-radius: 14px;
+  box-shadow: var(--work-shadow);
+}
+dialog:not(#abertura)::backdrop { background: var(--glass-scrim); }
+/* O navegador isola o foco e restaura o acionador ao fechar. */
+dialog.workspace-dialog[open] {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 16px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.modal-card {
+  --cfg-elevated: var(--work-raised);
+  --cfg-sub: var(--work-sub);
+  --cfg-border: #414347;
+  --cfg-tx: var(--work-text);
+}
+.modal-card .modal-head { margin-bottom: 16px; }
+.modal-card .modal-head h3 { font-size: 16px; }
+.modal-card .modal-head h3 svg { flex-shrink: 0; color: var(--work-sub); }
+.modal-card :is(.cfg-input, .cfg-select, .cfg-textarea) { background-color: var(--work-sidebar); }
+.modal-card :is(.cfg-btn, .cfg-btn-primary, .cfg-btn-danger) { min-height: 32px; border-radius: 6px; }
+.modal-card .cfg-btn-primary:not(.cfg-btn-danger) {
+  border-color: transparent;
+  background: var(--work-accent);
+  color: #241b12;
+}
+.modal-card .cfg-btn-primary:not(.cfg-btn-danger):enabled:hover { background: #ffd199; }
+:is(dialog, .modal-card, .sb-popover) button:is(.cfg-close-btn, .ghost-btn):has([data-ico="close"]) {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--work-sub);
+  background: transparent;
+}
+:is(dialog, .modal-card, .sb-popover) button:is(.cfg-close-btn, .ghost-btn):has([data-ico="close"]):hover {
+  color: var(--work-text);
+  background: var(--work-hover);
+}
+:is(#pop-uso, #pop-prune, #pop-recursos, #pop-clis) {
+  background: var(--work-bg);
+  border: var(--work-edge);
+  border-radius: 12px;
+  box-shadow: var(--work-shadow);
+}
+:is(#pop-uso, #pop-prune) .uso-cabecalho {
+  min-height: 48px;
+  padding: 9px 12px 9px 18px;
+  border-color: var(--work-line);
+}
+:is(#pop-uso, #pop-prune) .uso-cabecalho h2 { font-size: 14px; font-weight: 600; }
+#comandos-hud {
+  display: none;
+  color: var(--work-sub);
+  margin-right: 4px;
+  border: 1px solid var(--work-line);
+}
+#comandos-hud kbd { font: 500 11px var(--font-sans); }
+@media (min-width: 1260px) {
+  #topbar:not(:has(#equipe-ativa.publicando, #box-prec:not([hidden]))) #comandos-hud {
+    display: inline-flex;
+  }
+}
+
+/* Lista lateral navegável mesmo com nomes longos ou muitos artefatos. */
+#modal-arqs .modal-card {
+  display: grid;
+  width: min(930px, 100%);
+  grid-template-columns: minmax(180px, 27%) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: 0;
+  overflow: hidden;
+}
+#modal-arqs .modal-head {
+  grid-column: 1 / -1;
+  padding: 14px 16px 14px 20px;
+  min-height: 60px;
+  margin: 0;
+  border-bottom: 1px solid var(--work-line);
+}
+#arqs-lista {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 8px;
+  background: var(--work-sidebar);
+  overflow: auto;
+  border-right: 1px solid var(--work-line);
+}
+#arqs-lista .viewer-pill {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  font: 13px var(--font-sans);
+  padding: 9px;
+  gap: 8px;
+}
+#arqs-lista .viewer-pill svg { flex-shrink: 0; }
+#arqs-lista .viewer-pill span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#arqs-lista .viewer-pill:hover { background: var(--work-hover); }
+#arqs-lista .viewer-pill.ativo { background: #f5bf7418; color: var(--work-accent); }
+#modal-arqs .code-viewer-box {
+  display: flex;
+  flex-direction: column;
+  height: min(60dvh, 560px);
+  border: none;
+  border-radius: 0;
+  background: var(--work-bg);
+}
+#modal-arqs .code-viewer-head {
+  background: var(--work-raised);
+  padding: 11px 16px;
+  color: var(--work-sub);
+  overflow-wrap: anywhere;
+  border-color: var(--work-line);
+}
+#modal-arqs .code-viewer-pre { padding: 16px; max-height: none; }
+#arqs-lista:empty { display: none; }
+#arqs-lista:empty + .code-viewer-box { grid-column: 1 / -1; height: auto; }
+#arqs-lista:empty + .code-viewer-box pre { padding-block: 40px; text-align: center; font: 13px var(--font-sans); }
+@media (max-width: 650px) {
+  #modal-arqs .modal-card { display: flex; flex-direction: column; }
+  #arqs-lista { flex-direction: row; border-right: 0; }
+  #arqs-lista .viewer-pill { max-width: 75vw; }
+}
+@media (forced-colors: active) {
+  .cmdk-input-wrap input:focus-visible { outline: 2px solid Highlight; }
+}
