@@ -36,6 +36,12 @@ jobs:
       - name: TypeScript typecheck
         run: npm run typecheck
 
+      - name: Native ConPTY on Windows
+        if: runner.os == 'Windows'
+        run: |
+          npm run build:ts
+          node scripts/test-windows-pty.mjs
+
       - name: Run automated security and regression tests
         env:
           # Avoid 8.3 TEMP aliases when comparing canonical project paths on Windows.

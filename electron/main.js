@@ -6,7 +6,6 @@ import { registrarTerminal } from './terminal.js';
 import crypto from 'node:crypto';
 import { z as schemaAtlas } from 'zod';
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, Menu, Tray, nativeImage, powerSaveBlocker, powerMonitor, BrowserWindow, dialog, ipcMain, safeStorage, session, shell } from 'electron';
@@ -22,28 +21,6 @@ const APP_ROOT = path.resolve(__dirname, '..');
 app.setName('Ayllu');
 const dataDir = process.env.AYLLU_DATA_DIR ? path.resolve(process.env.AYLLU_DATA_DIR) : app.getPath('userData');
 const logger = criarLogger({ dataDir, arquivo: 'electron' });
-
-function encontrarPortaLivre(portaInicial = 4760, maxTentativas = 60) {
-  return new Promise((resolve, reject) => {
-    let atual = portaInicial;
-    const testar = () => {
-      const s = net.createServer();
-      s.unref();
-      s.once('error', () => {
-        if (atual - portaInicial >= maxTentativas) {
-          return reject(new Error('Nenhuma porta local livre encontrada entre 4760 e 4820'));
-        }
-        atual++;
-        testar();
-      });
-      s.listen(atual, '127.0.0.1', () => {
-        const escolhida = s.address().port;
-        s.close(() => resolve(escolhida));
-      });
-    };
-    testar();
-  });
-}
 
 function extrairUrlHttpSegura(urlBruta) {
   if (typeof urlBruta !== 'string' || !urlBruta.trim()) return null;
@@ -201,8 +178,6 @@ function obterOuCriarChaveMestraVault(userDataDir) {
 }
 
 async function iniciarBackendEmbutido() {
-  portaAtiva = await encontrarPortaLivre(4760);
-  origemLocalAtiva = `http://127.0.0.1:${portaAtiva}`;
   let vaultKeyHex;
   try {
     vaultKeyHex = obterOuCriarChaveMestraVault(dataDir);
@@ -224,7 +199,10 @@ async function iniciarBackendEmbutido() {
 
   serverModule = await import('../server.js');
   delete process.env.AYLLU_VAULT_KEY;
-  const info = await serverModule.iniciarServidorAyllu(portaAtiva, { sessionToken });
+  const info = await serverModule.iniciarServidorAyllu(portaAtiva, { sessionToken, selecionarPorta: true });
+  portaAtiva = info.porta;
+  origemLocalAtiva = info.url;
+  process.env.AYLLU_PORT = String(portaAtiva);
   console.log(`[Ayllu Desktop] Backend pronto em ${info.url} (dados: ${info.dataDir})`);
   logger.info('Backend embarcado iniciado', { porta: info.porta });
   return info;

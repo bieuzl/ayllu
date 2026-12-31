@@ -6532,7 +6532,7 @@ document.addEventListener('click', e => {
 // =========================================================================
 const termHistorico = {
   console: [
-    `Ayllu Console · conectado em 127.0.0.1:4760`,
+    `Ayllu Console · conectado em ${location.host}`,
     'Digite "help" para listar comandos locais ou "run <pedido>" para despachar ao Diretor Geral.'
   ]
 };

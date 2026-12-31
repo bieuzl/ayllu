@@ -216,10 +216,22 @@ export async function iniciarServidorAyllu(portaOverride = null, opcoes = {}) {
   }
   if (servidorEncerrado) throw new Error('Servidor Ayllu em encerramento.');
   return new Promise((resolve, reject) => {
-    const onErr = (err) => reject(err);
-    srv.once('error', onErr);
-    srv.listen(socketPrivado ? {path:socketPrivado} : {port:porta,host:HOST}, () => {
-      srv.off('error', onErr);
+    // O ws replica o erro do servidor HTTP. Durante o bind, trate-o uma única vez.
+    const limite = porta + (opcoes.selecionarPorta && HOST === '127.0.0.1' && !socketPrivado ? 60 : 0);
+    const escutar = () => {
+      wss.once('error', onErr);
+      srv.once('listening', pronto);
+      try { srv.listen(socketPrivado ? {path:socketPrivado} : {port:porta,host:HOST}); }
+      catch (err) { wss.off('error', onErr); onErr(err); }
+    };
+    const onErr = err => {
+      srv.off('listening', pronto);
+      if (err.code !== 'EADDRINUSE' || porta >= limite || servidorEncerrado) return reject(err);
+      porta++;
+      escutar();
+    };
+    const pronto = () => {
+      wss.off('error', onErr);
       const urlExibida = `http://${HOST === '0.0.0.0' ? '127.0.0.1' : HOST}:${porta}`;
       console.log(`Ayllu ${VERSAO} em ${socketPrivado || urlExibida} (SQLite: ${db.dbPath})`);
       logger.info('Servidor iniciado', { host: HOST, porta });
@@ -228,7 +240,8 @@ export async function iniciarServidorAyllu(portaOverride = null, opcoes = {}) {
         .then(() => { if (!servidorEncerrado) runtime.snap(); })
         .catch(() => {});
       resolve({ porta, host: HOST, url: urlExibida, dataDir: DATA_DIR, dbPath: db.dbPath, cfgPath: CFG_PATH });
-    });
+    };
+    escutar();
   });
 }
 
