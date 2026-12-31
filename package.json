@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.preload.json",
     "build:ts": "node scripts/prepare-pty.mjs && tsc -p tsconfig.json && tsc -p tsconfig.preload.json && node -e \"import('node:fs').then(fs=>fs.writeFileSync('build-ts/electron/package.json',JSON.stringify({type:'commonjs'})+'\\n'))\"",
     "test": "npm run build:ts && node --test tests/*.test.js",
-    "test:carga": "npm run build:ts && node --test --test-concurrency=1 tests/carga-fluxo.mjs tests/carga-filas.mjs",
+    "test:carga": "npm run build:ts && node scripts/test-load.mjs",
     "test:carga:desktop": "npm run build:ts && node --test tests/carga-desktop.mjs",
     "test:ui": "npm run build:ts && node scripts/test-ui.mjs",
     "test:electron": "npm run build:ts && node scripts/test-ui.mjs --electron",
