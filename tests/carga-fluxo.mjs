@@ -10,7 +10,7 @@ import { criarConexoesWs } from '../build-ts/src/ws/connections.js';
 import { registrarTerminal } from '../electron/terminal.js';
 
 const git = args => execFileSync('git', args, { encoding: 'utf8' });
-const arvore = git(['ls-tree', '-r', 'HEAD']);
+const arvore = git(['--no-pager', '-c', 'color.ui=never', 'ls-tree', '-r', 'HEAD']);
 const alvo = 24 * 1024 ** 2;
 
 test('uma janela sem leitura não bloqueia as demais nem acumula o mapa inteiro', { timeout: 30000 }, async t => {
@@ -75,8 +75,8 @@ test('seis PTYs leem a árvore Git com consumo atrasado e sem perder saída', {
   const chamar = (nome, ...args) => handlers.get('terminal:' + nome)(evento, ...args);
   const repeticoes = Math.ceil(1.5 * 1024 ** 2 / Buffer.byteLength(arvore));
   const encerrar = registrarTerminal({ handle:(k, fn) => handlers.set(k, fn) }, () => {}, () => ({
-    caminho:'/bin/sh', cwd:process.cwd(), env:{ PATH:process.env.PATH, ENV:'' },
-    args:['-c', 'stty -opost; i=0; while [ "$i" -lt ' + repeticoes + ' ]; do git ls-tree -r HEAD || exit 1; i=$((i+1)); done']
+    caminho:'/bin/sh', cwd:process.cwd(), env:{ PATH:process.env.PATH, ENV:'', TERM:'dumb', GIT_PAGER:'cat' },
+    args:['-c', 'stty raw -echo || exit 2; i=0; while [ "$i" -lt ' + repeticoes + ' ]; do git --no-pager -c color.ui=never ls-tree -r HEAD || exit 1; i=$((i+1)); done']
   }));
   t.after(encerrar);
   for (let i = 0; i < 6; i++) {
@@ -103,7 +103,15 @@ test('seis PTYs leem a árvore Git com consumo atrasado e sem perder saída', {
   const codigos = await Promise.all(lista.map(s => s.fim.promise));
   assert.ok(codigos.every(c => c === 0));
   const esperado = arvore.repeat(repeticoes);
-  for (const s of lista) assert.ok(s.texto === esperado, 'Saída divergente da leitura direta do Git');
+  for (const s of lista) {
+    if (s.texto !== esperado) {
+      let onde = 0;
+      while (onde < esperado.length && s.texto[onde] === esperado[onde]) onde++;
+      t.diagnostic(JSON.stringify({onde, esperado:esperado.length, recebido:s.texto.length,
+        prefixo:s.texto.slice(onde,onde+65), codigo:s.texto.charCodeAt(onde)}));
+      assert.fail('Saída divergente da leitura direta do Git');
+    }
+  }
   t.diagnostic(JSON.stringify({ sessoes:lista.length, bytes:Buffer.byteLength(esperado)*lista.length, picoAntesDeConsumir:pico }));
   assert.ok(pico <= 512*1024, 'Terminal excedeu 512 KiB sem consumo');
 });
