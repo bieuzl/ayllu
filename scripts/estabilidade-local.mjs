@@ -26,6 +26,12 @@ try {
   let maiorIntervalo = 0, ultimo = hora;
   for (let i=0; i<n; i++) {
     const tempo = Date.now();
+    // A janela contínua já foi perdida. Não dispare centenas de processos Git
+    // para compensar rodadas vencidas depois de acordar de uma suspensão.
+    if (longo && i && tempo - ultimo >= 90000) {
+      console.log(JSON.stringify({interrompido:true, rodada:i+1, intervalo:tempo-ultimo}));
+      throw new Error('Intervalo excessivo antes da rodada ' + (i+1) + '. Teste encerrado sem compensação.');
+    }
     maiorIntervalo = Math.max(maiorIntervalo,tempo-ultimo);
     ultimo = tempo;
     const ids = Array.from({length:100},(_,k) => blobs[(100*i+k)%blobs.length]);

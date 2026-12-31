@@ -70,6 +70,10 @@ jobs:
             ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron --test --test-name-pattern='seis PTYs' tests/carga-fluxo.mjs
           done
 
+      - name: Check the real 92-second interruption of the endurance test
+        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/heads/validation/')
+        run: node --test tests/estabilidade-pausa.mjs
+
       - name: Audit dependencies
         if: runner.os == 'Linux'
         run: npm audit --omit=dev --audit-level=high

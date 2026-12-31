@@ -16,7 +16,8 @@ export function analisar(pasta) {
   const completo = codigo === undefined ? texto.slice(0, texto.lastIndexOf('\n') + 1) : texto;
   if (!completo.trim()) throw new Error('Nenhuma rodada completa encontrada.');
   const linhas = completo.trim().split('\n').map(l => JSON.parse(l));
-  const fim = linhas.at(-1).concluido === true ? linhas.pop() : null;
+  const interrupcao = linhas.at(-1).interrompido === true ? linhas.pop() : null;
+  const fim = linhas.at(-1)?.concluido === true ? linhas.pop() : null;
   if (!linhas.length || linhas.length > 480) throw new Error('Quantidade de rodadas inválida.');
   const inicio = Date.parse(linhas[0].inicio);
   let anterior = inicio, maior = 0;
@@ -32,6 +33,14 @@ export function analisar(pasta) {
     maior = Math.max(maior, intervalo);
     anterior = t;
   }
+  if (interrupcao) {
+    const {rodada, intervalo} = interrupcao;
+    if (rodada !== linhas.length + 1 || !Number.isSafeInteger(intervalo) || intervalo < 90000) {
+      throw new Error('Interrupção inválida.');
+    }
+    pausas.push({rodada, intervalo});
+    maior = Math.max(maior, intervalo);
+  }
   const ultimo = linhas.at(-1);
   const aprovado = codigo === '0' && fim?.ensaio === 'Git local e SQLite' &&
     fim.rodadas === 480 && fim.leituras === 48000 && ultimo.total === fim.leituras &&
@@ -41,7 +50,7 @@ export function analisar(pasta) {
   const status = aprovado ? 'Aprovado' : codigo !== undefined ? 'Encerrado sem aprovação' :
     pausas.length ? 'Intervalo excedido, aguardando encerramento' :
     Date.now() - anterior >= 90000 ? 'Sem nova rodada no prazo' : 'Em andamento';
-  return { inicio, anterior, codigo, status, maior, pausas, ultimo, aprovado };
+  return { inicio, anterior, codigo, interrupcao, status, maior, pausas, ultimo, aprovado };
 }
 
 export function relatorio(resultados) {
@@ -56,8 +65,10 @@ export function relatorio(resultados) {
   texto.push('');
   for (const r of resultados) {
     for (const p of r.pausas) {
-      texto.push('- Início em ' + data(r.inicio) + '. Entre as rodadas ' + (p.rodada - 1) +
-        ' e ' + p.rodada + ' decorreram ' + numero(p.intervalo / 1000) + ' s.');
+      const ponto = r.interrupcao?.rodada === p.rodada
+        ? 'Interrompido antes da rodada ' + p.rodada + ' após '
+        : 'Entre as rodadas ' + (p.rodada - 1) + ' e ' + p.rodada + ' decorreram ';
+      texto.push('- Início em ' + data(r.inicio) + '. ' + ponto + numero(p.intervalo / 1000) + ' s.');
     }
   }
   texto.push('', 'A aprovação exige 480 rodadas, 48.000 leituras, reabertura do SQLite, duração de oito horas, intervalos menores que 90 segundos e código de saída zero. O teste utiliza Git e SQLite. Não executa modelos de IA.', '');
