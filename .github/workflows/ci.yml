@@ -63,6 +63,13 @@ jobs:
           TMP: ${{ runner.temp }}
         run: node --test --test-concurrency=1 tests/carga-fluxo.mjs tests/carga-filas.mjs
 
+      - name: Repeat Linux PTY shutdown under backpressure
+        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/heads/validation/')
+        run: |
+          for run in {1..12}; do
+            node --test --test-name-pattern='seis PTYs' tests/carga-fluxo.mjs
+          done
+
       - name: Audit dependencies
         if: runner.os == 'Linux'
         run: npm audit --omit=dev --audit-level=high

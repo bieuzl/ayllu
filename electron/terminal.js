@@ -121,6 +121,16 @@ export function registrarTerminal(ipcMain, validarEvento, resolver, iniciar = in
     });
     pty.onExit(({ exitCode }) => {
       if (porId.get(sessaoId) !== sessao) return;
+      // No Linux o último close do PTY sinaliza EIO mesmo se o ReadStream
+      // pausado ainda tiver bytes decodificados. Após destroy(), read() pode
+      // retornar esse fim sem emitir data. Não duplique se data foi síncrono.
+      if (process.platform === 'linux' && pty._socket?.readableLength) {
+        const antes = sessao.enviados;
+        const fim = pty._socket.read();
+        if (fim && antes === sessao.enviados) {
+          frame.send('terminal:evento', { sessaoId, data: fim.toString() });
+        }
+      }
       desligar(sessao);
       frame.send('terminal:evento', { sessaoId, exitCode });
     });
