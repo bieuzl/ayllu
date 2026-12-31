@@ -190,25 +190,30 @@ test('PTY real aceita teclado e redimensionamento e emite saída e código de t�
   const win = process.platform === 'win32';
   const pronto = Promise.withResolvers();
   const { promise, resolve } = Promise.withResolvers();
-  const script = "Write-Output 'PTY-OK'; $linha = Read-Host; if ($linha -ne 'size') { exit 3 }; $tam = $Host.UI.RawUI.WindowSize; Write-Output ($tam.Height.ToString() + ' ' + $tam.Width); exit 7";
+  if (win) t.after(()=>t.diagnostic('ConPTY: '+JSON.stringify(texto.slice(-600))));
   const { chamar, parar } = montar((_, msg) => {
     if ('exitCode' in msg) resolve(msg.exitCode);
     else {
       texto += msg.data;
+      // Responder à consulta de posição do cursor emitida pelo ConPTY.
+      if (win && msg.data.includes('\x1b[6n')) chamar('escrever',pedido.sessaoId,'\x1b[1;1R');
       if (texto.includes('PTY-OK')) pronto.resolve();
     }
   }, () => win ? {
-    caminho: process.env.SystemRoot + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
-    cwd: process.cwd(), env: { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH, TEMP:process.env.TEMP, TMP:process.env.TMP, USERPROFILE:process.env.USERPROFILE },
-    args: ['-NoLogo','-NoProfile','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')]
+    caminho: process.env.ComSpec,
+    cwd: process.cwd(), env: { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH, TEMP:process.env.TEMP, TMP:process.env.TMP, USERPROFILE:process.env.USERPROFILE, ComSpec:process.env.ComSpec },
+    args: ['/d','/q','/k','echo PTY-OK']
   } : { caminho: '/bin/sh', cwd: process.cwd(), env: { PATH: '/bin:/usr/bin', ENV: '' } });
   t.after(parar);
   chamar('abrir', pedido);
   if (win) await pronto.promise;
   chamar('redimensionar', pedido.sessaoId, 93, 36);
-  chamar('escrever', pedido.sessaoId, win ? 'size\r' : 'stty size; exit 7\r');
+  chamar('escrever', pedido.sessaoId, win ? 'mode con & exit 7\r' : 'stty size; exit 7\r');
   assert.equal(await promise, 7);
-  assert.match(texto, /36 93/);
+  if (win) {
+    assert.match(texto,/Lines:\s+36\b/);
+    assert.match(texto,/Columns:\s+93\b/);
+  } else assert.match(texto, /36 93/);
 });
 
 test('mantém terminais paralelos por agente no mesmo projeto e injeta identidade interna do Ayllu', async t => {
