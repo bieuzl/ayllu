@@ -1,0 +1,46 @@
+name: RC packaged Windows collaboration
+on:
+  push:
+    branches: [validation/ayllu-3-rc4-20261230]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build:ts
+      - uses: actions/download-artifact@v8
+        with:
+          name: ayllu-windows-x64
+          path: ${{ runner.temp }}/rc
+          github-token: ${{ github.token }}
+          run-id: 52869017666
+      - name: Verify installer and test the installed Electron app
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+          AYLLU_TEST_DESKTOP: '1'
+          AYLLU_GITHUB_PUBLICO: '1'
+          AYLLU_GITHUB_TERMINAL: '1'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Join-Path $env:RUNNER_TEMP 'rc/Ayllu-Setup-3.0.0-win-x64.exe'
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne '692720607872f9854c0c3879dd23cbce13ee29aabed41579524b72cddf529e64') { throw 'Unexpected setup file' }
+          $dest = Join-Path $env:RUNNER_TEMP 'ayllu-rc'
+          $setup = Start-Process -FilePath $installer -ArgumentList "/S /D=$dest" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw 'Installer failed' }
+          $env:AYLLU_GITHUB_APP = Join-Path $dest 'Ayllu.exe'
+          $env:AYLLU_TEST_BIN = $env:AYLLU_GITHUB_APP
+          node --test --test-reporter=spec --test-concurrency=1 tests/desktop-concorrente.mjs tests/github-invite.playwright.mjs
+          exit $LASTEXITCODE

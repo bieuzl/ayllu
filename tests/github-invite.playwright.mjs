@@ -16,13 +16,13 @@ const privado = process.env.AYLLU_GITHUB_PRIVADO;
 const demo = process.env.AYLLU_GITHUB_DEMO==='1', real = demo || !!privado || process.env.AYLLU_GITHUB_PUBLICO==='1';
 
 test('Do convite à cópia local em dois perfis do Electron', {
-  skip:!process.env.AYLLU_TEST_DESKTOP || process.platform!=='darwin', timeout:demo?Infinity:120000
+  skip:!process.env.AYLLU_TEST_DESKTOP || (process.platform!=='darwin' && !real), timeout:demo?Infinity:150000
 }, async t=>{
-  const raiz=fs.mkdtempSync(path.join(os.tmpdir(),'ayllu-git-sala-'));
+  const raiz=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'ayllu-git-sala-')));
   const apps=new Set(), erros=[];
   t.after(async()=>{
     try { await Promise.all([...apps].map(app=>app.close())); }
-    finally { fs.rmSync(raiz,{recursive:true,force:true,maxRetries:3}); }
+    finally { fs.rmSync(raiz,{recursive:true,force:true,maxRetries:6}); }
   });
   const destino=path.join(raiz,'destino'), origem=path.join(raiz,'host','loja'), bin=path.join(raiz,'bin');
   const repo = privado || 'octocat/hello-world';
@@ -207,5 +207,20 @@ esac
   await v.l('clonado button').click();
   await expect(v.page.locator('#equipe')).toBeHidden();
   await expect(v.page.locator('#sel-projeto-hud')).toContainText('hello-world');
+  if (real && !demo && process.env.AYLLU_GITHUB_TERMINAL === '1') {
+    // Apenas o exemplo público. O caso privado termina antes de abrir o projeto.
+    assert.equal(repo, 'octocat/hello-world');
+    const head = git(copia, 'rev-parse', '--short=10', 'HEAD');
+    await v.page.locator('[data-cli-opcao="shell"] button.cli-new').click({ timeout: 15000 });
+    const terminal = v.page.locator('#cli-screen');
+    await terminal.getByRole('textbox', { name: 'Terminal input' }).focus();
+    await v.page.keyboard.type('git rev-parse --short=10 HEAD');
+    await v.page.keyboard.press('Enter');
+    await expect(terminal.locator('.xterm-rows')).toContainText(head, { timeout: 10000 });
+    t.diagnostic('HEAD confirmado no terminal do projeto público ' + head);
+    await v.page.locator('#cli-close').click();
+    await v.page.locator('#confirm-ok').click();
+    await expect(v.page.locator('#cli-start')).toBeEnabled();
+  }
   assert.deepEqual(erros,[]);
 });
