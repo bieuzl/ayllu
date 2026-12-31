@@ -104,6 +104,7 @@ test('Git da equipe não executa filtros do projeto e respeita o limite de bytes
 
 test('WS da equipe restringe a leitura a projetos cadastrados, sem aceitar pastas ou opções da rede',async ()=>{
   const { criarHandlersWs } = await import('../build-ts/src/ws/handlers.js');
+  const { criarConexoesWs } = await import('../build-ts/src/ws/connections.js');
   const { gerarTokenSessao } = await import('../build-ts/src/security/auth.js');
   const sessionToken=gerarTokenSessao();
   const projeto={id:'loja'}, eventos=[], chamadas=[];
@@ -121,7 +122,7 @@ test('WS da equipe restringe a leitura a projetos cadastrados, sem aceitar pasta
     }}
   };
   const conectar=criarHandlersWs({
-    runtime, conexoes:{adicionar(){},send:e=>assert.fail('A prévia não deve ser transmitida ' + e.t)},
+    runtime, conexoes:{...criarConexoesWs(),send:e=>assert.fail('A prévia não deve ser transmitida ' + e.t)},
     obterSessao:()=>({porta:4760,hostBind:'127.0.0.1',sessionToken})
   });
   let enviar;

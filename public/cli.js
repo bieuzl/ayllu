@@ -25,6 +25,7 @@ export function criarTerminal({
   const el = id => document.getElementById('cli-' + id);
   const screen = el('screen');
   const sessoes = new Map(); // chaveSlot -> sessao (interativa PTY ou delegada em background)
+  const interativas = new Map(); // sessaoId -> terminal, sem percorrer todas as abas por pacote
   const abrindo = new Set(); // chaveSlot
   const avisos = new Map();  // chaveSlot -> msg
   const agentePorProjeto = new Map(); // projetoId -> agenteId
@@ -423,6 +424,7 @@ export function criarTerminal({
     s.observer?.disconnect();
     s.term?.dispose();
     s.node?.remove();
+    if (!s.delegada) interativas.delete(s.id);
     sessoes.delete(s.slot);
     if (sessaoEscolhida.get(s.projetoId) === s.slot) sessaoEscolhida.delete(s.projetoId);
     if (aviso) avisos.set(s.slot, aviso);
@@ -446,10 +448,15 @@ export function criarTerminal({
   };
 
   bridge?.ouvir(evento => {
-    const s = Array.from(sessoes.values()).find(x => !x.delegada && x.id === evento.sessaoId);
+    const s = interativas.get(evento.sessaoId);
     if (!s) return;
     if (typeof evento.data === 'string') {
-      s.term.write(evento.data);
+      const ate = evento.confirmarAte;
+      s.term.write(evento.data, ate ? () => {
+        if (ativo(s)) bridge.confirmar(s.id, ate).catch(erro => {
+          if (ativo(s)) console.warn('Falha na confirmação do terminal', erro.message);
+        });
+      } : undefined);
       registrarSaidaViva(s, evento.data);
     } else {
       remover(s, evento.exitCode ? 'Sessão encerrada com código ' + evento.exitCode : '');
@@ -495,6 +502,7 @@ export function criarTerminal({
         trabalhando: false, aguardandoResposta: false, bytesTurno: 0, concluiu: false, timerOcioso: null
       };
       sessoes.set(slot, s);
+      interativas.set(id, s);
       node.hidden = atual() !== s;
       screen.append(node);
       exibir();

@@ -4,6 +4,11 @@ import { z } from 'zod';
 
 const require = createRequire(import.meta.url);
 const dimensoes = z.object({ cols: z.int().min(2).max(1000), rows: z.int().min(1).max(500) });
+// O xterm confirma o processamento em blocos. A histerese evita suspender e
+// retomar o produtor a cada pacote durante compilações com muita saída.
+const CONFIRMAR = 32 * 1024;
+const PAUSAR = 256 * 1024;
+const RETOMAR = 64 * 1024;
 const entrada = z.string().max(1024 * 1024);
 const pedido = dimensoes.extend({
   projetoId: z.string().min(1).max(256),
@@ -92,12 +97,27 @@ export function registrarTerminal(ipcMain, validarEvento, resolver, iniciar = in
     const { bin, args } = comandoTerminal(caminho, cliId, retomar, process.platform, extraArgs, Boolean(continuar));
     if (anterior) encerrar(anterior);
     const pty = iniciar(bin, { name: 'xterm-256color', cwd, env, cols, rows }, args);
-    const sessao = { frame, sessaoId, projetoId, agenteId, slot, pty, aoEncerrar: resolvido.aoEncerrar };
+    const sessao = {
+      frame, sessaoId, projetoId, agenteId, slot, pty, aoEncerrar: resolvido.aoEncerrar,
+      enviados: 0, confirmados: 0, marco: 0, pausada: false
+    };
     porSlot.set(slot, sessao);
     porId.set(sessaoId, sessao);
     resolvido.aoIniciar?.();
     pty.onData(data => {
-      if (porId.get(sessaoId) === sessao) frame.send('terminal:evento', { sessaoId, data });
+      if (porId.get(sessaoId) !== sessao) return;
+      sessao.enviados += Buffer.byteLength(data);
+      const pendente = sessao.enviados - sessao.confirmados;
+      const evento = { sessaoId, data };
+      if (sessao.enviados - sessao.marco >= CONFIRMAR || pendente >= PAUSAR) {
+        sessao.marco = sessao.enviados;
+        evento.confirmarAte = sessao.marco;
+      }
+      if (!sessao.pausada && pendente >= PAUSAR) {
+        sessao.pausada = true;
+        pty.pause();
+      }
+      frame.send('terminal:evento', evento);
     });
     pty.onExit(({ exitCode }) => {
       if (porId.get(sessaoId) !== sessao) return;
@@ -112,6 +132,14 @@ export function registrarTerminal(ipcMain, validarEvento, resolver, iniciar = in
       if (sessao && sessao.frame === frame) executar(sessao, ...args);
     });
   }
+  registrarNaSessao('confirmar', (s, ate) => {
+    if (!Number.isSafeInteger(ate) || ate <= s.confirmados || ate > s.marco) return;
+    s.confirmados = ate;
+    if (s.pausada && s.enviados - ate <= RETOMAR) {
+      s.pausada = false;
+      s.pty.resume();
+    }
+  });
   registrarNaSessao('escrever', ({ pty }, data) => {
     pty.write(entrada.parse(data));
   });

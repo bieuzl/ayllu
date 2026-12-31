@@ -147,6 +147,22 @@ jobs:
           Test-AylluStartup (Join-Path $dest 'Ayllu.exe') 'installed'
           Test-AylluStartup (Resolve-Path 'dist\Ayllu-*-win-x64-portable.exe').Path 'portable'
 
+      - name: Stress the installed Windows app and clone through an invitation
+        if: startsWith(github.ref, 'refs/heads/validation/')
+        shell: pwsh
+        timeout-minutes: 8
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+          AYLLU_TEST_DESKTOP: '1'
+          AYLLU_GITHUB_PUBLICO: '1'
+          AYLLU_GITHUB_TERMINAL: '1'
+        run: |
+          $env:AYLLU_TEST_BIN = Join-Path $env:RUNNER_TEMP 'ayllu-installed/Ayllu.exe'
+          $env:AYLLU_GITHUB_APP = $env:AYLLU_TEST_BIN
+          node --test --test-concurrency=1 tests/desktop-concorrente.mjs tests/github-invite.playwright.mjs tests/carga-desktop.mjs
+          exit $LASTEXITCODE
+
       - name: List Windows artifacts
         run: Get-ChildItem dist\*.exe | Format-Table Name, Length
 

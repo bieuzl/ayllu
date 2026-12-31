@@ -188,7 +188,7 @@ export function criarRuntimeServidor({ appVersion, versao, armazenamento, db, se
         EQUIPE_AYLLU_COM_TOKEN: info.credencialComunicacao(projetoId, agenteId)
       } };
     },
-    injetarPrune: prune.injetar, antigravity, cotasProvedores, send, snap
+    injetarPrune: prune.injetar, antigravity, cotasProvedores, send, snap: publicarAtividade
   });
   const entregas = criarServicoEntregas({ limiteDiario: () => usoDiario.resumo().bloqueado, db, orquestrador, executor: executorCli, prune, dataDir,
     git: criarLeitorCheckoutEntrega((cwd, args) => executorCli.executarCliTextoEstrito(cwd, 'git', args, { timeout: 90_000 })),
@@ -222,9 +222,25 @@ export function criarRuntimeServidor({ appVersion, versao, armazenamento, db, se
   // Um único snapshot atende todas as janelas locais. Se houver um cliente
   // legado (null), preserve o formato completo para ele.
   const selecoes = new Map<object, string | null>();
+  // A primeira mudança é imediata. Durante rajadas de atividade, agrupe
+  // apenas os mapas completos. Eventos, aprovações e gravações seguem diretos.
+  let proximaPublicacao = 0;
+  let mapaPendente: NodeJS.Timeout | undefined;
+  function publicarAtividade() {
+    if (encerrandoFilas || mapaPendente) return;
+    const espera = proximaPublicacao - performance.now();
+    if (espera <= 0) snap();
+    else mapaPendente = setTimeout(snap, Math.ceil(espera)).unref();
+  }
+
   function snap() {
+    clearTimeout(mapaPendente);
+    mapaPendente = undefined;
+    if (encerrandoFilas) return;
+    proximaPublicacao = performance.now() + 40;
     const cotas = cotasProvedores();
     orquestrador.atualizarDescansosPorCota(cotas);
+    if (!selecoes.size) return;
     const ids = [...selecoes.values()];
     const detalhar = ids.some(id => id === null) ? undefined :
       new Set(ids.map(id => id && PROJETOS.has(id) ? id : PROJETOS.keys().next().value ?? ''));
@@ -377,6 +393,7 @@ export function criarRuntimeServidor({ appVersion, versao, armazenamento, db, se
 
   async function encerrarProcessos() {
     encerrandoFilas = true;
+    clearTimeout(mapaPendente);
     clearInterval(cicloTimer);
     clearInterval(cotaTimer);
     clearInterval(agendaTimer);

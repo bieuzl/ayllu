@@ -74,9 +74,7 @@ export function criarHandlersWs({ runtime, conexoes, obterSessao }: Dependencias
       ws.close(1008, 'Unauthorized');
       return;
     }
-    const responder = (evento: EventoWs) => {
-      if (ws.readyState === 1) ws.send(JSON.stringify(evento));
-    };
+    const responder = (evento: EventoWs) => conexoes.responder(ws, evento);
 
     const inicial = new URLSearchParams((req.url ?? '').split('?')[1] ?? '').get('projeto');
     runtime.selecoes.set(ws, inicial);

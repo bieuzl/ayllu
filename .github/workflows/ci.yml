@@ -56,6 +56,13 @@ jobs:
           TMP: ${{ runner.temp }}
         run: node --test tests/clone-publico.mjs
 
+      - name: Test concurrent queues and slow clients
+        if: startsWith(github.ref, 'refs/heads/validation/')
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: node --test --test-concurrency=1 tests/carga-fluxo.mjs tests/carga-filas.mjs
+
       - name: Audit dependencies
         if: runner.os == 'Linux'
         run: npm audit --omit=dev --audit-level=high
