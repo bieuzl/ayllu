@@ -24,9 +24,10 @@ test('20 projetos abertos, 100 agentes cadastrados e saída intensiva no termina
   let app;
   t.after(async()=>{
     if (app) {
-      const limite=setTimeout(()=>app.process().kill(),15000);
+      const processo=app.process();
+      const limite=setTimeout(()=>processo.kill(),15000);
       try { await app.close(); } finally { clearTimeout(limite); }
-      assert.equal(app.process().exitCode,0);
+      assert.equal(processo.exitCode,0);
     }
     fs.rmSync(raiz,{recursive:true,force:true,maxRetries:6});
   });
