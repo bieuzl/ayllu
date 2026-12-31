@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
+import { abrirBancoAyllu } from '../build-ts/src/db/database.js';
 import { DatabaseSync } from 'node:sqlite';
 import { createRequire } from 'node:module';
 
@@ -19,6 +20,10 @@ test('três instâncias desktop simultâneas abrem origens distintas com perfis 
       // O macOS pode serializar a inicialização. Mantenha todos os servidores
       // vivos até concluir as requisições, inclusive no DMG montado.
       for (const perfil of perfis) {
+        if (process.env.AYLLU_PERFIL_LOCAL === '1') {
+          abrirBancoAyllu({ dataDir: perfil }).fechar();
+          t.diagnostic('Base local inicializada sem projetos');
+        }
         apps.push(await _electron.launch({
           executablePath: process.env.AYLLU_TEST_BIN || require('electron'),
           args: ['--user-data-dir=' + perfil + '-desktop', ...(process.env.AYLLU_TEST_BIN ? [] : ['.'])],

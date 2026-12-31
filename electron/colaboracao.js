@@ -170,8 +170,9 @@ export function registrarColaboracao(ipcMain, validarEvento, solicitar = fetch, 
     }
     const p = dados.data;
     if (p.acao === 'memoria') {
-      const disponivel = memoria?.disponivel() ?? false;
       const existe = memoria?.existe() ?? false;
+      // A opção de lembrar continua sujeita à verificação efetiva em conectar.
+      const disponivel = (!existe && memoria?.adiarConsulta) || (memoria?.disponivel() ?? false);
       let salva = null;
       if (disponivel && existe) {
         try { salva = resumoSalvo.parse(memoria.ler()); }

@@ -67,3 +67,20 @@ test('IPC da sala restringe a leitura ao frame principal e expõe apenas o resum
   assert.equal((await enviar(evento,{acao:'esquecer'})).ok,true);
   assert.equal(memoria.existe(),false);
 });
+
+test('macOS não consulta as Chaves ao abrir Equipes sem sala salva e exige o cofre para lembrar', async t => {
+  const { raiz, cofre } = ambiente(t);
+  let consultas = 0, enviar;
+  cofre.isEncryptionAvailable = () => { consultas++; return false; };
+  const memoria = criarMemoriaSala(raiz, cofre, 'darwin');
+  const frame = {}, evento = {senderFrame:frame, sender:{mainFrame:frame}};
+  const ipc = {removeHandler(){}, handle(_,fn){ enviar=fn; }};
+  t.after(registrarColaboracao(ipc,()=>{},fetch,8000,memoria));
+  assert.deepEqual((await enviar(evento,{acao:'memoria'})).dados, {disponivel:true,existe:false,salva:null});
+  assert.equal(consultas,0);
+  const resposta = await enviar(evento,{acao:'hospedar',rede:'local',nome:'Teste',apelido:'Eva',papel:'colaborador',lembrar:true});
+  assert.equal(resposta.ok,false);
+  assert.match(resposta.erro,/cofre/);
+  assert.equal(consultas,1);
+  assert.equal(memoria.existe(),false);
+});

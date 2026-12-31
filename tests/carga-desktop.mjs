@@ -14,9 +14,22 @@ const require = createRequire(import.meta.url);
 const { _electron, expect } = require('@playwright/test');
 const git = (...args) => execFileSync('git', ['-c','core.hooksPath=/dev/null', ...args], {encoding:'utf8'});
 
-test('20 projetos abertos, 100 agentes cadastrados e saída intensiva no terminal', { timeout:150000 }, async t => {
+const ciclos=Number(process.env.AYLLU_CARGA_CICLOS || 1);
+assert.ok(Number.isInteger(ciclos) && ciclos >= 1 && ciclos <= 100);
+
+test('20 projetos abertos, 100 agentes cadastrados e saída intensiva no terminal', { timeout:150000 + 5000*ciclos }, async t => {
   const raiz=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'ayllu-fluxo-desktop-')));
-  t.after(() => fs.rmSync(raiz,{recursive:true,force:true,maxRetries:6}));
+  // No Windows o lock do SQLite não pode ser removido até o Electron sair.
+  // Use um único hook para que a limpeza não anteceda o fechamento do processo.
+  let app;
+  t.after(async()=>{
+    if (app) {
+      const limite=setTimeout(()=>app.process().kill(),15000);
+      try { await app.close(); } finally { clearTimeout(limite); }
+      assert.equal(app.process().exitCode,0);
+    }
+    fs.rmSync(raiz,{recursive:true,force:true,maxRetries:6});
+  });
   const dataDir=path.join(raiz,'dados');
   const cfg=criarConfigLimpa();
   cfg.contas=[];
@@ -33,13 +46,13 @@ test('20 projetos abertos, 100 agentes cadastrados e saída intensiva no termina
     db.salvarConfigCompleta(cfg);
     db.salvarOnboarding('pulado');
   } finally { db.fechar(); }
-  const app=await _electron.launch({
+  console.log('Abrindo o Electron com 20 projetos');
+  app=await _electron.launch({
     executablePath:process.env.AYLLU_TEST_BIN || require('electron'),
     args:['--user-data-dir='+path.join(raiz,'perfil'),...(process.env.AYLLU_TEST_BIN?[]:['.'])],
     env:{...process.env, AYLLU_DATA_DIR:dataDir}, timeout:40000
   });
-  t.after(()=>app.close());
-  const page=await app.firstWindow();
+  const page=await app.firstWindow({timeout:25000});
   const erros=[];
   page.on('pageerror', e=>erros.push(e.message));
   page.on('crash',()=>erros.push('renderer interrompido'));
@@ -49,13 +62,17 @@ test('20 projetos abertos, 100 agentes cadastrados e saída intensiva no termina
   await page.locator('[data-cli-opcao="shell"] button.cli-new').click();
   const tela=page.locator('#cli-screen');
   await tela.getByRole('textbox',{name:'Terminal input'}).focus();
+  if (process.platform==='win32') {
+    await expect(tela.locator('.xterm-rows')).toContainText('PS ',{timeout:25000});
+  }
+  console.log('Terminal aberto');
   const tamanho=Buffer.byteLength(git('ls-tree','-r','HEAD'));
   const hash=git('rev-parse','--short=12','HEAD').trim();
   const n=Math.ceil(3*1024*1024/tamanho);
   const cmd=process.platform==='win32'
-    ? '$a=git ls-tree -r HEAD; 1..'+n+' | % { $a }; git rev-parse --short=12 HEAD'
+    ? '$a=(git ls-tree -r HEAD) -join [Environment]::NewLine; for($i=0;$i -lt '+n+';$i++){[Console]::WriteLine($a)}; git rev-parse --short=12 HEAD'
     : 'a=$(git ls-tree -r HEAD); i=0; while [ "$i" -lt '+n+' ]; do echo "$a"; i=$((i+1)); done; git rev-parse --short=12 HEAD';
-  await page.keyboard.type(cmd);
+
   await page.evaluate(()=>{
     const atrasos=[];
     let ultimo=performance.now();
@@ -67,14 +84,28 @@ test('20 projetos abertos, 100 agentes cadastrados e saída intensiva no termina
     window.finalizarMedicao=()=>{ clearInterval(timer); return atrasos; };
   });
   const inicio=performance.now();
-  await page.keyboard.press('Enter');
-  await expect(tela.locator('.xterm-rows')).toContainText(hash,{timeout:70000});
+  const memoria=[];
+  for (let i=1;i<=ciclos;i++) {
+    const prefixo='leitura-'+i+'-';
+    const final=process.platform==='win32'
+      ? 'Write-Output ("'+prefixo+'" + (git rev-parse --short=12 HEAD))'
+      : 'echo "'+prefixo+'$(git rev-parse --short=12 HEAD)"';
+    const entrada=cmd.replace(/git rev-parse --short=12 HEAD$/,final);
+    if (process.env.AYLLU_CARGA_DIGITAR==='1') await page.keyboard.type(entrada);
+    else await page.keyboard.insertText(entrada);
+    await page.keyboard.press('Enter');
+    await expect(tela.locator('.xterm-rows')).toContainText(prefixo+hash,{timeout:70000});
+    memoria.push(await app.evaluate(({app})=>Math.round(
+      app.getAppMetrics().filter(m=>m.type==='Tab').reduce((s,m)=>s+m.memory.workingSetSize,0)/1024)));
+  }
   const duracao=Math.round(performance.now()-inicio);
   const amostras=await page.evaluate(()=>window.finalizarMedicao());
   amostras.sort((a,b)=>a-b);
-  t.diagnostic(JSON.stringify({projetos:20,agentes:qt,bytesGit:n*tamanho,duracao,
+  t.diagnostic(JSON.stringify({projetos:20,agentes:qt,ciclos,digitacao:process.env.AYLLU_CARGA_DIGITAR==='1',bytesGit:n*tamanho*ciclos,duracao,
+    rssRenderizadorMiB:memoria,
     amostras:amostras.length,intervaloP95:Math.round(amostras[Math.ceil(amostras.length*.95)-1]),
     maiorIntervalo:Math.round(amostras.at(-1))}));
+  console.log('Leitura confirmada no xterm');
   await page.locator('#cli-close').click();
   await page.locator('#confirm-ok').click();
   await expect(page.locator('#cli-start')).toBeEnabled();

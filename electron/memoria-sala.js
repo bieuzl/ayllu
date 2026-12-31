@@ -34,5 +34,7 @@ export function criarMemoriaSala(dataDir, cofre, plataforma = process.platform) 
       fs.renameSync(temp, arquivo);
     } finally { fs.rmSync(temp, {force:true}); }
   }
-  return { disponivel, ler, salvar, existe:()=>fs.existsSync(arquivo), apagar:()=>fs.rmSync(arquivo, {force:true}) };
+  // No macOS até consultar a disponibilidade pode abrir o Acesso às Chaves.
+  // Uma sala temporária sem dados salvos não precisa do cofre.
+  return { adiarConsulta: plataforma === 'darwin', disponivel, ler, salvar, existe:()=>fs.existsSync(arquivo), apagar:()=>fs.rmSync(arquivo, {force:true}) };
 }
