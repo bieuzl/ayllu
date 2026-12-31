@@ -43,7 +43,16 @@ export function comandoTerminal(caminho, cliId, retomar, plataforma = process.pl
 }
 
 function iniciarPty(bin, opcoes, args) {
-  return require('node-pty').spawn(bin, args, opcoes);
+  const pty = require('node-pty').spawn(bin, args, opcoes);
+  if (process.platform === 'win32') {
+    // node-pty 1.1 deixa o worker ConOUT vivo na saída espontânea do cmd.
+    // Libere só os recursos desta instância, sem tentar matar um PID já liberado.
+    pty.onExit(() => {
+      pty._agent?.inSocket?.destroy?.();
+      pty._agent?._conoutSocketWorker?.dispose?.();
+    });
+  }
+  return pty;
 }
 
 export function registrarTerminal(ipcMain, validarEvento, resolver, iniciar = iniciarPty) {

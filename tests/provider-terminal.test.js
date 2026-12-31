@@ -190,7 +190,7 @@ test('PTY real aceita teclado e redimensionamento e emite saída e código de t�
   const win = process.platform === 'win32';
   const pronto = Promise.withResolvers();
   const { promise, resolve } = Promise.withResolvers();
-  if (win) t.after(()=>t.diagnostic('ConPTY: '+JSON.stringify(texto.slice(-600))));
+  if (win) t.after(() => { if (!t.passed) t.diagnostic('ConPTY: ' + JSON.stringify(texto.slice(-600))); });
   const { chamar, parar } = montar((_, msg) => {
     if ('exitCode' in msg) resolve(msg.exitCode);
     else {
@@ -211,8 +211,9 @@ test('PTY real aceita teclado e redimensionamento e emite saída e código de t�
   chamar('escrever', pedido.sessaoId, win ? 'mode con & exit 7\r' : 'stty size; exit 7\r');
   assert.equal(await promise, 7);
   if (win) {
-    assert.match(texto,/Lines:\s+36\b/);
-    assert.match(texto,/Columns:\s+93\b/);
+    // As legendas de mode con são localizadas pelo Windows.
+    assert.match(texto, /:\s+36\b/);
+    assert.match(texto, /:\s+93\b/);
   } else assert.match(texto, /36 93/);
 });
 
