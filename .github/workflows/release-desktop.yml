@@ -225,7 +225,7 @@ jobs:
           fail_on_unmatched_files: true
           generate_release_notes: true
           body: |
-            ${{ needs.verify-release.outputs.tag == 'v3.1.0' && 'O Ayllu 3.1.0 chegou! Personalize seu perfil, encontre colegas pelo @ e ajuste a transparência dos painéis de agentes e terminal. O menu Ayllu reúne a conta e as configurações.' || '' }}
+            ${{ needs.verify-release.outputs.tag == 'v3.1.1' && 'O Ayllu 3.1.1 chegou! Personalize seu perfil, encontre colegas pelo @ e ajuste a transparência dos painéis de agentes e terminal. O menu Ayllu reúne a conta e as configurações.' || '' }}
 
             ## Instalação
 

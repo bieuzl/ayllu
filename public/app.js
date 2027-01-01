@@ -79,7 +79,7 @@ const encontros = criarEncontros(ag, lote => geometriasPorLote.get(lote));
 const alphaTelhado = {}; // projId -> 0..1
 let projetos = [], projetoAtivoId = '', modoVisaoCidade = false;
 let recebeuCidade = false;
-let contas = {}, clisDetectadas = [], agentProfiles = {}, integracoesStatus = {}, iaConectada = false, versaoAtual = 'v3.1.0';
+let contas = {}, clisDetectadas = [], agentProfiles = {}, integracoesStatus = {}, iaConectada = false, versaoAtual = 'v3.1.1';
 const instalacaoCliEstado = {}; // cliId -> { estado, detalhe }
 let permDdAbertoId = ''; // 'global' | cliId
 let configServidor = { orquestracao: {}, simulacao: {}, ambiente: {}, confirmacoes: {}, fluxos: {}, perfisCli: {}, notificacoes: {}, aparencia: {}, sistema: {}, comandosRapidos: [] };
@@ -980,7 +980,7 @@ async function conecta() {
       recebeuCidade = true;
       const projetoAnterior = projetoAtivoId;
       arquivados = m.arquivados || [];
-      versaoAtual = m.versao || 'v3.1.0';
+      versaoAtual = m.versao || 'v3.1.1';
       if ($('sobre-versao-lbl')) $('sobre-versao-lbl').textContent = versaoAtual;
       iaConectada = Boolean(m.iaConectada);
       projetos = m.projetos || [];

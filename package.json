@@ -1,6 +1,6 @@
 {
   "name": "ayllu",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "Ayllu — Orquestrador Visual de Agentes de IA para macOS e Windows",
   "author": "bieuzl",
   "license": "MIT",
@@ -17,6 +17,7 @@
     "test": "npm run build:ts && node --test tests/*.test.js",
     "test:carga": "npm run build:ts && node scripts/test-load.mjs",
     "test:carga:desktop": "npm run build:ts && node --test tests/carga-desktop.mjs",
+    "presupabase:verificar": "npm run build:ts",
     "supabase:verificar": "node scripts/verificar-supabase.mjs",
     "test:ui": "npm run build:ts && node scripts/test-ui.mjs",
     "test:electron": "npm run build:ts && node scripts/test-ui.mjs --electron",
