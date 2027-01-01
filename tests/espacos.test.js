@@ -10,6 +10,12 @@ test('a ponte recusa tokens de serviço, pedidos arbitrários e atividade com ca
   for (const dado of [{acao:'sql'},{acao:'presenca',espaco:randomUUID(),projeto:randomUUID(),agentes:[{estado:'erro',funcao:'qa',pasta:'/'}]},
     {acao:'criar',nome:'ok',papel:'admin'},{acao:'entrar',codigo:'aaa'},
     {acao:'perfilSalvar',handle:'ab'},{acao:'perfilSalvar',handle:'-invalido'},
+    {acao:'perfilSalvar',handle:'valido',avatarUrl:'http://inseguro.example/a.png'},
+    {acao:'perfilSalvar',handle:'valido',avatarUrl:'data:image/svg+xml;base64,PHN2Zz4='},
+    {acao:'perfilSalvar',handle:'valido',cargo:'x'.repeat(49)},
+    {acao:'perfilSalvar',handle:'valido',bio:'x'.repeat(161)},
+    {acao:'perfilSalvar',handle:'valido',bio:'linha1\nlinha2'},
+    {acao:'buscarPerfis',termo:'   '},
     {acao:'convidarHandle',espaco:randomUUID(),papel:'colaborador',handle:'in valido'},
     {acao:'marcarNotificacao'}]) {
     assert.match((await conta.executar(dado)).erro,/campos/);
@@ -202,4 +208,76 @@ test('PostgreSQL local · perfis @handle, convidar por @handle e notificações 
   assert.equal((await rpc(recusou,'notificacoes')).naoLidas,1);
   await rpc(recusou,'marcarNotificacao',{todas:true});
   assert.equal((await rpc(recusou,'notificacoes')).naoLidas,0);
+
+  // Perfil completo: avatar data-URI, cargo, bio, criadoEm, espacosTotal, enriquecimento e busca sem vazar e-mail
+  const fotoData='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+  const salvoCompleto=await rpc(dono,'perfilSalvar',{
+    handle:'ana.dev',
+    nome:'Ana S.',
+    avatarUrl:fotoData,
+    cargo:'Arquiteta de Sistemas',
+    bio:'Construindo ferramentas locais e colaborativas.'
+  });
+  assert.equal(salvoCompleto.perfil.avatarUrl,fotoData);
+  assert.equal(salvoCompleto.perfil.cargo,'Arquiteta de Sistemas');
+  assert.equal(salvoCompleto.perfil.bio,'Construindo ferramentas locais e colaborativas.');
+  assert.ok(salvoCompleto.perfil.atualizado);
+  assert.ok(salvoCompleto.perfil.criadoEm);
+
+  // Omitir avatarUrl, cargo e bio preserva os valores existentes
+  const preservado=await rpc(dono,'perfilSalvar',{handle:'ana.dev',nome:'Ana Silva'});
+  assert.equal(preservado.perfil.avatarUrl,fotoData);
+  assert.equal(preservado.perfil.cargo,'Arquiteta de Sistemas');
+  assert.equal(preservado.perfil.bio,'Construindo ferramentas locais e colaborativas.');
+
+  const consultaCompleta=await rpc(dono,'perfilConsultar');
+  assert.equal(consultaCompleta.perfil.avatarUrl,fotoData);
+  assert.equal(consultaCompleta.perfil.cargo,'Arquiteta de Sistemas');
+  assert.equal(consultaCompleta.perfil.bio,'Construindo ferramentas locais e colaborativas.');
+  assert.equal(consultaCompleta.perfil.espacosTotal,1);
+  assert.ok(consultaCompleta.perfil.criadoEm);
+
+  // Enriquecimento de membros, convites e notificações com avatar e cargo
+  const fotoCarla='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  await rpc(recusou,'perfilSalvar',{handle:'carla-ui',nome:'Carla UI',avatarUrl:fotoCarla,cargo:'Design Engineer'});
+  await rpc(dono,'convidarHandle',{espaco,papel:'colaborador',handle:'carla-ui'});
+
+  const detalhesEnriquecidos=await rpc(dono,'consultar',{espaco});
+  const membroAna=detalhesEnriquecidos.membros.find(m=>m.handle==='ana.dev');
+  assert.equal(membroAna.avatarUrl,fotoData);
+  assert.equal(membroAna.cargo,'Arquiteta de Sistemas');
+  const conviteCarla=detalhesEnriquecidos.convites.find(c=>c.handle==='carla-ui');
+  assert.equal(conviteCarla.avatarUrl,fotoCarla);
+
+  const caixaCarla=await rpc(recusou,'notificacoes');
+  assert.equal(caixaCarla.notificacoes[0].dados.remetenteAvatar,fotoData);
+
+  // Validações no banco para avatar, cargo e bio
+  await assert.rejects(rpc(dono,'perfilSalvar',{handle:'ana.dev',avatarUrl:'http://invalido.test/a.png'}),/Avatar inválido/);
+  await assert.rejects(rpc(dono,'perfilSalvar',{handle:'ana.dev',cargo:'a'.repeat(49)}),/Cargo inválido/);
+  await assert.rejects(rpc(dono,'perfilSalvar',{handle:'ana.dev',bio:'b'.repeat(161)}),/Bio inválida/);
+
+  // Limpar avatarUrl com null apaga e continua null ao editar outro campo
+  const semAvatar=await rpc(dono,'perfilSalvar',{handle:'ana.dev',avatarUrl:null,cargo:'',bio:null});
+  assert.equal(semAvatar.perfil.avatarUrl,null);
+  assert.equal(semAvatar.perfil.cargo,null);
+  assert.equal(semAvatar.perfil.bio,null);
+  const aposEditarNome=await rpc(dono,'perfilSalvar',{handle:'ana.dev',nome:'Ana'});
+  assert.equal(aposEditarNome.perfil.avatarUrl,null);
+
+  // buscarPerfis por @handle e nome, sem nunca vazar e-mail
+  const buscaHandle=await rpc(convidado,'buscarPerfis',{termo:'@carla'});
+  assert.equal(buscaHandle.perfis.length,1);
+  assert.equal(buscaHandle.perfis[0].handle,'carla-ui');
+  assert.equal(buscaHandle.perfis[0].avatarUrl,fotoCarla);
+  assert.equal(buscaHandle.perfis[0].cargo,'Design Engineer');
+  assert.equal('email' in buscaHandle.perfis[0],false);
+  assert.ok(!JSON.stringify(buscaHandle).includes('example.org'));
+
+  const buscaNome=await rpc(convidado,'buscarPerfis',{termo:'Diego'});
+  assert.equal(buscaNome.perfis.length,1);
+  assert.equal(buscaNome.perfis[0].handle,'diego.ops');
+
+  const buscaVazia=await rpc(convidado,'buscarPerfis',{termo:'@@@'});
+  assert.deepEqual(buscaVazia.perfis,[]);
 });

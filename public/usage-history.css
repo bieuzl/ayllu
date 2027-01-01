@@ -32,4 +32,4 @@
   body.modo-foco.esq-recolhido #painel-cmd.chat-panel-dir:not(.expandido) {left:58px!important}
   body.modo-foco:not(.chat-recolhido) #painel-esq {bottom:12px}
 }
-@media (max-width:859px) {#opcoes-app #btn-foco{display:none}}
+@media (max-width:859px) {#topbar #menu-ayllu #btn-foco{display:none}}

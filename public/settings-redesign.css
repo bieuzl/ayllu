@@ -1,62 +1,137 @@
-/* Ayllu • editor de configurações */
+/* Ayllu • editor de configurações — Andean Obsidian (Studio-Grade) */
 #aba-config {
-  --cfg-bg: var(--work-bg);
-  --cfg-sidebar: var(--work-sidebar);
-  --cfg-group: var(--work-raised);
-  --cfg-elevated: color-mix(in srgb, var(--cfg-group), white 3%);
-  --cfg-hover: var(--work-hover);
-  --cfg-border: color-mix(in srgb, var(--work-line), white 9%);
-  --cfg-divider: var(--work-line);
-  --cfg-tx: var(--work-text);
-  --cfg-sub: var(--work-sub);
-  --cfg-muted: #989aa1;
+  --cfg-bg: var(--surface-canvas, #101318);
+  --cfg-sidebar: var(--surface-sidebar, #0c0f14);
+  --cfg-group: var(--surface-card, #161a21);
+  --cfg-elevated: var(--surface-elevated, #1c212b);
+  --cfg-field: var(--surface-field, #0b0e13);
+  --cfg-hover: rgb(255 255 255 / .048);
+  --cfg-border-soft: var(--border-default, rgb(255 255 255 / .095));
+  --cfg-border: var(--border-strong, rgb(255 255 255 / .16));
+  --cfg-divider: var(--border-subtle, rgb(255 255 255 / .065));
+  --cfg-highlight: var(--border-highlight, inset 0 1px 0 rgb(255 255 255 / .035));
+  --cfg-tx: var(--text-primary, #f2f4f7);
+  --cfg-sub: var(--text-secondary, #a8b1be);
+  --cfg-muted: var(--text-muted, #8790a0);
   --cfg-accent: var(--cfg-tx);
-  --cfg-gold: var(--work-accent);
+  --cfg-gold: var(--accent, var(--work-accent, #e5a94c));
+  --cfg-gold-hover: var(--accent-hover, #f0bc68);
+  --cfg-gold-soft: var(--accent-soft, rgb(229 169 76 / .12));
+  --cfg-gold-border: var(--accent-border, rgb(229 169 76 / .32));
+  --cfg-gold-ring: var(--accent-ring, 0 0 0 3px rgb(229 169 76 / .22));
+  --cfg-gold-ink: var(--accent-ink, #1c1409);
+  --cfg-ok: var(--status-ok, #4ade80);
+  --cfg-warn: var(--status-warn, #f5bf74);
+  --cfg-danger: var(--status-danger, #f87171);
+  --cfg-radius-sm: var(--radius-sm, 7px);
+  --cfg-radius-md: var(--radius-md, 11px);
+  --cfg-ease: var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  --cfg-dur: var(--dur-fast, 140ms);
   --cfg-titlebar: 44px;
-  --cfg-column: 824px;
+  --cfg-column: 784px;
   --cfg-gutter: clamp(24px, 3.4vw, 56px);
-  font: 13px var(--font-sans);
+  font: 13px/1.45 var(--font-ui, var(--font-sans));
   color: var(--cfg-tx);
   accent-color: var(--cfg-gold);
 }
-#aba-config :is(.cfg-search-field, .cfg-nav-item, .cfg-btn, .cfg-btn-primary, .cfg-btn-danger, .cfg-select, .cfg-input, .cfg-textarea, .cfg-disclosure > summary, .ag-suffix-wrap, .ag-preset-btn, .st-tag) {
-  border-radius: 6px;
+
+#aba-config :is(
+  .cfg-search-field,
+  .cfg-nav-item,
+  .cfg-btn,
+  .cfg-btn-primary,
+  .cfg-btn-danger,
+  .cfg-select,
+  .cfg-input,
+  .cfg-textarea,
+  .ag-suffix-wrap,
+  .ag-preset-btn,
+  .st-tag
+) {
+  border-radius: var(--cfg-radius-sm);
 }
 
 /* A pesquisa e o conteúdo têm a mesma margem, inclusive nos editores largos. */
 #aba-config .cfg-content-area:has(#pane-skills.ativa):not(:has(#cfg-container[hidden])) { --cfg-column: 1000px; --cfg-gutter: 28px; }
 #aba-config .cfg-content-area:has(.modo-split) { --cfg-column: 1200px; --cfg-gutter: 28px; }
+
 #aba-config .cfg-topbar {
   height: var(--cfg-titlebar);
-  background: var(--cfg-sidebar);
+  background: var(--cfg-bg);
+  border-bottom: 1px solid var(--cfg-divider);
   padding-inline: max(var(--cfg-gutter), (100% - var(--cfg-column)) / 2);
+  gap: 10px;
   -webkit-app-region: drag;
 }
-#aba-config .cfg-topbar :is(.cfg-search-field, .cfg-topbar-actions) { -webkit-app-region: no-drag; }
-#aba-config .cfg-topbar .cfg-search-field {
-  flex: 0 1 520px;
-  min-width: 0;
-  height: 30px;
-  background: var(--cfg-group);
-  border-color: var(--cfg-divider);
-  padding-inline: 9px 6px;
-  gap: 7px;
+#aba-config .cfg-topbar :is(.cfg-search-wrap, .cfg-search-field, .cfg-topbar-actions) {
+  -webkit-app-region: no-drag;
 }
-#aba-config .cfg-topbar-actions:has(#cfg-save-indicator:empty):has(#btn-salvar-manual:is([style*="display: none"], [style*="display:none"])) { display: none; }
-#aba-config .cfg-search-field input:focus { outline: none; }
-#aba-config .cfg-search-field:focus-within { border-color: var(--cfg-gold); box-shadow: 0 0 0 1px var(--cfg-gold); }
-#aba-config .cfg-search-field:has(input:not(:placeholder-shown)) .cfg-kbd-pair { display: none; }
+#aba-config .cfg-topbar .cfg-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 480px;
+  min-width: 0;
+  padding: 0;
+  border-bottom: 0;
+}
+#aba-config .cfg-topbar .cfg-search-field {
+  flex: 0 1 440px;
+  min-width: 0;
+  height: 32px;
+  background: var(--cfg-field);
+  border: 1px solid var(--cfg-border-soft);
+  padding-inline: 10px 7px;
+  gap: 7px;
+  color: var(--cfg-muted);
+  transition: border-color var(--cfg-dur) var(--cfg-ease), background-color var(--cfg-dur) var(--cfg-ease), box-shadow var(--cfg-dur) var(--cfg-ease);
+}
+#aba-config .cfg-topbar .cfg-search-field:hover {
+  border-color: var(--cfg-border);
+}
+#aba-config .cfg-topbar-actions:has(#cfg-save-indicator:empty):has(#btn-salvar-manual:is([style*="display: none"], [style*="display:none"])) {
+  display: none;
+}
+#aba-config .cfg-search-field input {
+  font-size: 13px;
+  color: var(--cfg-tx);
+}
+#aba-config .cfg-search-field input::placeholder {
+  color: var(--cfg-muted);
+  opacity: 1;
+}
+#aba-config .cfg-search-field input:focus {
+  outline: none;
+}
+#aba-config .cfg-search-field:focus-within {
+  background: var(--cfg-field);
+  border-color: var(--cfg-gold);
+  box-shadow: var(--cfg-gold-ring);
+}
+#aba-config .cfg-search-field:has(input:not(:placeholder-shown)) .cfg-kbd-pair {
+  display: none;
+}
 #aba-config :is(.cfg-back-btn, .cfg-kbd-pair) kbd {
-  border: 1px solid var(--cfg-border);
-  background: transparent;
+  border: 1px solid var(--cfg-border-soft);
+  background: var(--cfg-group);
   color: var(--cfg-sub);
-  font: 500 11px/16px var(--font-sans);
+  font: 500 11px/16px var(--font-mono, var(--font-ui, var(--font-sans)));
   border-radius: 4px;
   padding-inline: 5px;
 }
 
+/* Oculta pílulas visuais redundantes na barra superior das configurações */
+#aba-config #cfg-save-indicator,
+#aba-config #cfg-filtro-modificadas {
+  display: none !important;
+}
+
 /* A faixa arrastável é independente do botão e dos controles nativos do macOS. */
-#aba-config .cfg-sidebar { position: relative; }
+#aba-config .cfg-sidebar {
+  position: relative;
+  background: var(--cfg-sidebar);
+  border-right: 1px solid var(--cfg-divider);
+}
 #aba-config .cfg-sidebar::before {
   content: "";
   position: absolute;
@@ -69,116 +144,632 @@
   position: relative;
   -webkit-app-region: no-drag;
   width: fit-content;
-  height: calc(var(--cfg-titlebar) - 14px);
-  margin: 7px 10px;
-  border: none;
-  border-radius: 6px;
+  height: 32px;
+  margin: calc((var(--cfg-titlebar) - 32px) / 2) 10px;
+  border: 1px solid transparent;
+  border-radius: var(--cfg-radius-sm);
   padding-inline: 9px;
   gap: 7px;
   font-size: 12.5px;
+  color: var(--cfg-sub);
   white-space: nowrap;
+  transition: background-color var(--cfg-dur) var(--cfg-ease), color var(--cfg-dur) var(--cfg-ease), transform var(--cfg-dur) var(--cfg-ease);
 }
-#aba-config .cfg-back-btn:hover { background: var(--cfg-hover); }
-#aba-config .cfg-back-btn kbd { margin-left: 12px; }
+#aba-config .cfg-back-btn:hover {
+  background: var(--cfg-hover);
+  color: var(--cfg-tx);
+}
+#aba-config .cfg-back-btn:active {
+  transform: scale(0.985);
+}
+#aba-config .cfg-back-btn:focus-visible {
+  outline: none;
+  border-color: var(--cfg-gold);
+  box-shadow: var(--cfg-gold-ring);
+}
+#aba-config .cfg-back-btn kbd {
+  margin-left: 12px;
+}
 body.electron-mac #aba-config .cfg-sidebar { padding-top: 0; }
-body.electron-mac #aba-config .cfg-back-btn { margin-inline: 84px 4px; padding-inline: 6px; }
+body.electron-mac #aba-config .cfg-back-btn { margin-inline: 82px 4px; padding-inline: 6px; }
 body.electron-mac #aba-config .cfg-back-btn kbd { display: none; }
 
 /* Navegação por seção */
 #aba-config .cfg-heading {
   display: flex;
   align-items: center;
-  margin: 22px 18px 4px;
-  gap: 8px;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -.025em;
+  gap: 9px;
+  margin: 18px 18px 8px;
+  font-family: var(--font-display, var(--font-ui, var(--font-sans)));
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -0.022em;
+  color: var(--cfg-tx);
 }
-#aba-config .cfg-nav-scroll { padding: 0 8px 18px; scrollbar-width: thin; }
-#aba-config .cfg-nav-group-title { font-size: 11.5px; letter-spacing: .01em; padding-block: 18px 6px; }
-#aba-config .cfg-nav-item { font-weight: 450; gap: 10px; color: color-mix(in srgb, var(--cfg-tx), var(--cfg-sub) 45%); }
-#aba-config .cfg-nav-item:hover { background: var(--cfg-group); color: var(--cfg-tx); }
-#aba-config .cfg-nav-item.ativa { font-weight: 550; box-shadow: none; background: var(--cfg-hover); color: var(--cfg-tx); }
-#aba-config .cfg-nav-item.ativa .ico { color: var(--cfg-gold); }
-#aba-config .cfg-nav-count { color: var(--cfg-muted); }
-#aba-config .cfg-body-scroll:not(.modo-split) .cfg-container, #cfg-resultados {
+#aba-config .cfg-heading .brand-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+#aba-config .cfg-nav-scroll {
+  padding: 0 10px 18px;
+  scrollbar-width: thin;
+}
+#aba-config .cfg-nav-group-title {
+  color: var(--cfg-muted);
+  font-weight: 550;
+  font-size: 11.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  padding: 16px 9px 5px;
+}
+#aba-config .cfg-nav-group-title:first-child {
+  padding-top: 6px;
+}
+#aba-config .cfg-nav-item {
+  gap: 9px;
+  min-height: 33px;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 460;
+  color: #c8cfd9;
+  transition: background-color var(--cfg-dur) var(--cfg-ease), color var(--cfg-dur) var(--cfg-ease), border-color var(--cfg-dur) var(--cfg-ease), transform var(--cfg-dur) var(--cfg-ease);
+}
+#aba-config .cfg-nav-item .nav-lbl {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#aba-config .cfg-nav-item .ico {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--cfg-muted);
+  transition: color var(--cfg-dur) var(--cfg-ease);
+}
+#aba-config .cfg-nav-item:hover {
+  background: var(--cfg-hover);
+  color: var(--cfg-tx);
+}
+#aba-config .cfg-nav-item:hover .ico {
+  color: var(--cfg-sub);
+}
+#aba-config .cfg-nav-item:active {
+  transform: scale(0.985);
+}
+#aba-config .cfg-nav-item:focus-visible {
+  outline: none;
+  border-color: var(--cfg-gold);
+  box-shadow: var(--cfg-gold-ring);
+}
+#aba-config .cfg-nav-item.ativa {
+  font-weight: 560;
+  box-shadow: none;
+  background: var(--cfg-gold-soft);
+  border-color: var(--cfg-gold-border);
+  color: #fff6e6;
+}
+#aba-config .cfg-nav-item.ativa .ico {
+  color: var(--cfg-gold);
+}
+
+/* Telemetria passiva na barra lateral */
+#aba-config .cfg-nav-count {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--cfg-sub);
+  font: 550 11px/1 var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+}
+#aba-config .cfg-nav-badge {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / .055);
+  border: 1px solid var(--cfg-divider);
+  color: var(--cfg-sub);
+  font: 550 11px/1 var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+}
+#aba-config .cfg-nav-badge:empty {
+  display: none;
+}
+#aba-config .cfg-nav-badge.ativo {
+  background: color-mix(in srgb, var(--cfg-ok) 14%, transparent);
+  border-color: color-mix(in srgb, var(--cfg-ok) 32%, transparent);
+  color: color-mix(in srgb, var(--cfg-ok) 85%, white);
+}
+#aba-config .cfg-nav-badge:is(.aviso, .alerta) {
+  background: var(--cfg-gold-soft);
+  border-color: var(--cfg-gold-border);
+  color: #ffe7bf;
+}
+#aba-config .cfg-nav-dot {
+  margin-left: auto;
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cfg-muted);
+}
+#aba-config .cfg-nav-dot:is(.ativo, .ok) {
+  background: var(--cfg-ok);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cfg-ok) 22%, transparent);
+}
+#aba-config .cfg-nav-dot:is(.aviso, .alerta) {
+  background: var(--cfg-warn);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cfg-warn) 22%, transparent);
+}
+
+/* Conteúdo e cabeçalhos */
+#aba-config .cfg-body-scroll {
+  scrollbar-gutter: stable both-edges;
+}
+#aba-config .cfg-body-scroll:not(.modo-split) .cfg-container,
+#cfg-resultados {
   width: min(calc(100% - 2 * var(--cfg-gutter)), var(--cfg-column));
   margin-inline: auto;
-  padding-block: 24px 60px;
+  padding-block: clamp(24px, 3.5vh, 38px) 60px;
 }
-#aba-config .cfg-page-head { margin-bottom: 16px; padding-bottom: 0; border: 0; align-items: center; flex-wrap: wrap; }
-#aba-config .cfg-page-head h2 { font-size: 22px; font-weight: 600; letter-spacing: -.03em; }
-#aba-config .cfg-page-head p { font-size: 13px; margin-top: 6px; }
-#aba-config .cfg-subtabs { padding-block: 0; gap: 22px; scrollbar-width: thin; }
-#aba-config .cfg-subtab {
-  padding: 4px 0 10px;
-  background: transparent;
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
-  font-size: 13px;
-}
-#aba-config .cfg-subtab:hover { color: var(--cfg-tx); }
-#aba-config .cfg-subtab.ativa { border-color: var(--cfg-gold); }
-#aba-config .cfg-subtab:focus-visible { outline-offset: -2px; }
-
-/* Um bloco por seção, com divisórias entre preferências relacionadas. */
-#aba-config .cfg-sec-title { font-size: 15px; font-weight: 600; letter-spacing: -.015em; }
-#aba-config .cfg-sec-head { margin-block: 24px 10px; }
-#aba-config .cfg-group {
+#aba-config .cfg-page-head {
+  margin: 0 0 20px;
+  padding: 0;
   border: 0;
-  border-radius: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
 }
-#aba-config .cfg-group + .cfg-group { margin-top: 10px; }
-#aba-config .cfg-group > p.cfg-row-desc:only-child { margin: 0; padding: 12px 16px; }
-#aba-config .cfg-disclosure { margin-top: 14px; }
+#aba-config .cfg-page-head h2 {
+  font-family: var(--font-display, var(--font-ui, var(--font-sans)));
+  font-size: 23px;
+  line-height: 1.24;
+  font-weight: 650;
+  letter-spacing: -0.028em;
+  color: var(--cfg-tx);
+}
+#aba-config .cfg-page-head p {
+  font-size: 13px;
+  color: var(--cfg-sub);
+  margin-top: 6px;
+  line-height: 1.48;
+}
+
+/* Sub-abas limpas com indicador inferior em âmbar */
+#aba-config .cfg-subtabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 0 1px;
+  border-bottom: 1px solid var(--cfg-divider);
+  scrollbar-width: thin;
+  margin-bottom: 22px;
+}
+#aba-config .cfg-subtab {
+  min-height: 34px;
+  padding: 6px 12px 9px;
+  margin-bottom: -1px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px 6px 0 0;
+  border-bottom: 2px solid transparent;
+  color: var(--cfg-sub);
+  font: 500 13px/1.2 var(--font-ui, var(--font-sans));
+  transition: color var(--cfg-dur) var(--cfg-ease), background-color var(--cfg-dur) var(--cfg-ease), border-color var(--cfg-dur) var(--cfg-ease);
+}
+#aba-config .cfg-subtab:hover {
+  background: rgb(255 255 255 / .035);
+  color: var(--cfg-tx);
+}
+#aba-config .cfg-subtab.ativa {
+  background: transparent;
+  color: var(--cfg-tx);
+  font-weight: 580;
+  border-bottom-color: var(--cfg-gold);
+}
+#aba-config .cfg-subtab:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--cfg-gold);
+}
+
+/* Cartões agrupados uniformes em todos os 12 painéis (Linear / Raycast) */
+#aba-config .cfg-sec-head {
+  margin-block: 26px 10px;
+}
+#aba-config :is(.cfg-pane, .cfg-subpane) > .cfg-sec-wrap:first-of-type .cfg-sec-head,
+#aba-config :is(.cfg-pane, .cfg-subpane) > .cfg-sec-head:first-child {
+  margin-top: 4px;
+}
+#aba-config .cfg-sec-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cfg-sub);
+  letter-spacing: -0.01em;
+}
+#aba-config .cfg-group {
+  background: var(--cfg-group);
+  border: 1px solid var(--cfg-border-soft);
+  border-radius: var(--cfg-radius-md);
+  box-shadow: var(--cfg-highlight);
+}
+#aba-config .cfg-group + .cfg-group {
+  margin-top: 12px;
+}
+#aba-config .cfg-group > p.cfg-row-desc:only-child {
+  margin: 0;
+  padding: 14px 18px;
+}
+
+/* Disclosures sem cartões fantasma aninhados */
+#aba-config .cfg-disclosure {
+  margin-top: 14px;
+}
 #aba-config .cfg-disclosure > summary {
   display: block;
   padding: 12px 16px;
-  border: 0;
-  font-weight: 500;
+  background: var(--cfg-group);
+  border: 1px solid var(--cfg-border-soft);
+  border-radius: var(--cfg-radius-md);
+  box-shadow: var(--cfg-highlight);
+  color: var(--cfg-tx);
+  font-size: 13px;
+  font-weight: 560;
+  cursor: pointer;
+  transition: background-color var(--cfg-dur) var(--cfg-ease), border-color var(--cfg-dur) var(--cfg-ease);
 }
-#aba-config :is(.cfg-disclosure, #ag-limites, #ag-aparencia) > summary { list-style: none; }
+#aba-config .cfg-disclosure > summary:hover {
+  background: var(--cfg-elevated);
+  border-color: var(--cfg-border);
+}
+#aba-config .cfg-disclosure > summary:focus-visible {
+  outline: none;
+  border-color: var(--cfg-gold);
+  box-shadow: var(--cfg-gold-ring);
+}
+#aba-config :is(.cfg-disclosure, #ag-limites, #ag-aparencia) > summary {
+  list-style: none;
+}
 #aba-config :is(.cfg-disclosure, #ag-limites, #ag-aparencia) > summary::before {
   content: "";
   display: inline-block;
-  width: 7px;
-  height: 7px;
+  width: 6.5px;
+  height: 6.5px;
   border: solid var(--cfg-sub);
   border-width: 1.5px 1.5px 0 0;
   transform: rotate(45deg);
   vertical-align: 2px;
   margin-inline: 0 11px;
+  transition: transform var(--cfg-dur) var(--cfg-ease);
 }
-#aba-config :is(.cfg-disclosure, #ag-limites, #ag-aparencia)[open] > summary::before { transform: rotate(135deg); }
-#aba-config .cfg-disclosure[open] > summary { margin-bottom: 10px; }
+#aba-config :is(.cfg-disclosure, #ag-limites, #ag-aparencia)[open] > summary::before {
+  transform: rotate(135deg);
+}
+#aba-config .cfg-disclosure[open] > summary {
+  margin-bottom: 10px;
+}
 #aba-config #auto-form:not([hidden]) { display: grid; }
-#aba-config #auto-form [hidden], #aba-config #auto-form[hidden], #aba-config #execucao-desktop[hidden], #execucao-desktop .cfg-row[hidden] { display: none; }
-#aba-config .cfg-row { padding: 11px 16px; min-height: 48px; gap: 20px; }
-#aba-config .cfg-row.stack { gap: 10px; }
-#aba-config .cfg-row-title { font-size: 13.5px; font-weight: 500; line-height: 1.45; }
-#aba-config .cfg-row-desc { font-size: 12.5px; line-height: 1.5; margin-top: 3px; max-width: 70ch; overflow-wrap: anywhere; }
-#aba-config :is(.cfg-select, .cfg-input, .cfg-btn, .cfg-btn-primary, .cfg-btn-danger) { min-height: 30px; font-size: 12.5px; }
-#aba-config :is(.cfg-input, .cfg-textarea, .cfg-select) { background-color: var(--cfg-bg); }
-#aba-config :is(.cfg-input, .cfg-textarea, .cfg-select):hover { border-color: var(--cfg-muted); }
-#aba-config :is(.cfg-input, .cfg-textarea, .cfg-select):focus-visible { border-color: var(--cfg-gold); outline: 1px solid var(--cfg-gold); outline-offset: 0; }
-#aba-config .cfg-btn-primary:hover { background: white; }
-#aba-config .pill-switch i { background: #585a60; border-color: transparent; }
-#aba-config .pill-switch input:checked + i { background: var(--cfg-gold); }
-#aba-config .pill-switch:has(input:focus-visible) { outline: 2px solid var(--cfg-gold); outline-offset: 3px; }
+#aba-config #auto-form [hidden],
+#aba-config #auto-form[hidden],
+#aba-config #execucao-desktop[hidden],
+#execucao-desktop .cfg-row[hidden] {
+  display: none;
+}
+
+/* Linhas de configuração e indicador de modificação */
+#aba-config .cfg-row {
+  padding: 14px 18px;
+  min-height: 54px;
+  gap: 24px;
+  border-bottom: 1px solid var(--cfg-divider);
+  transition: background-color var(--cfg-dur) var(--cfg-ease);
+}
+#aba-config .cfg-row:last-child {
+  border-bottom: 0;
+}
+#aba-config .cfg-row:hover {
+  background: rgb(255 255 255 / .018);
+}
+#aba-config .cfg-row.stack {
+  gap: 10px;
+}
+#aba-config .cfg-row-title {
+  font-size: 13.5px;
+  font-weight: 520;
+  line-height: 1.4;
+  color: var(--cfg-tx);
+}
+#aba-config .cfg-row-desc {
+  font-size: 12.5px;
+  line-height: 1.46;
+  color: var(--cfg-sub);
+  margin-top: 3px;
+  max-width: 64ch;
+  overflow-wrap: anywhere;
+}
+
+/* Ponto âmbar sutil para itens modificados (sem borda lateral > 1px) */
+#aba-config .cfg-row.cfg-modificado .cfg-row-title::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cfg-gold);
+  box-shadow: 0 0 0 2px var(--cfg-gold-soft);
+  flex-shrink: 0;
+}
+#aba-config .cfg-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--cfg-sub);
+  font: 500 11.5px/1 var(--font-ui, var(--font-sans));
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--cfg-dur) var(--cfg-ease), background-color var(--cfg-dur) var(--cfg-ease), border-color var(--cfg-dur) var(--cfg-ease), color var(--cfg-dur) var(--cfg-ease), transform var(--cfg-dur) var(--cfg-ease);
+}
+#aba-config .cfg-row:is(:hover, :focus-within) .cfg-reset-btn,
+#aba-config .cfg-reset-btn:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+#aba-config .cfg-reset-btn:hover {
+  background: var(--cfg-elevated);
+  border-color: var(--cfg-border-soft);
+  color: var(--cfg-tx);
+}
+#aba-config .cfg-reset-btn:active {
+  transform: scale(0.97);
+}
+#aba-config .cfg-reset-btn:focus-visible {
+  outline: none;
+  border-color: var(--cfg-gold);
+  box-shadow: var(--cfg-gold-ring);
+}
+@media (hover: none) {
+  #aba-config .cfg-reset-btn { opacity: 1; }
+}
+
+/* Controle segmentado progressivo (.cfg-segmented) */
+#aba-config .cfg-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--cfg-field);
+  border: 1px solid var(--cfg-border-soft);
+  max-width: 100%;
+}
+#aba-config .cfg-segmented :is(button, .cfg-seg-btn) {
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cfg-sub);
+  font: 500 12px/1 var(--font-ui, var(--font-sans));
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--cfg-dur) var(--cfg-ease), color var(--cfg-dur) var(--cfg-ease), border-color var(--cfg-dur) var(--cfg-ease), box-shadow var(--cfg-dur) var(--cfg-ease), transform var(--cfg-dur) var(--cfg-ease);
+}
+#aba-config .cfg-segmented :is(button, .cfg-seg-btn):hover:not(:disabled) {
+  color: var(--cfg-tx);
+  background: rgb(255 255 255 / .04);
+}
+#aba-config .cfg-segmented :is(button, .cfg-seg-btn):active:not(:disabled) {
+  transform: scale(0.98);
+}
+#aba-config .cfg-segmented :is(button, .cfg-seg-btn):focus-visible {
+  outline: none;
+  border-color: var(--cfg-gold);
+  box-shadow: var(--cfg-gold-ring);
+}
+#aba-config .cfg-segmented :is(button, .cfg-seg-btn):is(.ativo, [aria-pressed="true"], [aria-selected="true"]) {
+  background: var(--cfg-elevated);
+  border-color: var(--cfg-border-soft);
+  color: var(--cfg-tx);
+  font-weight: 580;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .06), 0 1px 2px rgb(0 0 0 / .28);
+}
+
+/* Controles de formulário táteis */
+#aba-config :is(.cfg-select, .cfg-input, .cfg-btn, .cfg-btn-primary, .cfg-btn-danger) {
+  min-height: 32px;
+  font-size: 13px;
+}
+#aba-config .cfg-field {
+  gap: 6px;
+  min-width: 0;
+}
+#aba-config .cfg-field label {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--cfg-sub);
+}
+#aba-config :is(.cfg-input, .cfg-textarea) {
+  background-color: var(--cfg-field);
+  border: 1px solid var(--cfg-border-soft);
+  color: var(--cfg-tx);
+  transition: border-color var(--cfg-dur) var(--cfg-ease), background-color var(--cfg-dur) var(--cfg-ease), box-shadow var(--cfg-dur) var(--cfg-ease);
+}
+#aba-config :is(.cfg-input, .cfg-textarea)::placeholder {
+  color: var(--cfg-muted);
+  opacity: 1;
+}
+#aba-config :is(.cfg-input, .cfg-textarea):hover {
+  background-color: var(--cfg-field);
+  border-color: var(--cfg-border);
+}
+#aba-config :is(.cfg-input, .cfg-textarea):focus,
+#aba-config :is(.cfg-input, .cfg-textarea):focus-visible {
+  background-color: var(--cfg-field);
+  border-color: var(--cfg-gold);
+  outline: none;
+  box-shadow: var(--cfg-gold-ring);
+}
+#aba-config .cfg-select {
+  background-color: var(--cfg-elevated);
+  border: 1px solid var(--cfg-border-soft);
+  color: var(--cfg-tx);
+  transition: border-color var(--cfg-dur) var(--cfg-ease), background-color var(--cfg-dur) var(--cfg-ease), box-shadow var(--cfg-dur) var(--cfg-ease);
+}
+#aba-config .cfg-select:hover {
+  background-color: color-mix(in srgb, var(--cfg-elevated) 92%, white 6%);
+  border-color: var(--cfg-border);
+}
+#aba-config .cfg-select:focus,
+#aba-config .cfg-select:focus-visible {
+  background-color: var(--cfg-elevated);
+  border-color: var(--cfg-gold);
+  outline: none;
+  box-shadow: var(--cfg-gold-ring);
+}
+#aba-config input[type="range"]:focus-visible {
+  outline: 2px solid var(--cfg-gold);
+  outline-offset: 4px;
+  border-radius: 999px;
+  box-shadow: none;
+}
+#aba-config #apr-paineis {
+  margin-bottom: 24px;
+}
+
+#aba-config :is(.cfg-btn, .cfg-btn-primary, .cfg-btn-danger) {
+  transition: background-color var(--cfg-dur) var(--cfg-ease), border-color var(--cfg-dur) var(--cfg-ease), color var(--cfg-dur) var(--cfg-ease), transform var(--cfg-dur) var(--cfg-ease), box-shadow var(--cfg-dur) var(--cfg-ease);
+}
+#aba-config .cfg-btn {
+  background: var(--cfg-elevated);
+  border: 1px solid var(--cfg-border-soft);
+  color: var(--cfg-tx);
+  box-shadow: var(--cfg-highlight);
+}
+#aba-config .cfg-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cfg-elevated) 90%, white 7%);
+  border-color: var(--cfg-border);
+  color: var(--cfg-tx);
+}
+#aba-config .cfg-btn-primary:not(:disabled) {
+  background: var(--cfg-gold);
+  border: 1px solid transparent;
+  color: var(--cfg-gold-ink);
+  font-weight: 600;
+}
+#aba-config .cfg-btn-primary:not(:disabled):hover {
+  background: var(--cfg-gold-hover);
+}
+#aba-config .cfg-btn-danger {
+  background: color-mix(in srgb, var(--cfg-danger) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cfg-danger) 30%, transparent);
+  color: #fca5a5;
+}
+#aba-config .cfg-btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cfg-danger) 19%, transparent);
+  border-color: color-mix(in srgb, var(--cfg-danger) 48%, transparent);
+  color: #fecaca;
+}
+#aba-config :is(.cfg-btn, .cfg-btn-primary, .cfg-btn-danger):active:not(:disabled) {
+  transform: scale(0.98);
+}
+#aba-config :is(.cfg-btn, .cfg-btn-primary, .cfg-btn-danger):focus-visible {
+  outline: none;
+  box-shadow: var(--cfg-gold-ring);
+}
+#aba-config :is(.cfg-btn, .cfg-btn-primary, .cfg-btn-danger):disabled {
+  cursor: not-allowed;
+  opacity: .5;
+}
+#aba-config .cfg-close-btn {
+  color: var(--cfg-sub);
+  transition: background-color var(--cfg-dur) var(--cfg-ease), color var(--cfg-dur) var(--cfg-ease);
+}
+#aba-config .cfg-close-btn:hover {
+  color: var(--cfg-tx);
+  background: var(--cfg-hover);
+}
+
+/* Switches 36×20px táteis */
+#aba-config .pill-switch {
+  width: 36px;
+  height: 22px;
+  align-items: center;
+}
+#aba-config .pill-switch i {
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: #2c323d;
+  border: 1px solid rgb(255 255 255 / .12);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / .35);
+  transition: background-color 160ms var(--cfg-ease), border-color 160ms var(--cfg-ease), box-shadow 160ms var(--cfg-ease);
+}
+#aba-config .pill-switch i::after {
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  background: #eef1f6;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .6);
+  transition: transform 160ms var(--cfg-ease), background-color 160ms var(--cfg-ease);
+}
+#aba-config .pill-switch input:checked + i {
+  background: var(--cfg-gold);
+  border-color: color-mix(in srgb, var(--cfg-gold) 75%, white);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .22);
+}
+#aba-config .pill-switch input:checked + i::after {
+  background: #fff;
+  transform: translateX(16px);
+}
+#aba-config .pill-switch:has(input:focus-visible) {
+  outline: none;
+}
+#aba-config .pill-switch:has(input:focus-visible) i {
+  box-shadow: var(--cfg-gold-ring);
+}
 
 /* Primeiros passos e controles dos provedores */
-#aba-config .inicio-grid { background: var(--cfg-group); border-radius: 9px; }
-#aba-config .inicio-card { padding: 13px 16px; border-color: var(--cfg-divider); }
-#aba-config .inicio-card:last-child { border: 0; }
-#aba-config .inicio-bar > i { background: var(--cfg-gold); }
-#aba-config .inicio-card-ico:has(svg) { color: var(--cfg-gold); border-color: currentColor; }
-#aba-config .cfg-group:has(.ag-cli-menu) { overflow: visible; }
+#aba-config .inicio-grid {
+  background: var(--cfg-group);
+  border: 1px solid var(--cfg-border-soft);
+  border-radius: var(--cfg-radius-md);
+  box-shadow: var(--cfg-highlight);
+}
+#aba-config .inicio-card {
+  padding: 14px 18px;
+  border-color: var(--cfg-divider);
+}
+#aba-config .inicio-card:last-child {
+  border: 0;
+}
+#aba-config .inicio-bar > i {
+  background: var(--cfg-gold);
+}
+#aba-config .inicio-card-ico:has(svg) {
+  color: var(--cfg-gold);
+  border-color: currentColor;
+}
+#aba-config .cfg-group:has(.ag-cli-menu) {
+  overflow: visible;
+}
 #aba-config :is([data-cli-menu-btn], [data-cli-exp-btn]) {
   width: 30px;
   justify-content: center;
   color: var(--cfg-sub);
   background: transparent;
   border: none;
+  transition: background-color var(--cfg-dur) var(--cfg-ease), color var(--cfg-dur) var(--cfg-ease);
 }
 #aba-config :is([data-cli-menu-btn], [data-cli-exp-btn]):hover,
 #aba-config [data-cli-exp-btn][aria-expanded="true"],
@@ -188,23 +779,27 @@ body.electron-mac #aba-config .cfg-back-btn kbd { display: none; }
 }
 #aba-config :is(.ag-cli-expand, .ag-flags-wrap, .perm-dd-btn, .seg-ctrl) {
   color: var(--cfg-tx);
-  background: var(--cfg-bg);
-  border-color: var(--cfg-border);
-  border-radius: 6px;
+  background: var(--cfg-field);
+  border-color: var(--cfg-border-soft);
+  border-radius: var(--cfg-radius-sm);
 }
 #aba-config :is(.ag-cli-menu, .perm-dd-menu) {
   background: var(--cfg-elevated);
-  border-color: var(--cfg-border);
-  box-shadow: var(--work-shadow);
-  border-radius: 8px;
+  border: 1px solid var(--cfg-border);
+  box-shadow: 0 12px 32px rgb(0 0 0 / .45), var(--cfg-highlight);
+  border-radius: 9px;
 }
-#aba-config .seg-btn { color: var(--cfg-sub); }
-#aba-config .seg-btn:is(:hover, .ativo), #aba-config .perm-dd-btn:hover {
-  background: var(--cfg-hover);
+#aba-config .seg-btn {
+  color: var(--cfg-sub);
+  transition: background-color var(--cfg-dur) var(--cfg-ease), color var(--cfg-dur) var(--cfg-ease);
+}
+#aba-config .seg-btn:is(:hover, .ativo),
+#aba-config .perm-dd-btn:hover {
+  background: var(--cfg-elevated);
   color: var(--cfg-tx);
 }
 
-/* Resultados selecionáveis por teclado */
+/* Resultados de busca (cartão unificado + controles inline) */
 #cfg-resultados .cfg-results-header {
   display: flex;
   align-items: center;
@@ -212,43 +807,158 @@ body.electron-mac #aba-config .cfg-back-btn kbd { display: none; }
   flex-wrap: wrap;
   gap: 12px;
   border-bottom: 1px solid var(--cfg-divider);
-  padding-bottom: 16px;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
 }
-#cfg-total-resultados { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.02em; }
-#cfg-resultados label:not([hidden]) { display: flex; align-items: center; gap: 8px; color: var(--cfg-sub); font-size: 13px; cursor: pointer; }
-#cfg-busca-local { accent-color: var(--cfg-gold); width: 15px; height: 15px; margin: 0; }
-#cfg-resultados button {
-  display: block;
+#cfg-total-resultados {
+  margin: 0;
+  font-family: var(--font-display, var(--font-ui, var(--font-sans)));
+  font-size: 16px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  color: var(--cfg-tx);
+}
+#cfg-resultados .cfg-results-header label:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cfg-sub);
+  font-size: 13px;
+  cursor: pointer;
+}
+#cfg-busca-local {
+  accent-color: var(--cfg-gold);
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+#cfg-lista-resultados:not(:empty) {
+  background: var(--cfg-group);
+  border: 1px solid var(--cfg-border-soft);
+  border-radius: var(--cfg-radius-md);
+  box-shadow: var(--cfg-highlight);
+  overflow: hidden;
+}
+#cfg-lista-resultados > button,
+#cfg-resultados .cfg-res-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   width: 100%;
-  padding: 13px 10px;
+  padding: 13px 16px;
   border: 0;
   border-bottom: 1px solid var(--cfg-divider);
   text-align: left;
   color: var(--cfg-tx);
-  font: 500 14px/1.5 var(--font-sans);
+  font: 500 13.5px/1.45 var(--font-ui, var(--font-sans));
   background: transparent;
-  cursor: pointer;
   overflow-wrap: anywhere;
+  transition: background-color var(--cfg-dur) var(--cfg-ease);
 }
-#cfg-resultados button:is(:hover, :focus-visible) { background: var(--cfg-elevated); outline-offset: -2px; }
-#cfg-resultados small { display: block; margin-bottom: 3px; color: var(--cfg-sub); font-size: 12px; }
-#cfg-resultados mark { background: transparent; color: var(--cfg-gold); font-weight: 650; }
-#aba-config [tabindex="-1"]:focus { outline: 1px solid var(--cfg-gold); outline-offset: -1px; }
+#cfg-lista-resultados > button {
+  display: block;
+  cursor: pointer;
+}
+#cfg-lista-resultados > :last-child,
+#cfg-resultados .cfg-res-item:last-child {
+  border-bottom: 0;
+}
+#cfg-lista-resultados > button:is(:hover, :focus-visible),
+#cfg-resultados .cfg-res-item:is(:hover, :focus-within, .ativa, .foco) {
+  background: rgb(255 255 255 / .035);
+}
+#cfg-lista-resultados > button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--cfg-gold);
+}
+#cfg-resultados .cfg-res-item .cfg-res-main,
+#cfg-resultados .cfg-res-item > button:not(.cfg-btn):not(.cfg-reset-btn) {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+#cfg-resultados .cfg-res-item > button:not(.cfg-btn):not(.cfg-reset-btn):focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-decoration-color: var(--cfg-gold);
+  text-underline-offset: 3px;
+}
+#cfg-resultados small,
+#cfg-resultados .cfg-res-path {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--cfg-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+#cfg-resultados mark {
+  background: var(--cfg-gold-soft);
+  color: #ffe7bf;
+  font-weight: 600;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+#cfg-resultados .cfg-res-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+#cfg-resultados :is(.cfg-res-val, .cfg-res-badge) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--cfg-field);
+  border: 1px solid var(--cfg-border-soft);
+  color: var(--cfg-sub);
+  font: 500 11.5px/1 var(--font-mono, monospace);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#aba-config [tabindex="-1"]:focus {
+  outline: 1px solid var(--cfg-gold);
+  outline-offset: -1px;
+}
+
 @media (max-height: 740px) {
+  #aba-config .cfg-row { min-height: 48px; padding-block: 11px; }
   #aba-config .cfg-nav-group-title { padding-block: 12px 5px; }
-  #aba-config .cfg-nav-item { min-height: 32px; }
+  #aba-config .cfg-nav-item { min-height: 31px; }
   #aba-config .cfg-heading { margin-top: 14px; }
 }
+
 @media (max-width: 760px) {
   #aba-config .cfg-content-area { --cfg-gutter: 16px; }
+  #aba-config .cfg-topbar { gap: 8px; }
+  #aba-config .cfg-body-scroll { scrollbar-gutter: auto; }
+  #aba-config .cfg-sidebar { min-width: 0; }
+  #aba-config .cfg-page-head { gap: 12px; margin-bottom: 14px; }
+  #aba-config .cfg-page-head h2 { font-size: 21px; }
+  #aba-config .cfg-subtabs { gap: 4px; margin-bottom: 14px; }
+  #aba-config .cfg-row { gap: 12px; padding: 12px 14px; }
   #aba-config .cfg-heading, #aba-config .cfg-nav-group-title, #aba-config .cfg-kbd-pair { display: none; }
-  #aba-config .cfg-nav-scroll { display: flex; flex: 0 0 auto; overflow-x: auto; padding-block: 4px; }
+  #aba-config .cfg-nav-scroll { display: flex; flex: 0 0 auto; overflow-x: auto; padding-block: 4px; scroll-padding-inline: 10px; }
+  #aba-config #chk-nav-wrap { flex-shrink: 0; }
   #aba-config .cfg-nav-item { flex-shrink: 0; width: auto; }
   #aba-config .cfg-nav-item .nav-lbl { white-space: nowrap; }
   #aba-config .cfg-body-scroll:not(.modo-split) .cfg-container, #cfg-resultados { padding-block: 18px 42px; }
 }
+
 @media (max-width: 830px) {
-  #aba-config .cfg-row:has(> .cfg-row-ctrl :is(select, .cfg-btn, .cfg-input:not(.num))) {
+  #aba-config .cfg-row:not(:has(#amb-aba-inicial)):has(> .cfg-row-ctrl :is(select, .cfg-btn, .cfg-input:not(.num))) {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;

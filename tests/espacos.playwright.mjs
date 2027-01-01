@@ -134,9 +134,17 @@ test('Equipe em dois perfis · @handle, notificações, convite por link e prese
   await expect(leitor.locator('#perfil-hero-nome')).toHaveText('Bruno Dev');
   await leitor.evaluate(() => window.__teste.fecharConfig());
 
+  await leitor.locator('#conta-abrir').click();
+  await expect(leitor.locator('#menu-ayllu')).toBeVisible();
+  await expect(leitor.locator('#conta-id')).toHaveText('@bruno.dev');
+  await expect(leitor.locator('#conta-espacos')).toBeHidden();
+  await leitor.keyboard.press('Escape');
+  await expect(leitor.locator('#menu-ayllu')).toBeHidden();
+
   // 3. Dono cria equipe, adiciona projeto e convida leitor por @handle
   const clicar = (p, name) => p.locator('#conta-espacos').getByRole('button', { name, exact: true }).click();
-  await dono.locator('#conta-abrir').click();
+  await dono.locator('#equipe-ativa').click();
+  await dono.locator('#conta-menu').click();
   await expect(dono.locator('#conta-espacos')).toBeVisible();
   await dono.locator('#conta-espacos').getByLabel('Nome da equipe').fill('Oficina');
   await clicar(dono, 'Criar');
@@ -172,7 +180,8 @@ test('Equipe em dois perfis · @handle, notificações, convite por link e prese
   await leitor.locator('#notif-painel').evaluate(el => { if (el.matches(':popover-open')) el.hidePopover(); });
 
   // 5. Presença consentida e interrupção
-  await leitor.locator('#conta-abrir').click();
+  await leitor.locator('#equipe-ativa').click();
+  await leitor.locator('#conta-menu').click();
   await expect(leitor.locator('#conta-espacos')).toBeVisible();
   await clicar(leitor, 'Oficina');
   await expect(leitor.locator('#espacos-conteudo h3')).toHaveText('Oficina');
@@ -187,7 +196,8 @@ test('Equipe em dois perfis · @handle, notificações, convite por link e prese
   await clicar(leitor, 'Oficina');
   await expect(leitor.locator('#conta-espacos').getByText('frontend · executando')).toBeVisible();
 
-  await dono.locator('#conta-abrir').click();
+  await dono.locator('#equipe-ativa').click();
+  await dono.locator('#conta-menu').click();
   await clicar(dono, 'Parar de compartilhar atividade');
   await expect(dono.locator('#conta-abrir')).not.toHaveClass(/compartilhando/);
 

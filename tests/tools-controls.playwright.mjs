@@ -116,8 +116,7 @@ test('Atalhos, paleta de comandos, arquivos e atividade sem o botão Ferramentas
   await click('#btn-ativ-limpar');
   await expect(loc('#log .log-row')).toHaveCount(0);
   await click('#ativ-toggle');
-  await click('#btn-opcoes');
-  await click('#btn-comandos');
+  await click('#comandos-hud');
   await loc('#cmdk-input').fill('Auditoria');
   await loc('#cmdk-input').press('Enter');
   const linhas = loc('#auditoria-lista [data-execucao]');
@@ -137,13 +136,12 @@ test('Atalhos, paleta de comandos, arquivos e atividade sem o botão Ferramentas
   await expect(linhas.first()).toBeVisible();
   await click('#auditoria-fechar');
   await page.setViewportSize({ width: 1280, height: 800 });
-  await click('#btn-opcoes');
+  await click('#conta-abrir');
   await click('#btn-ajuda');
   await expect(loc('#ajuda-atalhos dt').first()).toBeVisible();
   await page.keyboard.press('Escape');
 
-  await click('#btn-opcoes');
-  await click('#btn-comandos');
+  await click('#comandos-hud');
   await loc('#cmdk-input').fill('Diretor');
   await expect(loc('#cmdk-list')).toContainText('Terminais de Agentes');
   await loc('#cmdk-input').press('Enter');
@@ -223,7 +221,8 @@ test('Acessibilidade da cidade, menus e configurações em 16 estados', { timeou
     await expect(loc('#' + painel)).toBeHidden();
     await expect(loc('#' + botao)).toBeFocused();
   }
-  await click('#tab-btn-config');
+  await click('#conta-abrir');
+  await click('#conta-preferencias');
   await conferir('config');
   for (const aba of ['geral', 'agentes', 'motores', 'skills', 'git', 'orquestracao', 'prune', 'sandbox', 'workspaces']) {
     await click('[data-pane="pane-' + aba + '"]');

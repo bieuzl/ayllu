@@ -680,7 +680,8 @@ export function criarCompartilhamento({ $, t, projetos, projetoAtivo, agente, av
     }
   });
   indicador();
-  el('ativa').onclick=()=>abrir(sala ? undefined : projetoAtivo());
+  const abrirSala = () => abrir(sala ? undefined : projetoAtivo());
+  if (!window.aylluBridge?.conta) el('ativa').onclick = abrirSala;
   el('abrir').hidden=false;
   el('abrir').onclick=()=>{$('atlas').close();preferido=null;abrir();};
   el('fechar').onclick=()=>painel.close();
@@ -691,5 +692,5 @@ export function criarCompartilhamento({ $, t, projetos, projetoAtivo, agente, av
     el('token').value=el('codigo').value=el('link').value='';
     apagarCodigo();
   };
-  return { abrir, sincronizar, atualizarMapa, coordenacao:codigo.coordenacao, delegacao:codigo.delegacao, receberCodigo:codigo.receber, vinculado:id=>publicacao?.id===id || codigo.projetoPublicado()===id || codigo.inspecao.projetoPublicado()===id, suspender:()=>{void pausar().catch(e=>tratar(e));} };
+  return { abrir, abrirSala, sincronizar, atualizarMapa, coordenacao:codigo.coordenacao, delegacao:codigo.delegacao, receberCodigo:codigo.receber, vinculado:id=>publicacao?.id===id || codigo.projetoPublicado()===id || codigo.inspecao.projetoPublicado()===id, suspender:()=>{void pausar().catch(e=>tratar(e));} };
 }

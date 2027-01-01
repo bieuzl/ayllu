@@ -68,6 +68,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify and package public sign-in settings
+        if: needs.verify-release.outputs.tag != '' || vars.AYLLU_SUPABASE_URL != ''
+        env:
+          AYLLU_SUPABASE_URL: ${{ vars.AYLLU_SUPABASE_URL }}
+          AYLLU_SUPABASE_PUBLISHABLE_KEY: ${{ vars.AYLLU_SUPABASE_PUBLISHABLE_KEY }}
+        run: npm run supabase:verificar -- --salvar
+
       - name: Build macOS DMG & ZIP (arm64)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
@@ -113,6 +120,13 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Verify and package public sign-in settings
+        if: needs.verify-release.outputs.tag != '' || vars.AYLLU_SUPABASE_URL != ''
+        env:
+          AYLLU_SUPABASE_URL: ${{ vars.AYLLU_SUPABASE_URL }}
+          AYLLU_SUPABASE_PUBLISHABLE_KEY: ${{ vars.AYLLU_SUPABASE_PUBLISHABLE_KEY }}
+        run: npm run supabase:verificar -- --salvar
 
       - name: Build Windows NSIS & Portable (x64)
         env:
@@ -211,6 +225,8 @@ jobs:
           fail_on_unmatched_files: true
           generate_release_notes: true
           body: |
+            ${{ needs.verify-release.outputs.tag == 'v3.1.0' && 'O Ayllu 3.1.0 chegou! Personalize seu perfil, encontre colegas pelo @ e ajuste a transparência dos painéis de agentes e terminal. O menu Ayllu reúne a conta e as configurações.' || '' }}
+
             ## Instalação
 
             **Confira a integridade antes de instalar.** Baixe o instalador e o `SHA256SUMS.txt` da mesma release. Na pasta do download, rode `shasum -a 256 Ayllu-*.dmg` no Terminal do macOS ou `Get-FileHash -Algorithm SHA256 .\Ayllu-*.exe` no PowerShell do Windows. Prossiga se o hash coincidir com o da linha do mesmo arquivo em `SHA256SUMS.txt`.

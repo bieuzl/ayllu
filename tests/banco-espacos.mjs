@@ -11,10 +11,11 @@ export async function bancoEspacos(t){
   await db.exec(`create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb,email_confirmed_at timestamptz,
       banned_until timestamptz, deleted_at timestamptz, is_anonymous boolean default false,
-      raw_app_meta_data jsonb default '{}'::jsonb);
+      raw_app_meta_data jsonb default '{}'::jsonb, created_at timestamptz default now());
     create function auth.uid() returns uuid language sql stable as $$select current_setting('request.jwt.claim.sub')::uuid$$;`);
   await db.exec(fs.readFileSync(new URL('../supabase/migrations/202612310001_espacos.sql',import.meta.url),'utf8'));
   await db.exec(fs.readFileSync(new URL('../supabase/migrations/202612310002_perfis_handles_notificacoes.sql',import.meta.url),'utf8'));
+  await db.exec(fs.readFileSync(new URL('../supabase/migrations/202701010003_perfil_completo_busca.sql',import.meta.url),'utf8'));
   const validacao=await db.exec(fs.readFileSync(new URL('../supabase/tests/espacos.sql',import.meta.url),'utf8'));
   assert.equal(validacao.at(-1).rows[0].resultado,'Ayllu OK');
   assert.equal((await db.query('select * from auth.users')).rows.length,0);

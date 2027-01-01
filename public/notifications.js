@@ -1,3 +1,5 @@
+import { renderizarAvatar } from './foto-perfil.js';
+
 const PAPEIS = {
   proprietario: 'Proprietário',
   admin: 'Administrador',
@@ -341,7 +343,12 @@ export function criarNotificacoes({ $, perfilPessoal, fetchApi, abrirEspacos, ab
 
       const ico = document.createElement('div');
       ico.className = 'notif-icone';
-      ico.innerHTML = convite ? ICONE_EQUIPE : ICONE_SINO;
+      if (convite && n.dados?.remetenteAvatar) {
+        ico.classList.add('notif-avatar');
+        renderizarAvatar(ico, n.dados.remetenteAvatar, n.dados.remetenteNome || n.dados.remetenteHandle || 'A');
+      } else {
+        ico.innerHTML = convite ? ICONE_EQUIPE : ICONE_SINO;
+      }
 
       const corpo = document.createElement('div');
       corpo.className = 'notif-corpo';

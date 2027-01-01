@@ -1,0 +1,73 @@
+/* Andean Obsidian — Unified design system tokens for Ayllu / Minkayni. */
+:root {
+  /* Surfaces */
+  --surface-canvas: #101318;
+  --surface-sidebar: #0c0f14;
+  --surface-card: #161a21;
+  --surface-elevated: #1c212b;
+  --surface-field: #0b0e13;
+
+  /* Borders & Highlights */
+  --border-subtle: rgb(255 255 255 / .065);
+  --border-default: rgb(255 255 255 / .10);
+  --border-strong: rgb(255 255 255 / .17);
+  --border-highlight: inset 0 1px 0 rgb(255 255 255 / .04);
+
+  /* Text */
+  --text-primary: #f2f4f7;
+  --text-secondary: #a8b1be;
+  --text-muted: #7b8494;
+
+  /* Accent */
+  --accent: #f5bf74;
+  --accent-hover: #ffd194;
+  --accent-soft: rgb(245 191 116 / .12);
+  --accent-border: rgb(245 191 116 / .28);
+  --accent-ring: 0 0 0 3px rgb(245 191 116 / .20);
+  --accent-ink: #1e150b;
+
+  /* Status */
+  --status-ok: #5fd3a4;
+  --status-warn: #f5bf74;
+  --status-danger: #f48c84;
+  --status-info: #76cbe7;
+
+  /* Radii */
+  --radius-xs: 5px;
+  --radius-sm: 7px;
+  --radius-md: 11px;
+  --radius-lg: 14px;
+
+  /* Typography */
+  --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-ayllu: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+
+  /* Browser surfaces */
+  caret-color: var(--accent);
+  scrollbar-color: rgb(255 255 255 / .22) transparent;
+}
+
+::selection {
+  background: rgb(245 191 116 / .28);
+  color: #fff;
+}
+
+a {
+  text-underline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

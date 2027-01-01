@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const cwd = fileURLToPath(new URL('../', import.meta.url));
 const desktop = process.argv.includes('--electron');
-const chrome = ['espacos', 'atlas-keyboard', 'chat-controls', 'onboarding-flow', 'tools-controls', 'ui-audit', 'updates', 'monitor'];
-const electron = ['launch', 'conta', 'agent-choice', 'usage-rest', 'desktop-terminal', 'background', 'delivery-review', 'atlas', 'mcp', 'shared', 'room-resume', 'github-invite'];
+const chrome = ['espacos', 'foto-perfil', 'atlas-keyboard', 'chat-controls', 'onboarding-flow', 'tools-controls', 'ui-audit', 'updates', 'monitor'];
+const electron = ['launch', 'conta', 'navegacao', 'agent-choice', 'usage-rest', 'desktop-terminal', 'background', 'delivery-review', 'atlas', 'mcp', 'shared', 'room-resume', 'github-invite'];
 const casos = (desktop ? electron : chrome).map(nome => ({ nome }));
 if (desktop) {
   for (const direto of ['0', '1']) {

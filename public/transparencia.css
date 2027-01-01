@@ -1,0 +1,54 @@
+/* Somente a tinta do fundo varia. Textos, seleção e cursores ficam opacos. */
+#painel-esq, #apr-previa-agentes { --transparencia: var(--transparencia-agentes, .15); }
+#painel-cmd, #apr-previa-terminal { --transparencia: var(--transparencia-terminal, .15); }
+#painel-esq, #painel-cmd.chat-panel-dir, #painel-cmd.chat-panel-dir:has(#cli-screen:not([hidden])),
+#apr-paineis .apr-previa {
+  background-color: rgb(19 20 23 / calc(1 - var(--transparencia)));
+  backdrop-filter: blur(16px) saturate(.8) brightness(calc(1 - var(--transparencia) * .72));
+}
+#apr-paineis .apr-paisagem {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px;
+  background: #234853 url(/vale-ayllu.png) center 34% / cover;
+  border-radius: 9px;
+}
+#apr-paineis .apr-previa {
+  backdrop-filter: blur(3px) saturate(.8);
+  display: flex;
+  width: 36%;
+  min-width: min(120px, 46%);
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--work-text);
+  border: var(--work-edge);
+  border-radius: 6px;
+  padding-block: 12px;
+}
+#apr-paineis input[type=range] {
+  width: clamp(98px, 18vw, 220px);
+  height: 26px;
+  margin: 0;
+  accent-color: var(--cfg-gold);
+  cursor: pointer;
+}
+#apr-paineis input:disabled { cursor: default; }
+#apr-paineis output {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  width: 4ch;
+  text-align: right;
+}
+#apr-paineis .cfg-row-ctrl { gap: 14px; }
+#apr-paineis-aviso { margin-block: 10px; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  #painel-esq, #painel-cmd.chat-panel-dir, #painel-cmd.chat-panel-dir:has(#cli-screen:not([hidden])),
+  #apr-paineis .apr-previa {
+    backdrop-filter: none;
+    background-color: #17191c;
+  }
+}

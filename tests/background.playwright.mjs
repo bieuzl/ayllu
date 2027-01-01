@@ -67,7 +67,8 @@ esac
   const fecharJanela = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
   const janelas = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(w => ({ id: w.id, visivel: w.isVisible() })));
   async function abrirPreferencias(pagina) {
-    await pagina.locator('#tab-btn-config').click();
+    await pagina.locator('#conta-abrir').click();
+    await pagina.locator('#conta-preferencias').click();
     await pagina.locator('[data-pane="pane-geral"]').click();
     await pagina.locator('[data-sub="sub-ger-ui"]').click();
     await expect(pagina.locator('#execucao-desktop')).toBeVisible();

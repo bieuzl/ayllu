@@ -49,7 +49,7 @@ test('Sala direta no Mac mantém acesso e permissões após reiniciar, sem repub
     };
     await expect(l('#abertura')).toBeHidden({timeout:15000});
     await expect(l('#cli-panel')).toBeVisible();
-    await l('#btn-opcoes').click();
+    await l('#equipe-ativa').click();
     await l('#btn-salas-equipe').click();
     return {app,page,l,shot,fechar:async()=>{await app.close();abertos.delete(app);}};
   };
@@ -136,7 +136,7 @@ test('Sala direta no Mac mantém acesso e permissões após reiniciar, sem repub
   await expect(visita.l('#equipe-publicacao')).toBeHidden();
   await expect(visita.l('#equipe-feed details')).toHaveCount(0);
   await host.l('#equipe-pessoas button').click();
-  await expect(visita.l('#equipe-inicio')).toBeVisible();
+  await expect(visita.l('#equipe-inicio')).toBeVisible({timeout:10000});
   expect(fs.existsSync(arquivo('visita'))).toBe(false);
   await host.l('#equipe-convidar button').click();
   await expect(host.l('#equipe-segredo')).toBeVisible();

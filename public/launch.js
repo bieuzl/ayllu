@@ -128,3 +128,28 @@ function prepararPaisagem(ctx) {
     ctx.globalAlpha = 1;
   };
 }
+
+// O último quadro continua atrás do login durante a saída da marca. Isso evita
+// revelar o mapa entre o fechamento da abertura e a resolução da conta.
+if (window.aylluBridge?.conta) {
+  const fundo = document.createElement('canvas');
+  fundo.className = 'fundo-amanhecer';
+  fundo.setAttribute('aria-hidden', 'true');
+
+  function liberar() {
+    fundo.remove();
+    fundo.width = 0;
+  }
+
+  window.addEventListener('ayllu:perfil-atualizado', ({ detail: { perfil } }) => {
+    if (perfil?.handle || perfil?.offline) {
+      liberar();
+    } else if (!fundo.isConnected) {
+      fundo.height = 540;
+      const ctx = fundo.getContext('2d');
+      if (ctx) prepararPaisagem(ctx)(1, estreia ? 2.6 : 0);
+      document.body.append(fundo);
+    }
+  });
+  document.getElementById('conta-entrada').addEventListener('close', liberar);
+}

@@ -13,11 +13,11 @@
 <p align="center"><strong>English</strong> | <a href="README.pt-BR.md">Português (BR)</a></p>
 
 <p align="center">
-  <a href="https://github.com/bieuzl/ayllu/releases/tag/v3.0.0"><img src="https://img.shields.io/badge/Release-v3.0.0-blue" alt="Release v3.0.0"></a>
+  <a href="https://github.com/bieuzl/ayllu/releases/tag/v3.1.0"><img src="https://img.shields.io/badge/Release-v3.1.0-blue" alt="Release v3.1.0"></a>
   <a href="https://github.com/bieuzl/ayllu/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/bieuzl/ayllu/ci.yml?branch=main&amp;label=CI" alt="CI status on main"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/bieuzl/ayllu?label=License" alt="MIT license"></a>
-  <a href="#macos"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v3.0.0/Ayllu-3.0.0-mac-arm64.dmg?label=macOS%20arm64" alt="macOS arm64 DMG downloads"></a>
-  <a href="#windows"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v3.0.0/Ayllu-Setup-3.0.0-win-x64.exe?label=Windows%20x64" alt="Windows x64 installer downloads"></a>
+  <a href="#macos"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v3.1.0/Ayllu-3.1.0-mac-arm64.dmg?label=macOS%20arm64" alt="macOS arm64 DMG downloads"></a>
+  <a href="#windows"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/v3.1.0/Ayllu-Setup-3.1.0-win-x64.exe?label=Windows%20x64" alt="Windows x64 installer downloads"></a>
   <a href="https://github.com/bieuzl/ayllu/releases"><img src="https://img.shields.io/github/downloads/bieuzl/ayllu/total?label=Downloads" alt="Total GitHub release downloads"></a>
 </p>
 
@@ -57,7 +57,7 @@
   - [Run locally](#run-locally) · [Typecheck and tests](#typecheck-and-tests) · [Package scripts](#package-scripts) · [Package installers locally](#package-installers-locally)
 - [Troubleshooting and FAQ](#troubleshooting-and-faq)
 - [Roadmap](#roadmap)
-  - [Shipped through v3.0.0](#shipped-through-v300) · [Future proposals](#future-proposals)
+  - [Shipped through v3.1.0](#shipped-through-v310) · [Future proposals](#future-proposals)
 - [Contributing, security, and license](#contributing-security-and-license)
 
 ## Overview and why Ayllu
@@ -79,13 +79,13 @@ In the panorama above, click a project name to enter its building. Select **+ Pr
 
 ## Installation
 
-| Platform | v3.0.0 download | Use it to |
+| Platform | v3.1.0 download | Use it to |
 | --- | --- | --- |
-| macOS Apple Silicon (arm64) | [DMG](https://github.com/bieuzl/ayllu/releases/download/v3.0.0/Ayllu-3.0.0-mac-arm64.dmg) | Drag Ayllu into Applications from a disk image. |
-| macOS Apple Silicon (arm64) | [ZIP](https://github.com/bieuzl/ayllu/releases/download/v3.0.0/Ayllu-3.0.0-mac-arm64.zip) | Extract the application bundle from an archive. |
-| Windows (x64) | [NSIS installer](https://github.com/bieuzl/ayllu/releases/download/v3.0.0/Ayllu-Setup-3.0.0-win-x64.exe) | Choose an installation directory and create a desktop shortcut. |
-| Windows (x64) | [Portable EXE](https://github.com/bieuzl/ayllu/releases/download/v3.0.0/Ayllu-3.0.0-win-x64-portable.exe) | Launch directly without running the installer. |
-| Both platforms | [SHA256SUMS.txt](https://github.com/bieuzl/ayllu/releases/download/v3.0.0/SHA256SUMS.txt) | Compare the SHA-256 hash of your download with the published value. |
+| macOS Apple Silicon (arm64) | [DMG](https://github.com/bieuzl/ayllu/releases/download/v3.1.0/Ayllu-3.1.0-mac-arm64.dmg) | Drag Ayllu into Applications from a disk image. |
+| macOS Apple Silicon (arm64) | [ZIP](https://github.com/bieuzl/ayllu/releases/download/v3.1.0/Ayllu-3.1.0-mac-arm64.zip) | Extract the application bundle from an archive. |
+| Windows (x64) | [NSIS installer](https://github.com/bieuzl/ayllu/releases/download/v3.1.0/Ayllu-Setup-3.1.0-win-x64.exe) | Choose an installation directory and create a desktop shortcut. |
+| Windows (x64) | [Portable EXE](https://github.com/bieuzl/ayllu/releases/download/v3.1.0/Ayllu-3.1.0-win-x64-portable.exe) | Launch directly without running the installer. |
+| Both platforms | [SHA256SUMS.txt](https://github.com/bieuzl/ayllu/releases/download/v3.1.0/SHA256SUMS.txt) | Compare the SHA-256 hash of your download with the published value. |
 
 Use the desktop package for your operating system. It includes Electron and the embedded server. Download only one package for your platform and the checksum file from the same release.
 
@@ -123,17 +123,17 @@ Open a terminal in the download folder. Use the command for the file you saved a
 **macOS**
 
 ```bash
-shasum -a 256 Ayllu-3.0.0-mac-arm64.dmg
+shasum -a 256 Ayllu-3.1.0-mac-arm64.dmg
 # Or, if you downloaded the ZIP
-shasum -a 256 Ayllu-3.0.0-mac-arm64.zip
+shasum -a 256 Ayllu-3.1.0-mac-arm64.zip
 ```
 
 **Windows**
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Ayllu-Setup-3.0.0-win-x64.exe
+Get-FileHash -Algorithm SHA256 .\Ayllu-Setup-3.1.0-win-x64.exe
 # Or, if you downloaded the portable build
-Get-FileHash -Algorithm SHA256 .\Ayllu-3.0.0-win-x64-portable.exe
+Get-FileHash -Algorithm SHA256 .\Ayllu-3.1.0-win-x64-portable.exe
 ```
 
 Proceed when the hashes match. If they differ, download the file again from the release page.
@@ -708,7 +708,9 @@ Run `npm run release:bump -- patch` to prepare the next stable release. You can 
 
 ## Roadmap
 
-### Shipped through v3.0.0
+### Shipped through v3.1.0
+
+Version 3.1.0 adds profile details, teammate search by @handle, independent panel transparency controls, and a redesigned account menu and sign-in screen.
 
 Version 3.0.0 delivers the full desktop and team workflow on top of the visual multi-city workspace:
 

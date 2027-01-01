@@ -6,6 +6,7 @@
   <title>Ayllu — Orquestrador Visual de Agentes</title>
   <link rel="icon" type="image/png" href="/ayllu-mark.png">
   <link rel="stylesheet" href="/style.css?v=2.0.0">
+  <link rel="stylesheet" href="/tokens.css">
   <link rel="stylesheet" href="/workspace.css">
   <link rel="stylesheet" href="/launch.css">
   <link rel="stylesheet" href="/agents-redesign.css">
@@ -36,30 +37,37 @@
   <link rel="stylesheet" href="/conta.css">
   <link rel="stylesheet" href="/notifications.css">
   <link rel="stylesheet" href="/profile-settings.css">
+  <link rel="stylesheet" href="/superficies.css">
+  <link rel="stylesheet" href="/navegacao.css">
+  <link rel="stylesheet" href="/entrada.css">
+  <link rel="stylesheet" href="/transparencia.css">
 </head>
 <body>
-  <dialog id="abertura" aria-label="Ayllu">
-    <canvas width="960" height="540" aria-hidden="true"></canvas>
-    <svg class="amanhecer" aria-hidden="true" viewBox="0 0 200 180" fill="none">
-      <defs>
-        <linearGradient id="gelo" x1="0" y1="0" x2=".8" y2="1">
-          <stop stop-color="#76cbe7"/><stop offset=".36" stop-color="#fff"/>
-          <stop offset=".68" stop-color="#badfe9"/><stop offset="1" stop-color="#2792b0"/>
-        </linearGradient>
-        <linearGradient id="neve" x1="0" y1="0" x2=".85" y2="1">
-          <stop stop-color="#fff"/><stop offset=".52" stop-color="#67adc9"/>
-          <stop offset=".74" stop-color="#e5fafc"/><stop offset="1" stop-color="#88d8e8"/>
-        </linearGradient>
-        <linearGradient id="onda" x1="0" y1=".5" x2="1" y2=".7">
-          <stop stop-color="#127b99"/><stop offset=".28" stop-color="#70e7fa"/>
-          <stop offset=".6" stop-color="#fff"/><stop offset="1" stop-color="#1ebdd8"/>
-        </linearGradient>
-      </defs>
+  <svg class="marca-compartilhada" aria-hidden="true" width="0" height="0">
+    <defs>
+      <linearGradient id="gelo" x1="0" y1="0" x2=".8" y2="1">
+        <stop stop-color="#76cbe7"/><stop offset=".36" stop-color="#fff"/>
+        <stop offset=".68" stop-color="#badfe9"/><stop offset="1" stop-color="#2792b0"/>
+      </linearGradient>
+      <linearGradient id="neve" x1="0" y1="0" x2=".85" y2="1">
+        <stop stop-color="#fff"/><stop offset=".52" stop-color="#67adc9"/>
+        <stop offset=".74" stop-color="#e5fafc"/><stop offset="1" stop-color="#88d8e8"/>
+      </linearGradient>
+      <linearGradient id="onda" x1="0" y1=".5" x2="1" y2=".7">
+        <stop stop-color="#127b99"/><stop offset=".28" stop-color="#70e7fa"/>
+        <stop offset=".6" stop-color="#fff"/><stop offset="1" stop-color="#1ebdd8"/>
+      </linearGradient>
+    </defs>
+    <symbol id="marca-amanhecer" viewBox="0 0 200 180" fill="none">
       <path d="M4 170 96 12Q100 5 104 12L124 49Q111 38 97 66L56 146Q44 170 4 170Z" fill="url(#gelo)"/>
       <path d="M100 9Q104 9 107 16L196 170Q162 168 150 145L104 57Q94 36 100 9Z" fill="url(#neve)"/>
       <path d="M4 170C38 98 78 140 119 110Q155 84 172 129Q153 108 116 133C79 158 38 122 4 170Z" fill="url(#onda)"/>
       <path d="M4 170C43 111 76 151 119 119Q152 95 172 129" stroke="white" stroke-opacity=".82" stroke-width="1.4"/>
-    </svg>
+    </symbol>
+  </svg>
+  <dialog id="abertura" aria-label="Ayllu">
+    <canvas width="960" height="540" aria-hidden="true"></canvas>
+    <svg class="amanhecer" aria-hidden="true" viewBox="0 0 200 180"><use href="#marca-amanhecer"/></svg>
     <strong tabindex="-1" autofocus>Ayllu</strong>
     <button type="button">Pular <kbd>Esc</kbd></button>
   </dialog>
@@ -70,10 +78,12 @@
     <div class="entrada-painel">
       <button class="conta-x" id="conta-fechar" aria-label="Fechar" type="button" hidden><span data-ico="close" data-sz="18"></span></button>
       <section>
-        <div class="entrada-marca" id="conta-marca"><img src="/ayllu-mark.png" width="56" height="56" alt=""></div>
+        <div class="entrada-marca" id="conta-marca" aria-hidden="true">
+          <svg viewBox="0 0 200 180" fill="none"><use href="#marca-amanhecer"/></svg>
+        </div>
         <div class="conta-handle-avatar" id="conta-handle-avatar" hidden aria-hidden="true"></div>
         <h2 id="conta-titulo">Entrar no Ayllu</h2>
-        <p id="conta-descricao">Conecte sua conta para sincronizar seu perfil e colaborar em equipes.</p>
+        <p id="conta-descricao">Escolha como quer acessar sua conta.</p>
         <div id="conta-opcoes">
           <button class="conta-acao primaria" type="button" id="conta-github" autofocus>
             <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.8-.25.8-.55v-2.17c-3.25.71-3.95-1.37-3.95-1.37-.53-1.34-1.3-1.7-1.3-1.7-1.05-.73.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.72 1.27 3.39.98.11-.75.41-1.27.74-1.56-2.6-.3-5.34-1.3-5.34-5.8 0-1.28.46-2.33 1.21-3.15-.12-.3-.52-1.5.12-3.12 0 0 .99-.32 3.2 1.2a11 11 0 0 1 5.86 0c2.23-1.52 3.21-1.2 3.21-1.2.65 1.62.25 2.82.13 3.12.75.82 1.2 1.87 1.2 3.15 0 4.52-2.75 5.5-5.36 5.79.42.36.79 1.07.79 2.16v3.18c0 .31.22.66.81.55A11.6 11.6 0 0 0 12 .7Z"/></svg>
@@ -84,14 +94,18 @@
             Continuar com Google
           </button>
         </div>
+        <small class="entrada-retorno">
+          <span aria-hidden="true" data-ico="external" data-sz="14"></span>
+          Você vai confirmar a entrada no navegador.
+        </small>
         <form id="conta-handle-form" hidden novalidate>
           <div class="conta-campo-grupo">
             <label for="conta-handle-campo">Seu identificador</label>
             <div class="conta-prefixo-campo">
               <span class="conta-prefixo" aria-hidden="true">@</span>
-              <input id="conta-handle-campo" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required minlength="3" maxlength="24" placeholder="seu-handle" aria-describedby="conta-handle-dica">
+              <input id="conta-handle-campo" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required minlength="3" maxlength="24" placeholder="seu.nome" aria-describedby="conta-handle-dica">
             </div>
-            <small class="conta-campo-dica" id="conta-handle-dica">3 a 24 caracteres: letras minúsculas, números, ponto, _ ou -.</small>
+            <small class="conta-campo-dica" id="conta-handle-dica">Use de 3 a 24 letras minúsculas ou números. Ponto, _ e - só no meio.</small>
           </div>
           <div class="conta-campo-grupo">
             <label for="conta-nome-campo">Nome de exibição</label>
@@ -106,7 +120,7 @@
     </div>
   </dialog>
   <dialog id="conta-espacos" aria-labelledby="espacos-titulo">
-    <header><h2 id="espacos-titulo">Conta e espaços</h2><button type="button" id="espacos-fechar" class="conta-x" aria-label="Fechar"><span data-ico="close" data-sz="18"></span></button></header>
+    <header><h2 id="espacos-titulo">Espaços de equipe</h2><button type="button" id="espacos-fechar" class="conta-x" aria-label="Fechar"><span data-ico="close" data-sz="18"></span></button></header>
     <div class="espacos-corpo">
       <nav id="espacos-menu" aria-label="Espaços de trabalho"></nav>
       <section id="espacos-conteudo"></section>
@@ -116,11 +130,27 @@
   <!-- Barra do projeto -->
   <header id="topbar">
     <div class="tb-left">
-      <button type="button" class="brand" id="conta-abrir" aria-label="Conta e espaços" aria-haspopup="dialog" title="Conta e espaços">
+      <button type="button" class="brand" id="conta-abrir" aria-label="Menu do Ayllu" title="Menu do Ayllu" popovertarget="menu-ayllu">
         <img class="brand-mark" src="/ayllu-mark.png" width="24" height="24" alt="">
         <span class="brand-title">Ayllu</span>
-        <span id="conta-seta" hidden data-ico="chevronDown" data-sz="12"></span>
+        <span id="conta-seta" data-ico="chevronDown" data-sz="12"></span>
       </button>
+      <div popover id="menu-ayllu" class="menu-barra" aria-label="Menu do Ayllu">
+        <div class="identidade-barra">
+          <span id="conta-avatar" aria-hidden="true"></span>
+          <div><strong id="conta-nome"></strong><span id="conta-id"></span><small id="conta-offline" data-settings-en="Offline mode" hidden>Modo offline</small></div>
+          <button type="button" id="conta-copiar" aria-label="Copiar identificador" title="Copiar identificador" hidden><span data-ico="copy"></span></button>
+        </div>
+        <div role="status" id="conta-recado"></div>
+        <button type="button" id="conta-preferencias"><span data-ico="person"></span><span data-settings-en="Account">Conta</span></button>
+        <hr>
+        <button id="btn-fila" hidden type="button" aria-haspopup="dialog" aria-controls="fila-projeto" disabled><span data-ico="clock"></span><span data-settings-en="Request queue">Fila de pedidos</span></button>
+        <button id="btn-foco" type="button" aria-pressed="false"><span data-ico="terminal"></span><span data-settings-en="Focus mode">Modo foco</span></button>
+        <button id="btn-som" type="button" aria-pressed="false"><span id="som-icone"><span data-ico="volumeOff"></span></span><span data-settings-en="City sound">Som da cidade</span><span id="som-estado" data-settings-en="Off">Desligado</span></button>
+        <hr>
+        <button id="btn-ajuda"  type="button" aria-haspopup="dialog" aria-controls="modal-ajuda"><span data-ico="help"></span><span data-settings-en="Shortcuts and guide">Atalhos e guia</span></button>
+        <button type="button" id="conta-atualizacoes"><span data-ico="download"></span><span data-settings-en="Updates">Atualizações</span></button>
+      </div>
     </div>
 
     <div class="tb-center">
@@ -136,21 +166,28 @@
           <button type="button" id="projeto-gerenciar"><span data-ico="settings" data-sz="16"></span><span data-settings-en="Manage projects">Gerenciar projetos</span></button>
         </div>
         <button class="work-tool" id="adicionar-pasta" aria-label="Novo projeto" data-settings-aria-en="New project" title="Novo projeto" data-settings-title-tooltip-en="New project" type="button"><span data-ico="plus" data-sz="16"></span><span data-settings-en="New project">Novo projeto</span></button>
-        <button class="work-tool" id="atlas-abrir" type="button" aria-haspopup="dialog"><span data-ico="map"></span>Atlas</button>
-        <button class="work-tool" id="equipe-ativa" type="button" aria-controls="equipe" aria-haspopup="dialog" hidden><span data-ico="users"></span><span id="equipe-texto"></span></button>
-        <button class="btn-cidade-visao" id="btn-visao-cidade" type="button" title="Ver projetos desta cidade e viajar entre cidades" data-settings-title-tooltip-en="View local projects and travel between cities" aria-pressed="false" data-settings-en="Overview">Panorâmica</button>
+        <button class="work-tool" id="atlas-abrir" aria-label="Atlas" title="Atlas" type="button" aria-haspopup="dialog"><span data-ico="map"></span><span class="rotulo-atlas">Atlas</span></button>
+        <button class="work-tool" id="equipe-ativa" type="button" aria-controls="equipe" aria-haspopup="dialog" hidden><span data-ico="users"></span><span id="equipe-texto">Equipes</span><span data-ico="chevronDown" data-sz="12" class="seta-equipes"></span></button>
+        <div popover id="menu-equipes" class="menu-barra" aria-label="Equipes">
+          <button id="conta-menu" type="button" aria-haspopup="dialog" aria-controls="conta-espacos" hidden>
+            <span data-ico="users"></span><span><strong data-settings-en="Team spaces">Espaços de equipe</strong><small data-settings-en="Projects, members and invites">Projetos, membros e convites por @</small></span>
+          </button>
+          <button id="btn-salas-equipe" type="button" aria-haspopup="dialog" aria-controls="equipe" hidden>
+            <span data-ico="workflow"></span><span><strong data-settings-en="Live rooms">Salas ao vivo</strong><small data-settings-en="Follow agents and collaborate">Acompanhe os agentes em tempo real</small></span>
+          </button>
+        </div>
+        <button class="btn-cidade-visao" id="btn-visao-cidade" type="button" title="Ver projetos desta cidade e viajar entre cidades" data-settings-title-tooltip-en="View local projects and travel between cities" aria-pressed="false" aria-label="Panorâmica" data-settings-aria-en="Overview"><span data-ico="maximize" data-sz="15"></span><span class="rotulo-visao" data-settings-en="Overview">Panorâmica</span></button>
       </div>
 
       <div class="kpis" role="group" aria-label="Indicadores da cidade" data-settings-aria-en="City indicators">
-        <span class="kpi-inline mono" id="k-resumo-cidade" data-settings-en="0 buildings · 0 agents">0 prédios · 0 agentes</span>
-        <span class="kpi-pill-live" id="box-trab" style="display:none"><b id="k-trab">0</b> <span data-settings-en="working">trabalhando</span></span>
+        <span id="box-trab" role="group" class="kpi-pill-live"><b id="k-trab">0</b><span class="kpi-barra">/</span><span id="k-total">0</span><span id="k-resumo-cidade">ativos</span></span>
         <button class="kpi-pill-warn" id="box-prec" type="button" hidden title="Ir ao prédio com aprovação pendente" data-settings-title-tooltip-en="Go to the building waiting for approval"><b id="k-prec">0</b> <span id="lbl-prec">revisão</span></button>
       </div>
     </div>
 
     <div class="toolbar">
       <button class="work-tool" id="comandos-hud" type="button" aria-haspopup="dialog" aria-controls="modal-cmdk" aria-label="Buscar comandos" data-settings-aria-en="Search commands">
-        <span data-ico="search" data-sz="14"></span><kbd></kbd>
+        <span data-ico="search" data-sz="16"></span><span class="busca-rotulo" data-settings-en="Search">Buscar</span><kbd aria-hidden="true"></kbd>
       </button>
       <button class="work-tool" id="btn-arqs" type="button" aria-label="Arquivos do projeto" data-settings-aria-en="Project files" title="Arquivos do projeto" data-settings-title-tooltip-en="Project files" style="display:none"><span data-ico="folder"></span><span class="tool-label" data-settings-en="Files">Arquivos</span></button>
       <span class="tb-sep" aria-hidden="true"></span>
@@ -164,6 +201,10 @@
       <label class="pill-switch prune-switch" title="Prune em todos os projetos" data-settings-title-tooltip-en="Prune for all projects">
         <input type="checkbox" role="switch" id="prune-toggle" aria-label="Prune em todos os projetos" data-settings-aria-en="Prune for all projects" disabled><i></i>
       </label>
+      <button class="work-tool tb-recursos" id="btn-topbar-recursos" type="button" aria-label="Uso de RAM e CPU do sistema" data-settings-aria-en="System RAM and CPU usage" title="Monitor de RAM, CPU e portas" data-settings-title-tooltip-en="RAM, CPU and ports monitor" aria-controls="pop-recursos" aria-expanded="false" aria-haspopup="dialog">
+        <span data-ico="cpu" data-sz="14" aria-hidden="true"></span>
+        <span id="tb-rec-texto" class="tb-rec-texto mono">RAM — · CPU —</span>
+      </button>
       <button class="work-tool notif-btn" id="btn-notificacoes" type="button" popovertarget="notif-painel" aria-label="Notificações" data-settings-aria-en="Notifications" title="Notificações" data-settings-title-tooltip-en="Notifications">
         <span data-ico="bell" data-sz="16" aria-hidden="true"></span>
         <span id="notif-badge" class="notif-badge" hidden>0</span>
@@ -179,25 +220,7 @@
         <div id="notif-lista" class="notif-lista" role="list"></div>
         <div id="notif-status" class="notif-status" role="status" hidden></div>
       </div>
-      <button class="work-tool" id="tab-btn-config" type="button" aria-label="Configurações" data-settings-aria-en="Settings" title="Configurações" data-settings-title-tooltip-en="Settings">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
-          <path d="M10 2h4l.7 2.6 2.1 1.2 2.6-.7 2 3.5-1.9 2v2.8l1.9 2-2 3.5-2.6-.7-2.1 1.2L14 22h-4l-.7-2.6-2.1-1.2-2.6.7-2-3.5 1.9-2v-2.8l-1.9-2 2-3.5 2.6.7 2.1-1.2Z"/>
-          <circle cx="12" cy="12" r="3.5"/>
-        </svg>
-      </button>
-      <button class="work-tool" id="btn-opcoes" type="button" popovertarget="opcoes-app" aria-label="Mais opções" data-settings-aria-en="More options" title="Comandos, som e ajuda" data-settings-title-tooltip-en="Commands, sound and help">
-        <svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true" fill="currentColor"><circle cx="3" cy="8" r="1.3"/><circle cx="9" cy="8" r="1.3"/><circle cx="15" cy="8" r="1.3"/></svg>
-      </button>
-      <div id="opcoes-app" popover>
-        <button id="btn-comandos" type="button"><span data-ico="command"></span><span data-settings-en="Search commands">Buscar comandos</span></button>
-        <button id="btn-salas-equipe" type="button" aria-haspopup="dialog" aria-controls="equipe" hidden><span data-ico="users"></span><span data-settings-en="Team rooms">Salas da equipe</span></button>
-        <button id="btn-fila" hidden type="button" aria-haspopup="dialog" aria-controls="fila-projeto" disabled><span data-ico="clock"></span><span data-settings-en="Request queue">Fila de pedidos</span></button>
-        <button id="btn-auditoria" type="button" aria-haspopup="dialog" aria-controls="auditoria-agentes" disabled><span data-ico="shield"></span><span data-settings-en="Agent audit">Auditoria dos agentes</span></button>
-        <button id="btn-foco" type="button" aria-pressed="false"><span data-ico="terminal"></span><span data-settings-en="Focus mode">Modo foco</span></button>
-        <button id="btn-som" type="button" aria-pressed="false"><span id="som-icone"><span data-ico="volumeOff"></span></span><span data-settings-en="City sound">Som da cidade</span><span id="som-estado" data-settings-en="Off">Desligado</span></button>
-        <button id="conta-menu" type="button" hidden><span data-ico="users"></span>Conta e espaços</button>
-        <button id="btn-ajuda"  type="button" aria-haspopup="dialog" aria-controls="modal-ajuda"><span data-ico="help"></span><span data-settings-en="Shortcuts and guide">Atalhos e guia</span></button>
-      </div>
+
     </div>
   </header>
 
@@ -205,16 +228,20 @@
 
   <aside id="update-banner" class="update-banner" aria-labelledby="update-banner-title" hidden>
     <div class="update-banner-head">
-      <strong id="update-banner-title" role="status"></strong>
-      <button class="ghost-btn" id="update-close" type="button">
-        <span data-ico="close" data-sz="15" aria-hidden="true"></span>
+      <strong id="update-banner-title" role="status" data-update-text="bannerTitle">Atualização Disponível</strong>
+      <button class="ghost-btn update-close-btn" id="update-close" type="button">
+        <span data-ico="close" data-sz="14" aria-hidden="true"></span>
       </button>
     </div>
+    <p id="update-banner-subtitle" class="update-banner-subtitle"></p>
+    <p id="update-banner-safe" class="update-banner-safe" data-update-text="safeSessions">As sessões não serão interrompidas.</p>
     <p id="update-summary" class="update-summary" hidden></p>
+    <div class="update-banner-links">
+      <button class="update-link-btn" id="update-notes" data-update-text="notes" type="button">Notas da versão</button>
+      <button class="update-link-btn update-dismiss-link" id="update-dismiss" data-update-text="dismiss" type="button">Ignorar esta versão</button>
+    </div>
     <div class="update-actions">
-      <button class="cfg-btn-primary" id="update-banner-download" data-update-text="download" type="button">Baixar atualização</button>
-      <button class="cfg-btn" id="update-notes" data-update-text="notes" type="button">Ver notas</button>
-      <button class="cfg-btn" id="update-dismiss" data-update-text="dismiss" type="button">Ignorar esta versão</button>
+      <button class="update-cta-btn" id="update-banner-download" data-update-text="download" type="button">Atualizar</button>
     </div>
     <p class="update-error" id="update-banner-error" role="status" hidden></p>
   </aside>
@@ -254,28 +281,6 @@
   <button class="reopen-esq-btn" id="btn-reabrir-esq" type="button" aria-label="Abrir painel lateral" title="Abrir painel lateral" style="display:none">
     <span data-ico="chevronRight" data-sz="15"></span>
   </button>
-
-  <!-- Minimapa Urbano no Canto -->
-  <aside id="minimapa-card" data-modo="salas" aria-label="Minimapa da cidade">
-    <div class="mini-head">
-      <div role="group" aria-label="Visualização do minimapa">
-        <button type="button" data-mini-modo="salas" aria-pressed="true"><span data-ico="map" data-sz="14"></span>Salas</button>
-        <button type="button" data-mini-modo="cidade" aria-pressed="false">Cidade</button>
-      </div>
-      <button type="button" id="mini-toggle" aria-label="Recolher minimapa" aria-expanded="true" aria-controls="mini-conteudo"><span data-ico="chevronUp" data-sz="16"></span></button>
-    </div>
-    <div id="mini-conteudo">
-      <div class="mini-planta" role="group" aria-label="Salas do projeto"></div>
-      <div class="mini-dica"></div>
-      <canvas id="c-mini" width="206" height="76"></canvas>
-      <div class="mini-legenda">
-        <span><i class="mini-dot projeto"></i> projeto</span>
-        <span><i class="mini-dot trabalho"></i> trabalho</span>
-        <span><i class="mini-dot revisao"></i> revisão</span>
-        <span><i class="mini-dot livre"></i> livre</span>
-      </div>
-    </div>
-  </aside>
 
   <aside id="painel-esq" aria-label="Lista de setores e agentes">
     <div class="painel-head">
@@ -494,10 +499,10 @@
           <span data-settings-en="Settings">Configurações</span>
         </h1>
         <nav class="cfg-nav-scroll" aria-label="Seções de configuração" data-settings-aria-en="Settings sections">
-          <div class="cfg-nav-group-title" data-settings-en="Account">Conta</div>
+          <div class="cfg-nav-group-title" data-settings-en="Personal">Pessoal</div>
           <button class="cfg-nav-item" data-pane="pane-perfil" type="button">
             <svg class="ico" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="5.2" r="2.7"/><path d="M2.8 13.5c.6-2.5 2.5-3.9 5.2-3.9s4.6 1.4 5.2 3.9"/></svg>
-            <span class="nav-lbl" data-settings-en="Profile">Perfil</span>
+            <span class="nav-lbl" data-settings-en="Account">Conta</span>
           </button>
 
           <div class="cfg-nav-group-title" data-settings-en="App">Aplicativo</div>
@@ -516,7 +521,7 @@
           <div class="cfg-nav-group-title" data-settings-en="AI">Inteligência artificial</div>
           <button class="cfg-nav-item" data-pane="pane-motores" type="button">
             <span data-ico="bot" data-sz="15"></span>
-            <span class="nav-lbl" data-settings-en="Agents">Agentes</span>
+            <span class="nav-lbl" data-settings-en="AI connections">Conexões de IA</span>
           </button>
           <button class="cfg-nav-item" data-pane="pane-orquestracao" type="button">
             <span data-ico="workflow" data-sz="15"></span>
@@ -534,7 +539,7 @@
           </button>
           <button class="cfg-nav-item" data-pane="pane-agentes" type="button">
             <span data-ico="users" data-sz="15"></span>
-            <span class="nav-lbl" data-settings-en="Teams">Equipes</span>
+            <span class="nav-lbl" data-settings-en="Agent teams">Times de agentes</span>
           </button>
           <button class="cfg-nav-item" data-pane="pane-git" type="button">
             <span data-ico="gitBranch" data-sz="15"></span>
@@ -567,7 +572,7 @@
             <span class="cfg-kbd-pair" id="cfg-busca-kbd" aria-hidden="true"><kbd data-mod-key>⌘</kbd><kbd>F</kbd></span>
           </label>
           <div class="cfg-topbar-actions">
-            <span id="cfg-save-indicator" aria-live="polite"></span>
+            <span id="cfg-save-indicator" aria-live="polite" hidden></span>
             <button class="cfg-btn-primary" id="btn-salvar-manual" type="button" style="display:none" data-settings-en="Save changes">Salvar alterações</button>
           </div>
         </header>
@@ -583,10 +588,10 @@
           <div class="cfg-container" id="cfg-container">
 
             <!-- PANE PERFIL -->
-            <div class="cfg-pane" id="pane-perfil" data-titulo="Perfil" data-settings-title-en="Profile" data-busca="perfil conta handle usuario @ avatar github google sair">
+            <div class="cfg-pane" id="pane-perfil" data-titulo="Conta" data-settings-title-en="Account" data-busca="perfil conta handle usuario @ avatar github google sair">
               <div class="cfg-page-head">
                 <div>
-                  <h2 data-settings-en="Profile">Perfil</h2>
+                  <h2 data-settings-en="Account">Conta</h2>
                 </div>
               </div>
 
@@ -597,7 +602,15 @@
 
               <div id="perfil-conectado" class="perfil-stack">
                 <section class="perfil-hero-card" aria-label="Resumo do perfil">
-                  <div class="perfil-avatar" id="perfil-avatar" aria-hidden="true"></div>
+                  <div class="perfil-avatar-slot">
+                    <button type="button" class="perfil-avatar-btn" id="perfil-avatar-btn" aria-label="Alterar foto de perfil" title="Clique para escolher ou trocar sua foto">
+                      <span class="perfil-avatar" id="perfil-avatar" aria-hidden="true"></span>
+                      <span class="perfil-avatar-overlay" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+                      </span>
+                    </button>
+                    <input type="file" id="perfil-foto-arquivo" hidden accept="image/png,image/jpeg,image/webp">
+                  </div>
                   <div class="perfil-hero-info">
                     <div class="perfil-hero-top">
                       <h3 id="perfil-hero-nome" class="perfil-hero-nome">—</h3>
@@ -606,6 +619,7 @@
                         <span id="perfil-copiar-ico" class="perfil-copiar-ico" data-ico="copy" data-sz="12" aria-hidden="true"></span>
                       </button>
                     </div>
+                    <p id="perfil-hero-cargo" class="perfil-hero-cargo" hidden></p>
                     <div class="perfil-hero-meta">
                       <span class="perfil-meta-pill" id="perfil-provedor-pill"></span>
                       <span class="perfil-meta-pill perfil-status-pill" id="perfil-sessao-pill">
@@ -613,6 +627,12 @@
                         <span id="perfil-sessao-texto">Online</span>
                       </span>
                       <button type="button" class="cfg-btn perfil-reconectar-btn" id="perfil-reconectar-btn" hidden>Reconectar</button>
+                    </div>
+                    <div class="perfil-foto-acoes">
+                      <button type="button" class="cfg-btn-primary" id="perfil-foto-salvar" hidden>Usar foto</button>
+                      <button type="button" class="cfg-btn" id="perfil-foto-cancelar" hidden>Cancelar</button>
+                      <button type="button" class="perfil-link-subtle" id="perfil-foto-remover" hidden>Remover foto</button>
+                      <small id="perfil-foto-aviso" role="status"></small>
                     </div>
                   </div>
                 </section>
@@ -638,8 +658,26 @@
                       <div class="cfg-row-ctrl">
                         <div class="perfil-handle-wrap">
                           <span class="perfil-handle-prefix" aria-hidden="true">@</span>
-                          <input class="cfg-input mono-in" id="perfil-handle-input" type="text" minlength="3" maxlength="24" required autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="seu-handle">
+                          <input class="cfg-input mono-in" id="perfil-handle-input" type="text" minlength="3" maxlength="24" required autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="seu.nome">
                         </div>
+                      </div>
+                    </div>
+                    <div class="cfg-row">
+                      <div class="cfg-row-info">
+                        <label class="cfg-row-title" for="perfil-cargo-input" data-settings-en="Role or title">Cargo ou função</label>
+                        <div class="cfg-row-desc" data-settings-en="Optional. Shown next to your profile in teams.">Opcional. Exibido ao lado do seu perfil nas equipes.</div>
+                      </div>
+                      <div class="cfg-row-ctrl">
+                        <input class="cfg-input perfil-ctrl-input" id="perfil-cargo-input" type="text" maxlength="48" placeholder="Ex.: Engenharia, Design, Produto" data-settings-placeholder-en="e.g., Engineering, Design, Product">
+                      </div>
+                    </div>
+                    <div class="cfg-row stack">
+                      <div class="cfg-row-info">
+                        <label class="cfg-row-title" for="perfil-bio-input" data-settings-en="About">Sobre</label>
+                        <div class="cfg-row-desc" data-settings-en="Optional short line about what you do.">Opcional. Uma frase curta sobre o que você faz.</div>
+                      </div>
+                      <div class="cfg-row-ctrl">
+                        <textarea class="cfg-textarea perfil-bio-input" id="perfil-bio-input" rows="2" maxlength="160" placeholder="Uma frase curta sobre o que você faz" data-settings-placeholder-en="A short line about what you do"></textarea>
                       </div>
                     </div>
                     <div class="cfg-row perfil-form-foot">
@@ -649,25 +687,36 @@
                   </form>
                 </div>
 
+                <div class="cfg-sec-wrap" id="perfil-sec-equipes">
+                  <div class="cfg-sec-head">
+                    <h3 class="cfg-sec-title" data-settings-en="My teams">Minhas equipes</h3>
+                    <button type="button" class="cfg-btn" id="perfil-abrir-espacos-btn" data-settings-en="Manage teams">Abrir espaços e equipes</button>
+                  </div>
+                  <div class="cfg-group" id="perfil-equipes-lista"></div>
+                </div>
+
                 <div class="cfg-sec-wrap">
-                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Teams &amp; session">Equipes e sessão</h3></div>
+                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Connection &amp; session">Conexão e sessão</h3></div>
                   <div class="cfg-group">
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" data-settings-en="Offline work and local network">Trabalho offline e rede local</div>
-                        <div class="cfg-row-desc">Você pode trabalhar nos seus projetos locais e usar salas diretas de equipe na rede local mesmo sem internet.</div>
+                        <div class="cfg-row-title" data-settings-en="Sign-in method">Método de login</div>
+                        <div class="cfg-row-desc"><span id="perfil-conexao-provider">GitHub</span> <span id="perfil-conexao-desde" hidden></span></div>
                       </div>
-                      <div class="cfg-row-ctrl">
-                        <button type="button" class="cfg-btn" id="perfil-abrir-espacos-btn">Abrir espaços e equipes</button>
+                    </div>
+                    <div class="cfg-row" id="perfil-offline-row" hidden>
+                      <div class="cfg-row-info">
+                        <div class="cfg-row-title" data-settings-en="Offline mode &amp; local network">Modo offline e rede local</div>
+                        <div class="cfg-row-desc" data-settings-en="No internet right now. Your local projects and LAN rooms keep working.">Sem internet no momento. Seus projetos locais e salas na rede local continuam funcionando.</div>
                       </div>
                     </div>
                     <div class="cfg-row">
                       <div class="cfg-row-info">
                         <div class="cfg-row-title" data-settings-en="Sign out">Encerrar sessão</div>
-                        <div class="cfg-row-desc">Seus projetos e arquivos locais continuam intactos neste computador.</div>
+                        <div class="cfg-row-desc" data-settings-en="Your local projects and files stay intact on this computer.">Seus projetos e arquivos locais continuam intactos neste computador.</div>
                       </div>
                       <div class="cfg-row-ctrl" id="perfil-sair-ctrl">
-                        <button type="button" class="cfg-btn ghost-danger" id="perfil-sair-btn">Sair da conta</button>
+                        <button type="button" class="cfg-btn ghost-danger" id="perfil-sair-btn" data-settings-en="Sign out">Sair da conta</button>
                       </div>
                     </div>
                   </div>
@@ -692,9 +741,9 @@
             </div>
 
             <!-- PANE 1: EQUIPES (MASTER-DETAIL SPLIT VIEW) -->
-            <div class="cfg-pane" id="pane-agentes" data-titulo="Equipes" data-settings-title-en="Teams">
+            <div class="cfg-pane" id="pane-agentes" data-titulo="Times de agentes" data-settings-title-en="Agent teams">
               <div class="cfg-page-head">
-                <h2 data-settings-en="Teams">Equipes</h2>
+                <h2 data-settings-en="Agent teams">Times de agentes</h2>
                 <select class="cfg-select" id="ag-sel-projeto" aria-label="Projeto da equipe" data-settings-aria-en="Team project"></select>
                 <button class="cfg-btn-primary" id="btn-novo-agente" data-busca="criar novo agente new agent" type="button">
                   <span data-ico="plus" data-sz="16"></span> <span data-settings-en="Add agent">Novo agente</span>
@@ -721,10 +770,10 @@
               </div>
             </div>
 
-            <div class="cfg-pane" id="pane-motores" data-busca="Provedores Providers CLIs" data-titulo="Agentes" data-settings-title-en="Agents">
+            <div class="cfg-pane" id="pane-motores" data-busca="Provedores Providers CLIs" data-titulo="Conexões de IA" data-settings-title-en="AI connections">
               <div class="cfg-page-head">
                 <div>
-                  <h2 data-settings-en="Agents">Agentes</h2>
+                  <h2 data-settings-en="AI connections">Conexões de IA</h2>
                 </div>
                 <button class="cfg-btn-primary" id="btn-nova-conta" data-busca="conta api chave modelo local ollama account key provider" type="button"><span data-ico="plus" data-sz="13"></span> <span data-settings-en="Connect AI">Conectar IA</span></button>
               </div>
@@ -991,14 +1040,14 @@
                       </div>
                       <div class="cfg-row-ctrl"><input class="cfg-input mono-in" id="flx-cmdpos" style="width:240px" placeholder="npm test" aria-labelledby="flx-cmdpos-label"></div>
                     </div>
-                    <div class="cfg-row">
+                    <div class="cfg-row" hidden>
                       <div class="cfg-row-info">
                         <div class="cfg-row-title" data-settings-en="Include legacy estado.md" id="orq-bfestado-label">Incluir estado.md legado</div>
                         <div class="cfg-row-desc" data-settings-en="Share the file when a task moves between agents.">Compartilha o conteúdo do arquivo ao transferir uma tarefa entre agentes.</div>
                       </div>
                       <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="orq-bfestado" aria-labelledby="orq-bfestado-label"><i></i></label></div>
                     </div>
-                    <div class="cfg-row">
+                    <div class="cfg-row" hidden>
                       <div class="cfg-row-info">
                         <div class="cfg-row-title" data-settings-en="Reset legacy state">Redefinir estado legado</div>
                         <div class="cfg-row-desc" data-settings-en="Clear estado.md for the active project.">Limpa o arquivo estado.md do projeto ativo.</div>
@@ -1007,7 +1056,7 @@
                     </div>
                   </div>
                 </div>
-                <details class="cfg-disclosure" id="orq-roteamento">
+                <details class="cfg-disclosure" id="orq-roteamento" hidden>
                   <summary data-settings-en="Assign tasks by keyword">Distribuir tarefas por palavra-chave</summary>
                   <p class="cfg-row-desc" data-settings-en="Match words in a request to a team. Regex mode accepts regular expressions.">Associe palavras do pedido a cada setor. O modo Regex aceita expressões regulares para buscas mais específicas.</p>
                 <div class="cfg-sec-wrap">
@@ -1677,6 +1726,38 @@
               </div>
 
               <div class="cfg-subpane" id="sub-ger-aparencia">
+                <section class="cfg-sec-wrap" id="apr-paineis" aria-labelledby="apr-paineis-titulo">
+                  <div class="cfg-sec-head">
+                    <h3 class="cfg-sec-title" id="apr-paineis-titulo" data-settings-en="Panel transparency">Transparência dos painéis</h3>
+                    <button class="cfg-btn" type="button" id="apr-restaurar-paineis" data-settings-en="Restore defaults">Restaurar padrão</button>
+                  </div>
+                  <div class="apr-paisagem" aria-hidden="true">
+                    <span class="apr-previa" id="apr-previa-agentes"><span data-ico="users"></span><span data-settings-en="Agents">Agentes</span></span>
+                    <span class="apr-previa" id="apr-previa-terminal"><span data-ico="terminal"></span>Terminal</span>
+                  </div>
+                  <p hidden class="cfg-row-desc" id="apr-paineis-aviso" role="status" data-settings-en="Your system accessibility settings keep panels opaque.">As preferências de acessibilidade do sistema mantêm os painéis opacos.</p>
+                  <div class="cfg-group">
+                    <div class="cfg-row">
+                      <div class="cfg-row-info">
+                        <label class="cfg-row-title" for="apr-agentes" data-busca="transparência opacidade painel esquerdo opacity" data-settings-en="Agent list">Lista de agentes</label>
+                      </div>
+                      <div class="cfg-row-ctrl">
+                        <input id="apr-agentes" type="range" min="0" max="45" value="15">
+                        <output id="apr-agentes-valor" for="apr-agentes" aria-hidden="true">15%</output>
+                      </div>
+                    </div>
+                    <div class="cfg-row">
+                      <div class="cfg-row-info">
+                        <label class="cfg-row-title" for="apr-terminal" data-busca="transparência opacidade painel direito opacity" data-settings-en="Terminal">Terminal</label>
+                      </div>
+                      <div class="cfg-row-ctrl">
+                        <input id="apr-terminal" type="range" min="0" max="45" value="15">
+                        <output id="apr-terminal-valor" for="apr-terminal" aria-hidden="true">15%</output>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
                 <div class="cfg-sec-wrap">
                   <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="City and animations">Cidade e animações</h3></div>
                   <div class="cfg-group">
@@ -1724,7 +1805,7 @@
                 </div>
 
                 <div class="cfg-sec-wrap">
-                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Logs and status bar">Registros e barra de status</h3></div>
+                  <div class="cfg-sec-head"><h3 class="cfg-sec-title" data-settings-en="Logs and top bar">Registros e barra superior</h3></div>
                   <div class="cfg-group">
                     <div class="cfg-row">
                       <div class="cfg-row-info">
@@ -1740,22 +1821,8 @@
                     </div>
                     <div class="cfg-row">
                       <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="apr-sb-uso-label">Status e uso de provedores de IA</div>
-                        <div class="cfg-row-desc">Exibe o indicador de conexão e consumo de tokens no canto inferior esquerdo.</div>
-                      </div>
-                      <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="apr-sb-uso" aria-labelledby="apr-sb-uso-label"><i></i></label></div>
-                    </div>
-                    <div class="cfg-row">
-                      <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="apr-sb-clis-label">Contador de CLIs detectadas</div>
-                        <div class="cfg-row-desc">Abre o popover rápido de CLIs de IA e ferramentas do ambiente.</div>
-                      </div>
-                      <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="apr-sb-clis" aria-labelledby="apr-sb-clis-label"><i></i></label></div>
-                    </div>
-                    <div class="cfg-row">
-                      <div class="cfg-row-info">
-                        <div class="cfg-row-title" id="apr-sb-recursos-label">Monitor de recursos e portas</div>
-                        <div class="cfg-row-desc">Mostra CPU, RAM real do sistema e porta local ativa no rodapé.</div>
+                        <div class="cfg-row-title" id="apr-sb-recursos-label" data-settings-en="CPU and RAM monitor in top bar">Monitor de CPU e RAM na barra superior</div>
+                        <div class="cfg-row-desc" data-settings-en="Shows real-time RAM and CPU usage in the top bar.">Exibe o uso em tempo real de memória RAM e CPU no topo da janela.</div>
                       </div>
                       <div class="cfg-row-ctrl"><label class="pill-switch"><input type="checkbox" id="apr-sb-recursos" aria-labelledby="apr-sb-recursos-label"><i></i></label></div>
                     </div>
@@ -1932,47 +1999,18 @@
         </div>
       </div>
     </div>
-
-    <!-- Barra de Status Inferior (26px) -->
-    <footer id="cfg-statusbar">
-      <div class="sb-side">
-        <button class="sb-btn" id="sb-btn-uso" type="button" title="Ver status e uso detalhado das contas de IA" aria-controls="pop-uso" aria-expanded="false" aria-haspopup="dialog">
-          <span id="sb-uso-contas"><i class="sb-dot-warn"></i> Sem IA conectada</span>
-        </button>
-      </div>
-      <div class="sb-side">
-        <span class="sb-item"><span data-ico="users" data-sz="12"></span> <span id="sb-agentes-lbl">0 prédios · 0 agentes</span></span>
-        <span class="sb-sep" id="sb-sep-clis"></span>
-        <button class="sb-btn" id="sb-btn-clis" type="button" title="Ver CLIs detectadas">
-          <span data-ico="terminal" data-sz="12"></span> <span id="sb-clis-lbl">0 CLIs</span>
-        </button>
-        <span class="sb-sep" id="sb-sep-recursos"></span>
-        <button class="sb-btn" id="sb-btn-recursos" type="button" title="Monitor de Recursos & Portas">
-          <span data-ico="cpu" data-sz="12"></span> <span id="sb-recursos-lbl">Recursos · 4760</span>
-        </button>
-      </div>
-
-      <!-- Popover 3: CLIs Detectadas -->
-      <div class="sb-popover right" id="pop-clis" role="dialog" aria-label="CLIs de Código" style="right:130px;width:300px">
-        <div class="sb-pop-head">
-          <b>CLIs de Código Locais</b>
-        </div>
-        <div class="sb-pop-body" id="pop-clis-body"></div>
-      </div>
-
-      <!-- Popover 4: Monitor de Recursos & Portas -->
-      <div class="sb-popover right" id="pop-recursos" role="dialog" aria-label="Monitor de Recursos e Portas" style="right:16px;width:320px">
-        <div class="sb-pop-head">
-          <b>Monitor do Sistema</b>
-          <div class="seg-ctrl" id="pop-rec-tabs">
-            <button type="button" class="seg-btn ativo" data-tab="recursos">Recursos</button>
-            <button type="button" class="seg-btn" data-tab="portas">Portas</button>
-          </div>
-        </div>
-        <div class="sb-pop-body" id="pop-rec-body"></div>
-      </div>
-    </footer>
   </section>
+
+  <div class="sb-popover right" id="pop-recursos" role="dialog" aria-label="Monitor de Recursos e Portas">
+    <div class="sb-pop-head">
+      <b>Monitor do Sistema</b>
+      <div class="seg-ctrl" id="pop-rec-tabs">
+        <button type="button" class="seg-btn ativo" data-tab="recursos">Recursos</button>
+        <button type="button" class="seg-btn" data-tab="portas">Portas</button>
+      </div>
+    </div>
+    <div class="sb-pop-body" id="pop-rec-body"></div>
+  </div>
 
   <div class="sb-popover left" id="pop-uso" role="dialog" aria-labelledby="pop-uso-titulo">
     <div class="uso-cabecalho">
@@ -2108,7 +2146,7 @@
     <div class="cmdk-card">
       <div class="cmdk-input-wrap">
         <span data-ico="search" data-sz="15"></span>
-        <input id="cmdk-input" autofocus type="text" aria-label="Buscar comandos" data-settings-aria-en="Search commands" placeholder="Ir para projeto, configuração, terminal ou atalho de prompt…" autocomplete="off">
+        <input id="cmdk-input" autofocus type="text" aria-label="Buscar comandos" data-settings-aria-en="Search commands" placeholder="Buscar comandos, projetos, agentes ou @pessoa…" data-settings-placeholder-en="Search commands, projects, agents or @person…" autocomplete="off">
         <span class="kbd-badge">Esc</span>
       </div>
       <div class="cmdk-list" id="cmdk-list"></div>

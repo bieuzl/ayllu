@@ -1,32 +1,208 @@
+/* Prune — interruptor da barra, painel de configurações e telemetria */
 #topbar .prune-switch {
   -webkit-app-region: no-drag;
   margin-right: 7px;
   width: 30px;
   height: 18px;
 }
-#topbar .prune-switch i { width: 100%; height: 100%; background: #494b4d; border: none; }
-#topbar .prune-switch i::after { width: 14px; height: 14px; background: var(--work-text); }
-#topbar #prune-toggle:checked + i { background: #edbe79; }
-#topbar #prune-toggle:checked + i::after { transform: translateX(12px); background: var(--work-bg); }
-#topbar .prune-switch:focus-within { outline: none; }
-#topbar #prune-toggle:focus-visible + i { outline: 2px solid var(--work-text); outline-offset: 3px; }
-#prune-resumo-estado { line-height: 1.6; margin-bottom: 12px; font-size: 12px; }
-#pane-prune .prune-nivel { cursor: pointer; justify-content: flex-start; align-items: baseline; gap: 12px; }
-#pane-prune .prune-nivel:hover .cfg-row-title, #pane-prune .prune-nivel:has(:checked) .cfg-row-title { color: var(--cfg-gold); }
-#pane-prune .prune-nivel input { margin: 0; flex: none; width: 15px; height: 15px; accent-color: var(--cfg-gold); }
-#pane-prune .prune-nivel .cfg-row-desc { display: block; }
-#prune-aviso, #pane-prune #prune-status {
-  font-size: 13px;
-  color: var(--cfg-gold);
-  border-left: 2px solid currentColor;
-  line-height: 1.55;
-  margin: 8px 0;
-  padding-left: 12px;
+#topbar .prune-switch i {
+  width: 100%;
+  height: 100%;
+  background: var(--surface-hover, #3d4046);
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.10));
+  transition: background-color 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    border-color 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
 }
+#topbar .prune-switch i::after {
+  width: 14px;
+  height: 14px;
+  background: var(--text-primary, var(--work-text));
+  transition: transform 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    background-color 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+#topbar #prune-toggle:checked + i {
+  background: var(--accent, #edbe79);
+  border-color: transparent;
+}
+#topbar #prune-toggle:checked + i::after {
+  transform: translateX(12px);
+  background: var(--accent-ink, var(--work-bg));
+}
+#topbar .prune-switch:focus-within { outline: none; }
+#topbar #prune-toggle:focus-visible + i {
+  outline: 2px solid var(--accent, var(--work-text));
+  outline-offset: 3px;
+}
+
+/* Painel de configurações do Prune (#pane-prune) */
+#pane-prune #prune-global {
+  font-variant-numeric: tabular-nums;
+  border-radius: 999px;
+}
+#pane-prune .cfg-group {
+  background: var(--surface-card, #181a1f);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.11));
+  border-radius: var(--radius-lg, 10px);
+  box-shadow: none;
+}
+#pane-prune .cfg-row + .cfg-row {
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+#pane-prune .prune-nivel {
+  cursor: pointer;
+  justify-content: flex-start;
+  align-items: baseline;
+  gap: 12px;
+  transition: background-color 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    color 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+#pane-prune .prune-nivel:has(:checked) {
+  background: var(--accent-soft, rgba(245, 191, 116, 0.08));
+}
+#pane-prune .prune-nivel:has(:checked) .cfg-row-title {
+  color: var(--accent, var(--cfg-gold));
+}
+#pane-prune .prune-nivel input {
+  margin: 0;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent, var(--cfg-gold));
+}
+#pane-prune .prune-nivel .cfg-row-desc { display: block; }
+
+#prune-aviso:empty,
+#pane-prune #prune-status:empty { display: none; }
+#prune-aviso:not([hidden]),
+#pane-prune #prune-status:not(:empty) {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--accent, var(--cfg-gold));
+  background: var(--accent-soft, rgba(245, 191, 116, 0.09));
+  border: 1px solid var(--accent-border, rgba(245, 191, 116, 0.34));
+  border-radius: var(--radius-md, 8px);
+  margin: 10px 0;
+  padding: 9px 12px;
+}
+
 #pane-prune .prune-hooks-config { display: block; }
-#pane-prune .prune-hooks-config .prune-acoes { margin-top: 12px; }
-#pane-prune .prune-componentes { justify-content: start; gap: 32px; font-size: 13px; }
-#pane-prune .prune-componentes b { margin-left: 6px; font-weight: 500; color: var(--cfg-sub); }
-#pane-prune :is(#prune-resultado, .ok) { color: var(--green); }
-#pop-prune .prune-integracoes { border-top: 1px solid var(--work-line); padding-top: 6px; }
-#prune-resumo-proxy.ok { color: var(--green); }
+#pane-prune .prune-hooks-config .prune-acoes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+#pane-prune .prune-componentes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 10px 28px;
+  font-size: 12.5px;
+  color: var(--text-secondary, var(--cfg-sub));
+  font-variant-numeric: tabular-nums;
+}
+#pane-prune .prune-componentes b {
+  margin-left: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary, var(--work-text));
+}
+#pane-prune :is(#prune-resultado, .ok) {
+  color: var(--green, #34d399);
+  font-variant-numeric: tabular-nums;
+}
+#pane-prune :is(.cfg-btn, .cfg-btn-primary) {
+  transition: background-color 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    border-color 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    color 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    transform 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+#pane-prune :is(.cfg-btn, .cfg-btn-primary):active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Popover de telemetria (#pop-prune) */
+#pop-prune .uso-cabecalho {
+  --uso-separador: var(--border-subtle, rgba(255, 255, 255, 0.08));
+  padding: 10px 12px 10px 16px;
+}
+#pop-prune .uso-cabecalho h2 {
+  font-family: var(--font-display, var(--font-sans));
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text-primary, var(--work-text));
+}
+#pop-prune .prune-painel-corpo { padding: 14px 16px; }
+#prune-resumo-estado {
+  line-height: 1.55;
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--text-secondary, var(--work-sub));
+  font-variant-numeric: tabular-nums;
+}
+#pop-prune .prune-economia-valor {
+  font-family: var(--font-display, var(--font-sans));
+  font-size: 28px;
+  font-weight: 650;
+  line-height: 1.14;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, var(--work-text));
+}
+#pop-prune .prune-economia-nota {
+  color: var(--text-secondary, var(--work-sub));
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+#pop-prune .prune-economia-linhas {
+  font-variant-numeric: tabular-nums;
+}
+#pop-prune .prune-economia-linhas > div {
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  padding: 6px 0;
+}
+#pop-prune .prune-economia-linhas dt { color: var(--text-secondary, var(--work-sub)); }
+#pop-prune .prune-economia-linhas dd {
+  color: var(--text-primary, var(--work-text));
+  font-weight: 500;
+}
+#pop-prune .prune-integracoes {
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  padding-top: 6px;
+}
+#prune-resumo-proxy.ok { color: var(--green, #34d399); }
+#pop-prune :is(.cfg-link-row, #pop-prune-fechar) {
+  border-radius: var(--radius-sm, 6px);
+  transition: background-color 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    color 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    transform 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+#pop-prune :is(.cfg-link-row, #pop-prune-fechar):active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #pane-prune .prune-nivel:hover {
+    background: var(--surface-hover, rgba(255, 255, 255, 0.04));
+  }
+  #pane-prune .prune-nivel:hover .cfg-row-title {
+    color: var(--accent, var(--cfg-gold));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #topbar .prune-switch i,
+  #topbar .prune-switch i::after,
+  #pane-prune .prune-nivel,
+  #pane-prune :is(.cfg-btn, .cfg-btn-primary),
+  #pop-prune :is(.cfg-link-row, #pop-prune-fechar) {
+    transition: none;
+  }
+  #pane-prune :is(.cfg-btn, .cfg-btn-primary):active,
+  #pop-prune :is(.cfg-link-row, #pop-prune-fechar):active {
+    transform: none;
+  }
+}

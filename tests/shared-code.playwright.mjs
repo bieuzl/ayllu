@@ -152,6 +152,7 @@ async function validarEntregaIsolada(visita, raiz) {
   if (delegacao) return;
   await visita.l('#fichas-fechar').click();
   await visita.l('#equipe-ativa').click();
+  await visita.l('#btn-salas-equipe').click();
   await visita.l('#equipe-aba-coordenacao').click();
 }
 
@@ -209,7 +210,7 @@ MOCK
     const app = await _electron.launch({
       executablePath:require('electron'),
       args:['--user-data-dir=' + path.join(dir,'perfil'),'--use-mock-keychain','.'],
-      env:{...ambiente(dir), PATH:bin + path.delimiter + process.env.PATH, AYLLU_DATA_DIR:dataDir}, timeout:24000
+      env:{...ambiente(dir), AYLLU_TEST_DESKTOP:process.env.AYLLU_TEST_DESKTOP, PATH:bin + path.delimiter + process.env.PATH, AYLLU_DATA_DIR:dataDir}, timeout:24000
     });
     apps.add(app);
     app.once('close', () => apps.delete(app));
@@ -219,7 +220,7 @@ MOCK
     const l = seletor => page.locator(seletor);
     await expect(l('#abertura')).toBeHidden({timeout:15000});
     await expect(l('#cli-panel')).toBeVisible(aguardar);
-    await l('#btn-opcoes').click();
+    await l('#equipe-ativa').click();
     await l('#btn-salas-equipe').click();
     const token = piloto?.provisionar(pessoa,nome);
     if (piloto) {
@@ -498,6 +499,7 @@ MOCK
     await expect(visita.l('#fichas-feedback')).toContainText('reservado por Gabriel',aguardar);
     await visita.l('#fichas-fechar').click();
     await visita.l('#equipe-ativa').click();
+    await visita.l('#btn-salas-equipe').click();
     await host.l('#coord-minhas [data-liberar]').click();
     await expect(visita.l('#coord-minhas')).toContainText('Reservado',aguardar);
     await expect(host.l('#coord-equipe')).toContainText('Reservado',aguardar);

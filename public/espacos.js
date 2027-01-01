@@ -1,4 +1,5 @@
 import { atividadePublica } from './shared-activity.js';
+import { renderizarAvatar } from './foto-perfil.js';
 
 const HANDLE_RE = /^[a-z0-9][a-z0-9._-]{1,22}[a-z0-9]$/;
 const papeis = { proprietario: 'Proprietário', admin: 'Administrador', colaborador: 'Colaborador', observador: 'Observador' };
@@ -36,7 +37,7 @@ function nomeComHandle(membro) {
   return membro.handle ? `${base} (@${membro.handle})` : base;
 }
 
-export function criarEspacos({ $, pedir, projetos, abrirProjeto, compartilhar, agente, reconectar, sair }) {
+export function criarEspacos({ $, pedir, projetos, abrirProjeto, compartilhar, agente, reconectar }) {
   const dialog = $('conta-espacos');
   const menu = $('espacos-menu');
   const conteudo = $('espacos-conteudo');
@@ -127,14 +128,12 @@ export function criarEspacos({ $, pedir, projetos, abrirProjeto, compartilhar, a
     };
     adicionar('Meu espaço', undefined, () => pessoal());
     for (const espaco of lista) adicionar(espaco.nome, espaco.id, () => selecionar(espaco));
-    menu.append(botao(perfil.origem === 'nuvem' ? 'Criar ou entrar' : 'Novo espaço local', () => pessoal(true)));
     if (publicando) {
       menu.append(botao('Parar de compartilhar atividade', async () => {
         await parar();
         if (atual && dialog.open && perfil) await selecionar(atual);
       }, 'perigo'));
     }
-    menu.append(botao('Sair da conta', async () => { await parar(); await sair(); }));
   }
 
   function sala(projeto) {
@@ -142,7 +141,7 @@ export function criarEspacos({ $, pedir, projetos, abrirProjeto, compartilhar, a
     compartilhar?.abrir(projeto);
   }
 
-  function pessoal(focar = false) {
+  function pessoal() {
     versao++;
     clearInterval(consulta);
     consulta = null;
@@ -150,17 +149,22 @@ export function criarEspacos({ $, pedir, projetos, abrirProjeto, compartilhar, a
     navegar();
     if (!perfil) return;
 
+    const cabecalhoWrap = item('div', null, 'espacos-pessoal-cabecalho');
+    const avatarEl = item('span', null, 'espacos-cabecalho-avatar');
+    avatarEl.setAttribute('aria-hidden', 'true');
+    renderizarAvatar(avatarEl, perfil.avatarUrl, perfil.nome);
     const cabecalho = item('h3', perfil.nome);
     if (perfil.handle) {
       cabecalho.append(item('span', '@' + perfil.handle, 'espacos-handle-chip'));
     }
+    cabecalhoWrap.append(avatarEl, cabecalho);
     const blocos = [];
     const offline = bannerOffline();
     if (offline) blocos.push(offline);
-    blocos.push(cabecalho);
+    blocos.push(cabecalhoWrap);
     blocos.push(item('p', perfil.offline
       ? 'Sua conta do Ayllu está em modo offline. Os arquivos dos projetos ficam neste computador.'
-      : 'Sua conta do Ayllu. Os arquivos dos projetos ficam neste computador.'));
+      : 'Crie uma equipe ou use um convite. Seus arquivos ficam neste computador.'));
     conteudo.replaceChildren(...blocos);
 
     if (!perfil.offline) {
@@ -179,11 +183,10 @@ export function criarEspacos({ $, pedir, projetos, abrirProjeto, compartilhar, a
           await carregar(id);
         })
       );
-      if (focar) nome.focus();
     }
 
     conteudo.append(
-      item('h4', 'Salas de equipe'),
+      item('h4', 'Salas ao vivo'),
       item('p', 'Convide alguém para observar, comentar ou colaborar com seus agentes.'),
       botao('Abrir salas', () => sala(), 'destacado')
     );
@@ -220,10 +223,10 @@ export function criarEspacos({ $, pedir, projetos, abrirProjeto, compartilhar, a
     } else if (perfil) {
       const handleTxt = perfil.handle ? ` (@${perfil.handle})` : '';
       const offlineTxt = perfil.offline ? ' · Modo offline' : '';
-      marca.title = `${perfil.nome}${handleTxt}${offlineTxt} · Conta e espaços`;
+      marca.title = `${perfil.nome}${handleTxt}${offlineTxt} · Menu do Ayllu`;
       marca.setAttribute('aria-label', marca.title);
     } else {
-      marca.setAttribute('aria-label', 'Conta e espaços');
+      marca.setAttribute('aria-label', 'Menu do Ayllu');
     }
     if (dialog.open) navegar();
   }
@@ -439,7 +442,19 @@ export function criarEspacos({ $, pedir, projetos, abrirProjeto, compartilhar, a
           confirmar('Remover', () => mudar('remover', { membro: m.id }))
         );
       }
-      corpo.append(linha(nomeComHandle(m), papeis[m.papel], ...controles));
+      const row = item('div', null, 'linha-conta espacos-membro-row');
+      const idBox = item('div', null, 'espacos-membro-id');
+      const avatarEl = item('span', null, 'espacos-membro-avatar');
+      avatarEl.setAttribute('aria-hidden', 'true');
+      renderizarAvatar(avatarEl, m.avatarUrl, m.nome);
+      const info = item('div', null, 'espacos-membro-info');
+      info.append(item('span', nomeComHandle(m), 'espacos-membro-nome'));
+      const cargoTexto = String(m.cargo || '').trim();
+      const metaTexto = [papeis[m.papel], cargoTexto].filter(Boolean).join(' · ');
+      if (metaTexto) info.append(item('small', metaTexto, 'espacos-membro-meta'));
+      idBox.append(avatarEl, info);
+      row.append(idBox, ...controles);
+      corpo.append(row);
     }
 
     if (gestor && dados.eventos?.length) {
@@ -553,7 +568,7 @@ export function criarEspacos({ $, pedir, projetos, abrirProjeto, compartilhar, a
     const marca = $('conta-abrir');
     if (marca) {
       marca.classList.remove('compartilhando');
-      marca.setAttribute('aria-label', 'Conta e espaços');
+      marca.setAttribute('aria-label', 'Menu do Ayllu');
     }
   }
 

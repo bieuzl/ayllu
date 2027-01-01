@@ -113,15 +113,15 @@ test('MCP no Electron descobre, persiste a regra e pede aprovação para cada ch
   const abrirMcp = async () => {
     await expect(loc('#cli-start')).toBeVisible({ timeout: 15000 });
     await expect(loc('#abertura')).toBeHidden();
-    await loc('#tab-btn-config').click();
+    await loc('#conta-abrir').click();
+    await loc('#conta-preferencias').click();
     await loc('[data-pane="pane-motores"]').click();
     await loc('[data-sub="pane-mcps"]').click();
     await loc('[data-integ-tab="mcps"]').click();
   };
   try {
     await expect(loc('#abertura')).toBeHidden();
-    await loc('#btn-opcoes').click();
-    await loc('#btn-auditoria').click();
+    await loc('#btn-ativ-auditoria').click();
     await expect(loc('#auditoria-agentes')).toBeVisible();
     await expect(loc('#auditoria-lista [data-execucao]')).toHaveCount(0);
     await loc('#auditoria-fechar').click();
@@ -182,8 +182,7 @@ test('MCP no Electron descobre, persiste a regra e pede aprovação para cada ch
     await expect(loc('#auditoria-agentes')).toBeHidden();
     await page.reload();
     await expect(loc('#abertura')).toBeHidden();
-    await loc('#btn-opcoes').click();
-    await loc('#btn-auditoria').click();
+    await loc('#btn-ativ-auditoria').click();
     await expect(loc('#auditoria-arquivos')).toContainText('prazo.txt');
     expect(erros).toEqual([]);
   } catch (err) {

@@ -631,6 +631,36 @@ export function criarTerminal({
     }
   }
 
+  function rolarParaGit(alvos) {
+    requestAnimationFrame(() => {
+      for (const id of alvos) {
+        const alvo = document.getElementById(id);
+        if (!alvo) continue;
+        const reduzir = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+        alvo.scrollIntoView({ behavior: reduzir ? 'auto' : 'smooth', block: 'center' });
+        if (typeof alvo.focus === 'function' && alvo.matches('button, [tabindex], input, select, textarea')) {
+          alvo.focus({ preventScroll: true });
+        }
+        return;
+      }
+    });
+  }
+
+  function abrirAlteracoesLocais() {
+    const btnArqs = document.getElementById('btn-arqs');
+    if (btnArqs && !btnArqs.hidden && !btnArqs.disabled && getComputedStyle(btnArqs).display !== 'none') {
+      btnArqs.click();
+      return;
+    }
+    configurar('pane-git');
+    rolarParaGit(['git-criar-checkpoint', 'git-status-desc']);
+  }
+
+  function abrirHistoricoCommits() {
+    configurar('pane-git');
+    rolarParaGit(['git-historico-lista', 'git-commits-list']);
+  }
+
   function atualizarContexto() {
     const git = projeto.gitInfo;
     const agObj = agenteSelecionado();
@@ -641,8 +671,8 @@ export function criarTerminal({
     if (agObj) {
       linhas.push(['sliders', 'Perfil do agente', 'Instruções, modelo e setor', () => configurar('pane-agentes', agObj.id)]);
     }
-    if (alterados) linhas.push(['fileCode', 'Alterações locais', alterados === 30 ? '30 ou mais alterações' : alterados + (alterados === 1 ? ' alteração' : ' alterações'), () => configurar('pane-git')]);
-    if (head) linhas.push(['gitBranch', 'Último commit', head.msg, () => configurar('pane-git')]);
+    if (alterados) linhas.push(['fileCode', 'Alterações locais', alterados === 30 ? '30 ou mais alterações' : alterados + (alterados === 1 ? ' alteração' : ' alterações'), abrirAlteracoesLocais]);
+    if (head) linhas.push(['gitBranch', 'Último commit', head.msg, abrirHistoricoCommits]);
     const html = linhas.map(([ico, legenda, valor]) =>
       '<button type="button">' + icone(ico,16) + '<span>' + esc(legenda) + '<small>' + esc(valor) + '</small></span>' + icone('chevronRight',14) + '</button>').join('');
     const chaveAtual = JSON.stringify([agObj?.id, html]);

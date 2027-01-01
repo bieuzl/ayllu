@@ -73,7 +73,8 @@ for (const [locale, width, height] of [
   await expect(el('#projeto-hud-nome')).toHaveText('Loja');
   await expect(el('#btn-visao-cidade')).toHaveText(en ? 'Overview' : 'Panorâmica');
   await expect(el('#ias-label')).toHaveText(en ? 'No AI' : 'Sem IA');
-  await expect(el('#k-resumo-cidade')).toContainText(en ? '19 buildings' : '19 prédios');
+  await expect(el('#k-resumo-cidade')).toHaveText(en ? 'active' : 'ativos');
+  await expect(el('#box-trab')).toHaveAccessibleName(en ? /agents working.*19 buildings/ : /agentes trabalhando.*19 prédios/);
   await expect(el('#btn-arqs')).toHaveAccessibleName(en ? 'Project files' : 'Arquivos do projeto');
   await el('#btn-visao-cidade').click();
   await el('#regiao-proxima').click();

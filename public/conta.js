@@ -1,3 +1,4 @@
+import { renderizarAvatar } from './foto-perfil.js';
 import { criarEspacos } from './espacos.js';
 
 const HANDLE_RE = /^[a-z0-9][a-z0-9._-]{1,22}[a-z0-9]$/;
@@ -6,36 +7,47 @@ function limparHandle(valor) {
   return String(valor || '').trim().replace(/^@+/, '').toLowerCase();
 }
 
-function iniciais(nome) {
-  const partes = String(nome || '').trim().split(/\s+/).filter(Boolean);
-  if (!partes.length) return 'A';
-  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
-  return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
-}
-
-function renderizarAvatar(alvo, avatarUrl, nome) {
-  if (!alvo) return;
-  alvo.replaceChildren();
-  const url = typeof avatarUrl === 'string' && /^https:\/\//i.test(avatarUrl.trim()) ? avatarUrl.trim() : '';
-  if (url) {
-    const img = document.createElement('img');
-    img.src = url;
-    img.alt = '';
-    img.referrerPolicy = 'no-referrer';
-    img.onerror = () => { alvo.textContent = iniciais(nome); };
-    alvo.append(img);
-    return;
-  }
-  alvo.textContent = iniciais(nome);
-}
-
-export function criarPerfil({ $, projetos, abrirProjeto, compartilhar, agente }) {
+export function criarPerfil({ $, projetos, abrirProjeto, compartilhar, agente, abrirConfiguracao }) {
   const bridge = window.aylluBridge;
-  if (!bridge?.conta) {
-    const btnAbrir = $('conta-abrir');
-    if (btnAbrir) btnAbrir.disabled = true;
-    return null;
+  const menus = [['conta-abrir','menu-ayllu']];
+  if (bridge?.conta) menus.push(['equipe-ativa','menu-equipes']);
+  // Popovers nativos mantêm Escape, clique fora e restauração do foco.
+  for (const [botao, painel] of menus) {
+    const gatilho = $(botao);
+    const pop = $(painel);
+    function posicionar() {
+      if (!pop.matches(':popover-open')) return;
+      const x = Math.max(8, Math.min(gatilho.getBoundingClientRect().left, innerWidth - pop.offsetWidth - 8));
+      pop.style.setProperty('--menu-x', x + 'px');
+    }
+    pop.addEventListener('toggle', posicionar);
+    window.addEventListener('resize', posicionar);
+    pop.addEventListener('keydown', ev => {
+      if (!['ArrowDown','ArrowUp'].includes(ev.key)) return;
+      ev.preventDefault();
+      const itens = [...pop.querySelectorAll('button:enabled')].filter(b => b.getClientRects().length);
+      const atual = itens.indexOf(document.activeElement);
+      const destino = ev.key === 'ArrowDown' ? atual + 1 : atual <= 0 ? itens.length - 1 : atual - 1;
+      itens[destino % itens.length]?.focus();
+    });
+    gatilho.addEventListener('keydown', ev => {
+      if (ev.key !== 'ArrowDown') return;
+      ev.preventDefault();
+      pop.showPopover({ source: gatilho });
+      [...pop.querySelectorAll(':scope > button:enabled')].find(b => b.getClientRects().length)?.focus();
+    });
   }
+  const menu = $('menu-ayllu');
+  const irPara = pane => {
+    menu.hidePopover();
+    abrirConfiguracao?.(pane);
+  };
+  if ($('tab-btn-config')) $('tab-btn-config').onclick = () => irPara('pane-geral');
+  $('conta-preferencias').onclick = () => irPara(bridge?.conta ? 'pane-perfil' : 'pane-geral');
+  $('conta-atualizacoes').onclick = () => irPara('pane-atualizacoes');
+  menu.querySelector('.identidade-barra').hidden = !bridge?.conta;
+  $('conta-preferencias').hidden = false;
+  if (!bridge?.conta) return null;
   const el = id => $('conta-' + id);
   const dialog = el('entrada');
   const handleForm = el('handle-form');
@@ -197,8 +209,7 @@ export function criarPerfil({ $, projetos, abrirProjeto, compartilhar, agente })
 
   const espacos = criarEspacos({
     $, pedir, projetos, abrirProjeto, compartilhar, agente,
-    reconectar: executarReconectar,
-    sair: executarSair
+    reconectar: executarReconectar
   });
 
   function atualizar(estado = {}) {
@@ -212,12 +223,18 @@ export function criarPerfil({ $, projetos, abrirProjeto, compartilhar, agente })
       btnAbrir.classList.toggle('offline', Boolean(perfil?.offline));
       const handleTxt = perfil?.handle ? ` (@${perfil.handle})` : '';
       const offlineTxt = perfil?.offline ? ' · Modo offline' : '';
-      const titulo = perfil ? `${perfil.nome}${handleTxt}${offlineTxt} · Conta e espaços` : 'Entrar no Ayllu';
+      const titulo = perfil ? `${perfil.nome}${handleTxt}${offlineTxt} · Menu do Ayllu` : 'Entrar no Ayllu';
       btnAbrir.title = titulo;
       btnAbrir.setAttribute('aria-label', titulo);
     }
     el('seta').hidden = false;
     el('menu').hidden = false;
+    el('nome').textContent = perfil?.nome || 'Ayllu';
+    el('id').textContent = perfil?.handle ? '@' + perfil.handle : '';
+    el('id').title = el('id').textContent;
+    el('offline').hidden = !perfil?.offline;
+    el('copiar').hidden = !perfil?.handle;
+    renderizarAvatar($('conta-avatar'), perfil?.avatarUrl, perfil?.nome);
 
     for (const id of ['equipe-apelido', 'equipe-visitante']) {
       const input = $(id);
@@ -241,7 +258,7 @@ export function criarPerfil({ $, projetos, abrirProjeto, compartilhar, agente })
     el('opcoes').hidden = false;
     el('fechar').hidden = !podeFecharEntrada();
     el('titulo').textContent = 'Entrar no Ayllu';
-    el('descricao').textContent = 'Conecte sua conta para sincronizar seu perfil e colaborar em equipes.';
+    el('descricao').textContent = 'Escolha como quer acessar sua conta.';
     el('status').textContent = '';
     for (const id of ['github', 'google']) {
       el(id).hidden = !metodos.includes(id);
@@ -260,8 +277,8 @@ export function criarPerfil({ $, projetos, abrirProjeto, compartilhar, agente })
     el('cancelar').hidden = true;
     handleForm.hidden = false;
     el('fechar').hidden = true;
-    el('titulo').textContent = 'Escolha seu @';
-    el('descricao').textContent = 'Outras pessoas podem convidar você para equipes usando esse @.';
+    el('titulo').textContent = 'Seu perfil no Ayllu';
+    el('descricao').textContent = 'Sua equipe usa o @ para encontrar você e enviar convites.';
     el('status').textContent = '';
     handleCampo.disabled = false;
     nomeCampo.disabled = false;
@@ -480,9 +497,24 @@ export function criarPerfil({ $, projetos, abrirProjeto, compartilhar, agente })
     }
   }
 
-  el('menu').onclick = el('abrir').onclick = async () => {
-    try { $('opcoes-app')?.hidePopover?.(); } catch {}
-    await abrirEspacos();
+  const equipes = $('equipe-ativa');
+  equipes.hidden = false;
+  equipes.popoverTargetElement = $('menu-equipes');
+  equipes.setAttribute('aria-controls','menu-equipes');
+  equipes.removeAttribute('aria-haspopup');
+  el('menu').onclick = () => {
+    $('menu-equipes').hidePopover();
+    void abrirEspacos();
+  };
+  menu.addEventListener('beforetoggle', () => { el('recado').textContent = ''; });
+  el('copiar').onclick = async () => {
+    if (!perfil?.handle) return;
+    try {
+      await navigator.clipboard.writeText('@' + perfil.handle);
+      el('recado').textContent = 'Identificador copiado';
+    } catch {
+      el('recado').textContent = 'Selecione o @ para copiar.';
+    }
   };
 
   // Garante login na inicialização mesmo quando o usuário já tem projetos e o onboarding não chama iniciar().

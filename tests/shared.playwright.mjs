@@ -57,11 +57,12 @@ done
       await l('#atlas-abrir').click();
       await l('[data-acao=partilhar]').click();
     } else {
-      await l('#btn-opcoes').click();
+      await l('#conta-abrir').click();
       await expect(l('#btn-fila')).toBeHidden();
       await page.keyboard.press('Escape');
       await expect(l('#equipe-ativa')).toBeInViewport();
       await l('#equipe-ativa').click();
+      await l('#btn-salas-equipe').click();
     }
     await l('#equipe-avancado summary').click();
     await l('#equipe-url').fill(piloto.url);
@@ -118,6 +119,7 @@ done
     const dados=await (await fetch(piloto.url+'/v1/salas/'+me.salas[0].id,{headers:{authorization:'Bearer '+a.token}})).text();
     expect(dados).not.toMatch(/privado-local|pedido-privado|resposta-privada|loja_ui2/);
     await g.l('#equipe-ativa').click();
+    await g.l('#btn-salas-equipe').click();
     await g.l('#equipe-pausar').click();
     await expect(remoto.locator('[data-estado=pausado]')).toBeVisible();
     await g.l('#equipe-pausar').click();

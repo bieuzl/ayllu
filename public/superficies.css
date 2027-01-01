@@ -1,0 +1,356 @@
+/* Janelas de trabalho. O cenário, o terminal e a lista de agentes mantêm
+   seus materiais próprios. Os controles usam o mesmo âmbar da barra. */
+dialog:is(#conta-espacos, #equipe, #modal-lote, #modal-fichas-entrega,
+  #historico-uso, #auditoria-agentes, #modal-comunicacao, #escolha-ia,
+  .mcp-dialog, .modal-guia),
+#modal-cmdk .cmdk-card, #modal-arqs .modal-card,
+:is(#notif-painel, #pop-uso, #pop-prune, #pop-recursos, #pop-clis), .notif-toast {
+  --painel-linha: var(--border-subtle);
+  --painel-campo: var(--surface-field);
+  --painel-selecao: var(--accent-soft);
+  --painel-realce: rgb(255 255 255 / .045);
+  --painel-lateral: var(--surface-sidebar);
+  --work-line: var(--border-subtle);
+  --work-hover: rgb(255 255 255 / .075);
+  --work-sub: var(--text-secondary);
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 20px 54px rgb(0 0 0 / .46), 0 3px 10px rgb(0 0 0 / .24), var(--border-highlight);
+  color: var(--text-primary);
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / .22) transparent;
+}
+:is(#notif-painel, #pop-uso, #pop-prune, #pop-recursos, #pop-clis), .notif-toast {
+  background-color: var(--surface-elevated);
+}
+dialog:is(#conta-espacos, #equipe, #modal-lote, #modal-fichas-entrega,
+  #historico-uso, #auditoria-agentes, #modal-comunicacao, #escolha-ia,
+  #modal-cmdk, #modal-arqs, .mcp-dialog, .modal-guia)::backdrop {
+  background: rgb(6 8 11 / .64);
+}
+@media (prefers-reduced-transparency: no-preference) {
+  :is(#notif-painel, #pop-uso, #pop-prune, #pop-recursos, #pop-clis),
+  #modal-cmdk .cmdk-card, .notif-toast {
+    backdrop-filter: blur(22px) saturate(.95);
+    background-color: color-mix(in srgb, var(--surface-elevated) 88%, transparent);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  dialog:is(#conta-espacos, #equipe, #modal-lote, #modal-fichas-entrega,
+    #historico-uso, #auditoria-agentes, #modal-comunicacao, #escolha-ia,
+    .mcp-dialog, .modal-guia), #modal-arqs .modal-card, #modal-cmdk .cmdk-card {
+    background-color: var(--surface-card);
+  }
+  :is(#notif-painel, #pop-uso, #pop-prune, #pop-recursos, #pop-clis), .notif-toast {
+    background-color: var(--surface-elevated);
+  }
+}
+
+/* Popover entrance anchored to top-right trigger. */
+:is(#notif-painel, #pop-uso, #pop-prune, #pop-clis) {
+  transform-origin: top right;
+  animation: none;
+}
+#notif-painel:popover-open,
+:is(#pop-uso, #pop-prune, #pop-clis).aberto {
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+@starting-style {
+  #notif-painel:popover-open,
+  :is(#pop-uso, #pop-prune, #pop-clis).aberto {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #notif-painel:popover-open,
+  :is(#pop-uso, #pop-prune, #pop-clis).aberto {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* O foco de teclado do botão fechar fica dentro da área clicável. */
+dialog:is(#conta-espacos, #equipe, #modal-lote, #modal-fichas-entrega,
+  #historico-uso, #auditoria-agentes, #modal-comunicacao, #modal-arqs,
+  #escolha-ia, .mcp-dialog, .modal-guia) button:has([data-ico="close"]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Espaços de equipe. A lista acompanha a altura do conteúdo sem
+   deslocar o cabeçalho nem a confirmação da última ação. */
+dialog#conta-espacos {
+  width: min(900px, 100vw - 32px);
+  font-size: 13px;
+  overflow: hidden;
+}
+#conta-espacos > header {
+  flex: none;
+  min-height: 54px;
+  padding: 10px 14px 10px 21px;
+}
+#conta-espacos h2, #equipe h2, #modal-lote #lote-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 620;
+  letter-spacing: -.018em;
+}
+#conta-espacos .espacos-corpo {
+  height: min(580px, 100dvh - 140px);
+  grid-template-columns: minmax(184px, 24%) minmax(0, 1fr);
+}
+#espacos-menu {
+  padding: 12px 10px;
+  border-inline-end: 1px solid var(--painel-linha);
+  background: var(--painel-lateral);
+  gap: 2px;
+}
+#espacos-menu button {
+  flex: none;
+  padding: 8px 12px;
+  font-size: 13px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+#fichas-lista button,
+#auditoria-agentes .aud-execucao {
+  border: 1px solid transparent;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  #espacos-menu button:not([aria-current=true]):hover {
+    background: var(--work-hover);
+    color: var(--text-primary);
+  }
+}
+#espacos-menu button:active:not(:disabled),
+#fichas-lista button:active:not(:disabled),
+#auditoria-agentes .aud-execucao:active:not(:disabled) {
+  transform: scale(0.98);
+}
+#espacos-menu button[aria-current=true],
+#fichas-lista button[aria-current=true],
+#auditoria-agentes .aud-execucao[aria-current=true] {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  box-shadow: none;
+  color: var(--accent-hover);
+}
+#espacos-menu .perigo { color: var(--status-danger); }
+#espacos-menu button:last-child:not([aria-current]) { margin-top: auto; }
+#espacos-conteudo { padding: 26px clamp(20px, 3vw, 34px); }
+#espacos-conteudo h3 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 620;
+  letter-spacing: -.025em;
+}
+#espacos-conteudo .espacos-handle-chip {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--work-accent);
+  vertical-align: baseline;
+  letter-spacing: 0;
+  font: 500 13px var(--font-sans);
+}
+#espacos-conteudo h4 { margin: 21px 0 7px; font-weight: 600; }
+#espacos-conteudo h4:has(+ p) {
+  border-top: 1px solid var(--painel-linha);
+  padding-top: 20px;
+}
+#espacos-conteudo form { padding: 2px 0; gap: 8px; }
+#espacos-conteudo :is(input, select, button),
+#modal-lote :is(.cfg-input, .cfg-select, .cfg-btn, .cfg-btn-primary),
+#equipe-inicio :is(input:not([type=checkbox]), select) {
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+  min-height: 34px;
+  border-color: var(--border-default);
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+#espacos-conteudo :is(input, select, button):focus-visible,
+#modal-lote :is(.cfg-input, .cfg-select, .cfg-btn, .cfg-btn-primary):focus-visible,
+#equipe-inicio :is(input:not([type=checkbox]), select):focus-visible {
+  outline: none;
+  border-color: var(--accent-border);
+  box-shadow: var(--accent-ring);
+}
+#espacos-conteudo :is(input, select), #equipe-inicio :is(input:not([type=checkbox]), select),
+#modal-lote :is(.cfg-input, .cfg-select), #historico-uso .hist-filtros select,
+#auditoria-agentes .aud-filtros :is(label,select) {
+  background-color: var(--painel-campo);
+  color: var(--text-primary);
+}
+#espacos-conteudo input::placeholder { color: var(--text-muted); }
+#espacos-conteudo button { background-color: var(--painel-realce); }
+#espacos-conteudo button:active:not(:disabled),
+#modal-lote :is(.cfg-btn, .cfg-btn-primary):active:not(:disabled),
+.notif-acoes .notif-btn-primary:active:not(:disabled),
+.notif-toast-acoes .notif-btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+#espacos-conteudo .primaria, .notif-acoes .notif-btn-primary, .notif-toast-acoes .notif-btn-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+  font-weight: 600;
+  padding-inline: 16px;
+  transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  #espacos-conteudo .primaria:enabled:hover,
+  .notif-acoes .notif-btn-primary:enabled:hover,
+  .notif-toast-acoes .notif-btn-primary:enabled:hover {
+    background: var(--accent-hover);
+  }
+}
+#espacos-conteudo .linha-conta {
+  gap: 8px;
+  border-color: var(--painel-linha);
+}
+#espacos-conteudo .linha-conta > span { font-weight: 530; min-width: 0; }
+#espacos-conteudo small { font-weight: 400; }
+#espacos-conteudo .destacado { margin: 12px 0 0; }
+#espacos-status:not(:empty) { max-height: 22dvh; overflow: auto; padding: 10px 20px; }
+#equipe > header {
+  min-height: 54px;
+  background: var(--surface-sidebar);
+  padding-block: 10px;
+}
+#equipe-abas {
+  gap: 24px;
+  background: var(--painel-lateral);
+  margin-bottom: 20px;
+}
+#equipe-abas button { padding: 11px 0; white-space: normal; }
+#equipe-abas [aria-pressed=true] { color: #ffda9e; }
+#equipe-inicio form { gap: 16px; }
+#equipe-inicio .equipe-rodape { flex-wrap: wrap; }
+#equipe-inicio .equipe-rodape small { flex: 1 1 235px; }
+#equipe-inicio .equipe-rodape button { flex: none; max-width: 100%; white-space: normal; }
+#equipe-inicio label > span { font-size: 12.5px; }
+#equipe-inicio :is(p, label small) { color: var(--work-sub); }
+#equipe-inicio small { line-height: 1.45; }
+#equipe-inicio button.equipe-principal { min-height: 35px; }
+
+/* Alertas. O estado do convite acompanha a mensagem sem competir com as ações. */
+#notif-painel { width: min(378px, 100vw - 20px); border-radius: 10px; }
+.notif-head { padding: 11px 10px 11px 16px; }
+.notif-head-title { flex-wrap: wrap; gap: 2px 8px; }
+.notif-item { padding: 15px 16px; gap: 12px; }
+.notif-item.lida { opacity: 1; }
+.notif-item.lida .notif-titulo { color: #d0d2d6; font-weight: 510; }
+.notif-item.nao-lida { background: rgb(245 191 116 / .035); }
+.notif-item .notif-icone { color: var(--work-sub); background: none; border-radius: 0; }
+.notif-item.nao-lida .notif-icone { color: var(--work-accent); }
+.notif-item .notif-pill { background: none; font-size: 12px; padding-inline: 0; }
+.notif-toast { border-radius: 10px; }
+.notif-msg, .notif-tempo { font-variant-numeric: tabular-nums; }
+
+/* Cotas e economia. Alinhar números, prazos e totais entre os dois painéis. */
+#pop-uso, #pop-prune {
+  --uso-separador: var(--painel-linha);
+  --uso-medio: var(--work-sub);
+  --mt: var(--work-sub);
+  font-variant-numeric: tabular-nums;
+}
+#pop-prune { width: min(376px, 100vw - 20px); }
+#pop-uso-body { padding-inline: 18px; }
+#pop-prune .prune-painel-corpo { padding: 14px 18px; }
+#pop-uso .uso-total-valor, #pop-prune .prune-economia-valor, #historico-uso .hist-total b {
+  font-size: 28px;
+  letter-spacing: -.035em;
+  line-height: 1.2;
+  font-weight: 600;
+}
+#pop-prune .prune-economia-valor { color: var(--work-accent); }
+#pop-uso .uso-renovacao, #pop-prune .prune-economia-nota { font-size: 12px; }
+#pop-uso .uso-janela { padding-block: 5px; }
+#pop-uso .uso-secao { padding-block: 15px 10px; }
+#pop-prune .prune-economia-linhas > div { padding-block: 7px; border-color: var(--painel-linha); }
+#historico-uso tbody tr:hover { background: var(--painel-realce); }
+#historico-uso :is(th,td) { padding-block: 10px; }
+
+/* Comandos, projetos, fichas e auditoria. */
+#modal-cmdk .cmdk-card { width: min(610px, 100vw - 32px); }
+#modal-cmdk .cmdk-input-wrap { padding: 16px 18px; color: var(--work-sub); }
+#modal-cmdk .cmdk-input-wrap:focus-within { border-color: var(--painel-linha); color: var(--work-accent); }
+#modal-cmdk .cmdk-list { gap: 1px; padding: 7px; }
+#modal-cmdk .cmdk-grp { padding: 12px 11px 6px; font-size: 12px; }
+#modal-cmdk .cmdk-item {
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  min-height: 34px;
+  font-size: 13px;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+#modal-cmdk .cmdk-item.ativo {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  box-shadow: none;
+}
+#modal-cmdk .cmdk-item.ativo small { color: var(--accent-hover); }
+#modal-lote .lote-acoes { padding-top: 2px; }
+#modal-lote .modal-head { border-bottom: 1px solid var(--painel-linha); padding-bottom: 14px; }
+#modal-lote #lote-equipe summary { font-weight: 550; }
+#modal-lote #lote-equipe[open] summary { color: var(--work-accent); }
+#modal-lote #lote-form { gap: 16px; }
+#modal-arqs .code-viewer-box { border-radius: 7px; border-color: var(--painel-linha); }
+#modal-arqs .code-viewer-head { background: var(--painel-realce); }
+#modal-fichas-entrega .fichas-lateral, #auditoria-agentes .aud-indice { background: var(--painel-lateral); }
+#modal-fichas-entrega #ficha-nova { color: #ffda9e; background: transparent; }
+#modal-fichas-entrega #ficha-nova:hover { background: var(--painel-selecao); }
+#modal-fichas-entrega :is(textarea, select, input:not([type=checkbox],[type=radio])) {
+  border-color: #ffffff29; background-color: var(--painel-campo);
+}
+
+/* Cartão flutuante de atualização estilo desktop. */
+.update-banner {
+  background-color: var(--surface-card, #1c1e24);
+  border-color: var(--border-default, rgba(255, 255, 255, 0.12));
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.52), var(--border-highlight, inset 0 1px 0 rgba(255, 255, 255, 0.06));
+  transition: opacity 180ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    transform 180ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+@starting-style {
+  .update-banner:not([hidden]) {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+@media (prefers-reduced-transparency: no-preference) {
+  .update-banner {
+    backdrop-filter: blur(20px) saturate(.95);
+    background-color: color-mix(in srgb, var(--surface-card, #1c1e24) 90%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .update-banner {
+    transition: none;
+    transform: none;
+  }
+}
+
+@media (max-width: 760px) {
+  #espacos-menu { gap: 4px; min-height: 0; border: 0; border-bottom: 1px solid var(--painel-linha); }
+  #espacos-menu button { padding-inline: 10px; }
+  #espacos-conteudo { padding: 18px; }
+  #espacos-conteudo h3 { font-size: 18px; }
+  #espacos-conteudo form > :is(input, select) { flex-basis: 55%; }
+  #espacos-conteudo .espacos-handle-chip { overflow-wrap: anywhere; margin-inline-start: 4px; }
+}
+@media (max-width: 460px) {
+  #espacos-conteudo form > :is(input, select) { flex-basis: 100%; }
+  #espacos-conteudo form > button { flex: 1; }
+  #equipe-abas { gap: 16px; padding-inline: 16px; }
+  #equipe-inicio .equipe-rodape button { width: 100%; }
+  #notif-painel .notif-item { padding: 12px; gap: 8px; }
+  #notif-painel .notif-topo { flex-wrap: wrap; }
+}

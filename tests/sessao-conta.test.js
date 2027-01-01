@@ -174,8 +174,14 @@ test('GitHub OAuth usa PKCE, foca o aplicativo, cifra a sessão e acessa equipes
   const res=await conectar(new URL('?code=gh-code-123',retorno));
   assert.equal(res.status,200);
   assert.match(res.headers.get('content-type')??'',/^text\/html\b/i);
+  assert.equal(res.headers.get('content-security-policy'),"default-src 'none'; style-src 'unsafe-inline'; img-src data:");
   const html=await res.text();
-  assert.ok(html.includes('Volte ao Ayllu para conferir o resultado do login. Pode fechar esta janela.'));
+  assert.ok(html.includes('Login concluído'));
+  assert.ok(html.includes('Sua conta do Ayllu foi conectada. Volte ao aplicativo — você já pode fechar esta aba.'));
+  assert.ok(html.includes('Conexão local segura · 127.0.0.1'));
+  assert.ok(html.includes('GitHub · Conectado'));
+  assert.ok(html.includes('data:image/webp;base64,'));
+  assert.ok(html.includes('<svg'));
   assert.ok(!html.includes('gh-code-123'));
   assert.equal(focos,1);
   const resultado=await login;
@@ -211,9 +217,10 @@ test('Cache offline pós-primeiro-login, listar em cache, reconectar e sair offl
     encryptString:txt=>{const id=randomUUID();segredos.set(id,txt);return Buffer.from(id);},
     decryptString:b=>segredos.get(b.toString())
   };
-  const user={id:randomUUID(),email:'offline@example.org',app_metadata:{provider:'google'},user_metadata:{full_name:'Maria Dev'}};
+  const user={id:randomUUID(),email:'offline@example.org',created_at:'2026-01-10T12:00:00Z',app_metadata:{provider:'google'},user_metadata:{full_name:'Maria Dev',avatar_url:'https://lh3.googleusercontent.com/oauth-avatar'}};
   const espacoId=randomUUID();
   const espacosServidor=[{id:espacoId,nome:'Equipe Alpha',papel:'proprietario'}];
+  const fotoData='data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
   let semInternet=false, rejeicaoPermanente=false, renovacoes=0;
   const sessaoResp=()=>Response.json({user,access_token:'tok-'+renovacoes,token_type:'bearer',expires_in:3600,refresh_token:'ref-'+renovacoes});
   t.mock.method(globalThis,'fetch',async(url,opcoes)=>{
@@ -230,20 +237,46 @@ test('Cache offline pós-primeiro-login, listar em cache, reconectar e sair offl
     }
     if(destino.pathname==='/rest/v1/rpc/ayllu_espacos'){
       if(corpo.pedido.acao==='perfilConsultar') return Response.json({perfil:null,sugerido:'maria-dev'});
-      if(corpo.pedido.acao==='perfilSalvar') return Response.json({perfil:{handle:corpo.pedido.handle,nome:corpo.pedido.nome||'Maria Dev',provedor:'google',avatarUrl:null}});
+      if(corpo.pedido.acao==='perfilSalvar') return Response.json({perfil:{
+        handle:corpo.pedido.handle,
+        nome:corpo.pedido.nome||'Maria Dev',
+        provedor:'google',
+        avatarUrl:Object.hasOwn(corpo.pedido,'avatarUrl') ? corpo.pedido.avatarUrl : null,
+        cargo:Object.hasOwn(corpo.pedido,'cargo') ? (corpo.pedido.cargo || null) : null,
+        bio:Object.hasOwn(corpo.pedido,'bio') ? (corpo.pedido.bio || null) : null,
+        atualizado:'2027-01-01T12:00:00Z',
+        criadoEm:user.created_at
+      }});
+      if(corpo.pedido.acao==='buscarPerfis') return Response.json({perfis:[{id:user.id,handle:'maria.dev',nome:'Maria Dev',avatarUrl:fotoData,cargo:'Tech Lead',provedor:'google'}]});
       if(corpo.pedido.acao==='listar') return Response.json({espacos:espacosServidor});
       return Response.json({});
     }
     throw Error('Rota inesperada: '+destino.pathname);
   });
 
-  // 1. Login inicial online + salvar @handle + listar espaços para popular cache cifrado
+  // 1. Login inicial online + salvar perfil completo (avatar data-URI, cargo, bio) + listar espaços para popular cache cifrado
   const online=criarConta({dir,config,cofre});
   const login=await online.executar({acao:'verificar',email:user.email,token:'123456'});
   assert.equal(login.ok,true);
   assert.equal(login.dados.perfil.sugerido,'maria-dev');
-  const salvoPerfil=await online.executar({acao:'perfilSalvar',handle:'maria.dev',nome:'Maria Dev'});
+  assert.equal(login.dados.perfil.avatarUrl,'https://lh3.googleusercontent.com/oauth-avatar');
+  assert.equal(login.dados.perfil.criadoEm,user.created_at);
+  const salvoPerfil=await online.executar({
+    acao:'perfilSalvar',
+    handle:'maria.dev',
+    nome:'Maria Dev',
+    avatarUrl:fotoData,
+    cargo:'Tech Lead',
+    bio:'Engenharia desktop'
+  });
   assert.equal(salvoPerfil.ok,true);
+  const estadoComFoto=await online.executar({acao:'estado'});
+  assert.equal(estadoComFoto.dados.perfil.avatarUrl,fotoData);
+  assert.equal(estadoComFoto.dados.perfil.cargo,'Tech Lead');
+  assert.equal(estadoComFoto.dados.perfil.bio,'Engenharia desktop');
+  const buscaOnline=await online.executar({acao:'buscarPerfis',termo:'@maria'});
+  assert.equal(buscaOnline.ok,true);
+  assert.equal(buscaOnline.dados.perfis[0].handle,'maria.dev');
   const listaOnline=await online.executar({acao:'listar'});
   assert.equal(listaOnline.ok,true);
   assert.deepEqual(listaOnline.dados.espacos,espacosServidor);
@@ -256,6 +289,8 @@ test('Cache offline pós-primeiro-login, listar em cache, reconectar e sair offl
   assert.equal(estOffline.dados.offline,true);
   assert.equal(estOffline.dados.perfil.offline,true);
   assert.equal(estOffline.dados.perfil.handle,'maria.dev');
+  assert.equal(estOffline.dados.perfil.avatarUrl,fotoData);
+  assert.equal(estOffline.dados.perfil.cargo,'Tech Lead');
   assert.match(estOffline.dados.aviso,/Sem internet/);
   assert.equal(existsSync(arquivo),true);
 
@@ -263,6 +298,10 @@ test('Cache offline pós-primeiro-login, listar em cache, reconectar e sair offl
   assert.equal(listaOffline.ok,true);
   assert.equal(listaOffline.dados.offline,true);
   assert.deepEqual(listaOffline.dados.espacos,espacosServidor);
+
+  const buscaOffline=await appOffline.executar({acao:'buscarPerfis',termo:'maria'});
+  assert.equal(buscaOffline.ok,true);
+  assert.deepEqual(buscaOffline.dados,{perfis:[],offline:true});
 
   const criarOffline=await appOffline.executar({acao:'criar',nome:'Novo'});
   assert.equal(criarOffline.ok,false);

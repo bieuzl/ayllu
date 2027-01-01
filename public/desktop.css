@@ -63,19 +63,6 @@ dialog.workspace-dialog[open] {
   border-color: var(--work-line);
 }
 :is(#pop-uso, #pop-prune) .uso-cabecalho h2 { font-size: 14px; font-weight: 600; }
-#comandos-hud {
-  display: none;
-  color: var(--work-sub);
-  margin-right: 4px;
-  border: 1px solid var(--work-line);
-}
-#comandos-hud kbd { font: 500 11px var(--font-sans); }
-@media (min-width: 1260px) {
-  #topbar:not(:has(#equipe-ativa.publicando, #box-prec:not([hidden]))) #comandos-hud {
-    display: inline-flex;
-  }
-}
-
 /* Lista lateral navegável mesmo com nomes longos ou muitos artefatos. */
 #modal-arqs .modal-card {
   display: grid;

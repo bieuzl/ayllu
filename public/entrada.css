@@ -1,0 +1,162 @@
+/* O amanhecer dá lugar ao vale. A metade direita fica livre para a conta. */
+.marca-compartilhada { position: absolute; }
+dialog#conta-entrada {
+  --fundo-entrada: #12171b;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  color: #f3f4f5;
+  background: var(--fundo-entrada);
+  box-shadow: none;
+}
+dialog#conta-entrada::backdrop { background: transparent; backdrop-filter: none; }
+#conta-entrada[open], #conta-entrada[open].da-abertura {
+  display: grid;
+  grid-template-columns: 50% 1fr;
+  animation: entrada-veu 240ms ease-out both;
+}
+#conta-entrada[open].da-abertura { animation-duration: 390ms; }
+#conta-entrada[open].da-abertura .entrada-arte::before,
+#conta-entrada[open].da-abertura .entrada-luz { animation: none; }
+/* A barra de título nativa fica oculta durante a entrada. */
+#conta-entrada::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: 38px;
+  z-index: 1;
+  -webkit-app-region: drag;
+}
+#conta-entrada .entrada-arte { min-height: 0; }
+#conta-entrada .entrada-arte::after {
+  background: linear-gradient(to right, transparent 78%, rgb(18 23 27 / .16) 89%, var(--fundo-entrada));
+}
+#conta-entrada .entrada-painel {
+  padding: 52px clamp(32px, 4vw, 74px);
+  background: var(--fundo-entrada);
+}
+#conta-entrada section {
+  text-align: center;
+  max-width: 344px;
+  width: 100%;
+  margin-inline: auto;
+}
+#conta-entrada .entrada-marca, #conta-entrada .conta-handle-avatar {
+  display: grid;
+  place-items: center;
+  margin: 0 auto 22px;
+  width: 66px;
+  height: 60px;
+  box-shadow: none;
+}
+#conta-entrada .entrada-marca svg { width: 100%; height: 100%; }
+#conta-entrada .conta-handle-avatar {
+  background: #313e40;
+  color: #ffddad;
+  height: 56px;
+  width: 56px;
+  margin-bottom: 15px;
+  font-size: 19px;
+}
+#conta-entrada h2 {
+  color: #faf9f7;
+  font-size: clamp(26px, 2.5vw, 34px);
+  font-weight: 650;
+  letter-spacing: -.045em;
+}
+#conta-entrada p {
+  color: #bec5c9;
+  font-size: 15px;
+  margin: 10px auto 32px;
+  line-height: 1.48;
+  text-wrap: balance;
+}
+#conta-entrada #conta-opcoes { gap: 12px; }
+#conta-entrada .conta-acao {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 560;
+  color: #f2f3f4;
+  border-radius: 9px;
+  border: 1px solid #454d53;
+  background: #21282d;
+  min-height: 47px;
+  box-shadow: none;
+}
+#conta-entrada .conta-acao svg { flex: none; }
+#conta-entrada .conta-acao:hover { background: #2d363c; border-color: #59636a; }
+#conta-entrada .primaria {
+  color: #14181a;
+  background: #f4f1ea;
+  border-color: transparent;
+}
+#conta-entrada .primaria:hover { background: white; border-color: transparent; box-shadow: none; }
+#conta-entrada .conta-acao:focus-visible { outline-width: 2px; outline-offset: 3px; }
+#conta-entrada .entrada-retorno {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #aab4bb;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 24px;
+  text-wrap: pretty;
+}
+#conta-entrada .entrada-retorno span { flex: none; display: flex; }
+#conta-entrada #conta-opcoes:not(:has(button:not([hidden]))) + .entrada-retorno,
+#conta-entrada #conta-opcoes[hidden] + .entrada-retorno,
+#conta-entrada section:has(#conta-status:not(:empty)) .entrada-retorno { display: none; }
+#conta-entrada :is(#conta-cancelar,#conta-repetir) { color: #f2f1ee; }
+#conta-entrada:has(#conta-handle-form:not([hidden])) h2 { font-size: 26px; }
+#conta-entrada:has(#conta-handle-form:not([hidden])) p { margin-bottom: 24px; font-size: 14px; }
+#conta-entrada .conta-prefixo-campo, #conta-entrada #conta-nome-campo {
+  background: #0c1114;
+  border-color: #495157;
+  border-radius: 8px;
+}
+#conta-entrada :is(.conta-prefixo,.conta-campo-dica) { color: #b5c0c6; }
+#conta-entrada #conta-handle-salvar { background: #f5bf74; margin-top: 8px; }
+#conta-entrada #conta-handle-salvar:hover { background: #ffce89; }
+@media (max-width: 760px) {
+  #conta-entrada[open], #conta-entrada[open].da-abertura {
+    grid-template-columns: 1fr;
+    grid-template-rows: clamp(144px, 36dvh, 360px) 1fr;
+  }
+  #conta-entrada .entrada-arte { height: auto; }
+  #conta-entrada .entrada-arte::after {
+    background: linear-gradient(to bottom, transparent 55%, var(--fundo-entrada));
+  }
+  #conta-entrada .entrada-painel {
+    align-items: start;
+    background: transparent;
+    padding: 0 clamp(22px, 7vw, 40px) 26px;
+  }
+  #conta-entrada .entrada-marca, #conta-entrada .conta-handle-avatar { margin: -42px auto 16px; }
+  #conta-entrada h2 { font-size: 25px; }
+  #conta-entrada p { margin-bottom: 22px; font-size: 14px; }
+  #conta-entrada[open]:has(#conta-handle-form:not([hidden])) {
+    grid-template-rows: clamp(104px, 100dvh - 490px, 30dvh) 1fr;
+  }
+}
+@media (max-height: 610px) {
+  #conta-entrada .entrada-painel { padding-block: 42px 22px; }
+  #conta-entrada .entrada-marca, #conta-entrada .conta-handle-avatar { display: none; }
+}
+@media (max-width: 760px) and (max-height: 610px) {
+  #conta-entrada[open], #conta-entrada[open].da-abertura { display: block; }
+  #conta-entrada .entrada-arte { display: none; }
+  #conta-entrada .entrada-painel { align-items: center; min-height: 100%; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #conta-entrada .conta-acao:not(.primaria),
+  #conta-entrada .conta-prefixo-campo, #conta-entrada #conta-nome-campo { border-color: #909497; }
+}

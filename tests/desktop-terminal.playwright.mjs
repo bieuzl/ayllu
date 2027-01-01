@@ -136,23 +136,13 @@ while IFS= read -r _; do :; done
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Alt+m' : 'Control+Alt+m');
     await expect(loc('#cli-panel')).toBeVisible();
     await expect(loc('#chat-conversa')).toBeHidden();
-    await expect(loc('.mini-planta button')).toHaveCount(6);
-    await expect(loc('.mini-dica')).toHaveText('9 agentes');
-    await loc('#mini-toggle').click();
-    await expect(loc('#mini-conteudo')).toBeHidden();
-    await loc('#mini-toggle').click();
-    await expect(loc('.mini-planta canvas')).toBeVisible();
-    await loc('.mini-planta button').nth(1).focus();
-    await expect(loc('.mini-dica')).toContainText('Diretor');
-    await page.keyboard.press('Tab');
-    await expect(loc('.mini-dica')).toContainText('Produto');
+    await expect(loc('#minimapa-card')).toHaveCount(0);
 
     // 1. Antes de abrir terminal: NÃO mostra a setinha no topo; mostra lista de baixo + opção "Terminal" puro!
     const cardDesigner = loc('[data-card-agente]').filter({ hasText: 'Tech Designer UI' });
     const cardFront = loc('[data-card-agente]').filter({ hasText: 'Eng. Frontend' });
     await expect(loc('#cli-agent-cli')).toBeHidden();
     await expect(loc('[data-cli-opcao="shell"]')).toContainText('Terminal');
-    await expect(loc('#mini-conteudo button')).toHaveCount(6);
     await loc('#sel-projeto-hud').click();
     await loc('#projeto-gerenciar').click();
     await loc('[data-editar-prj="loja"]').click();
@@ -162,12 +152,6 @@ while IFS= read -r _; do :; done
     await loc('[data-editar-prj="loja"]').click();
     await expect(loc('#prj-det-estilo')).toHaveValue('2');
     await loc('[data-ir="loja"]').click();
-    await loc('.mini-planta button').first().click();
-    await loc('[data-mini-modo="cidade"]').click();
-    await expect(loc('#c-mini')).toBeVisible();
-    expect(await loc('#c-mini').evaluate(c => c.width > 1 && c.height > 1)).toBe(true);
-    await loc('[data-mini-modo="salas"]').click();
-    await expect(loc('.mini-planta')).toBeVisible();
     // A marca e o nome iniciam o CLI do agente sem disparar "Retomar".
     const codex = loc('[data-cli-opcao="codex"]');
     await loc('[data-card-agente="loja_pe"]').click();
@@ -285,7 +269,7 @@ while IFS= read -r _; do :; done
     const alvo = await page.evaluate(() => {
       const box = id => document.getElementById(id).getBoundingClientRect();
       const x = (box('painel-esq').right + box('painel-cmd').left) / 2;
-      const y = (box('minimapa-card').bottom + 12 + Math.min(box('painel-ativ').top - 12, box('palco').bottom - 64)) / 2;
+      const y = (box('topbar').bottom + 18 + Math.min(box('painel-ativ').top - 12, box('palco').bottom - 64)) / 2;
       return { x, y: y - 12 };
     });
     await page.mouse.click(alvo.x, alvo.y);

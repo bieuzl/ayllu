@@ -28,11 +28,15 @@ function desenharPlanta(canvas, geom, interior) {
 }
 
 export function criarPlanta(card, focar, redimensionar) {
+  if (!card) return { atualizar() {}, destruir() {}, destaque: () => undefined };
   const planta = card.querySelector('.mini-planta');
   const dica = card.querySelector('.mini-dica');
   const modos = card.querySelectorAll('[data-mini-modo]');
   const toggle = card.querySelector('#mini-toggle');
   const conteudo = card.querySelector('#mini-conteudo');
+  if (!planta || !dica || !toggle || !conteudo) {
+    return { atualizar() {}, destruir() {}, destaque: () => undefined };
+  }
   const fundo = document.createElement('canvas');
   fundo.setAttribute('aria-hidden', 'true');
   let ultima = 0, anterior, alvo, imagem, equipe = 0;
@@ -105,5 +109,5 @@ export function criarPlanta(card, focar, redimensionar) {
       b.lastElementChild.textContent = s.total ? String(s.total) : '';
     });
   }
-  return { atualizar, destaque: () => alvo?.r };
+  return { atualizar, destruir() {}, destaque: () => alvo?.r };
 }

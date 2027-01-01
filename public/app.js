@@ -1,4 +1,5 @@
 import { criarPerfil } from './conta.js';
+import { renderizarAvatar } from './foto-perfil.js';
 import { criarNotificacoes } from './notifications.js';
 import { criarPerfilConfig } from './profile-settings.js';
 import { criarHistoricoUso } from './usage-history.js';
@@ -23,6 +24,7 @@ import { criarPlanta, siglas as siglasSalas } from './map-rooms.js';
 import { criarRotulosMapa, exibirNomeProjeto } from './map-labels.js';
 import { animarArquipelago, pintarMiniArquipelago } from './archipelago.js';
 import { criarCacheMapa, desenharCamadaMapa } from './map-cache.js';
+import { aplicarTransparencia, coletarTransparencia, iniciarTransparencia, preencherTransparencia } from './transparencia.js';
 import { icone, anelProgressoSVG, injetarIcones } from './icons.js?v=2.0.0';
 import { resumirCotas, saldoJanela, saldoLocal, nivelCota } from './usage-status.js';
 import { criarPainelPrune } from './prune.js';
@@ -34,6 +36,7 @@ import { criarPainelComunicacao } from './project-comms.js';
 import { criarOnboarding } from './onboarding.js';
 import { criarPainelMemoriaProjeto, rotuloMemoriasUsadas } from './project-memory.js';
 import { criarInterfaceAtualizacoes } from './updates.js';
+import { criarMelhoriasConfig } from './settings-enhance.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -60,7 +63,7 @@ if (idiomaIngles) {
 injetarIcones(document);
 
 const palco = $('palco'), canvas = $('c'), ctx = canvas.getContext('2d', { alpha: false });
-const miniCanvas = $('c-mini'), miniCtx = miniCanvas.getContext('2d', { alpha: false });
+const miniCanvas = $('c-mini'), miniCtx = miniCanvas?.getContext('2d', { alpha: false }) || null;
 const rotulosMapa = criarRotulosMapa($('mapa-projetos'), id => {
   focarPredio(id);
   canvas.focus({ preventScroll: true });
@@ -76,7 +79,7 @@ const encontros = criarEncontros(ag, lote => geometriasPorLote.get(lote));
 const alphaTelhado = {}; // projId -> 0..1
 let projetos = [], projetoAtivoId = '', modoVisaoCidade = false;
 let recebeuCidade = false;
-let contas = {}, clisDetectadas = [], agentProfiles = {}, integracoesStatus = {}, iaConectada = false, versaoAtual = 'v3.0.0';
+let contas = {}, clisDetectadas = [], agentProfiles = {}, integracoesStatus = {}, iaConectada = false, versaoAtual = 'v3.1.0';
 const instalacaoCliEstado = {}; // cliId -> { estado, detalhe }
 let permDdAbertoId = ''; // 'global' | cliId
 let configServidor = { orquestracao: {}, simulacao: {}, ambiente: {}, confirmacoes: {}, fluxos: {}, perfisCli: {}, notificacoes: {}, aparencia: {}, sistema: {}, comandosRapidos: [] };
@@ -102,7 +105,7 @@ let rascunho = null, camposFixosHidratados = false, agEditIdx = 0, autoSaveTimer
 let agFiltroTexto = '', agFiltroConta = '', ultimoStatusSave = { txt: '', cls: '', visivel: false };
 let inicioOculto = localStorage.getItem('ayllu:inicio-oculto') === '1';
 let ocultarInicioConcluido = localStorage.getItem('ayllu:inicio-auto-ocultar') !== '0';
-let statusAcaoTimer = null, configAlterada = false, configSalvando = null;
+let statusAcaoTimer = null, configAlterada = false, configSalvando = null, salvamentoConfigAutomatico = false;
 let proximoSalvamentoConfig = 0;
 const leiturasPendentes = new Map();
 let sequenciaLeitura = 0;
@@ -202,7 +205,7 @@ function medirAreaMapa() {
   const chat = $('painel-cmd');
   const direita = chat.getBoundingClientRect();
   const atividade = $('painel-ativ').getBoundingClientRect();
-  const mini = $('minimapa-card').getBoundingClientRect();
+  const mini = $('minimapa-card')?.getBoundingClientRect() || { height: 0, bottom: 0 };
   const x = !modoVisaoCidade && esquerda.width ? esquerda.right - r.left + 12 : 18;
   const fimX = !modoVisaoCidade && direita.width && !chat.classList.contains('expandido')
     ? direita.left - r.left - 12 : r.width - 18;
@@ -230,6 +233,7 @@ function limitarCamera(vista = cam) {
 }
 
 function ajustarMinimapa() {
+  if (!miniCanvas) return;
   miniCanvas.width = Math.max(1, Math.round(miniCanvas.clientWidth * dprMapa));
   miniCanvas.height = Math.max(1, Math.round(miniCanvas.clientHeight * dprMapa));
   estadoMinimapa = null;
@@ -408,8 +412,7 @@ function alternarSuperficie(qual, subPane = null, focarAgId = null) {
   const ehCfg = qual === 'config';
   $('aba-config').classList.toggle('aberta', ehCfg);
   document.body.classList.toggle('config-aberta', ehCfg);
-  $('tab-btn-config').classList.toggle('ativa', ehCfg);
-  $('tab-btn-config').setAttribute('aria-expanded', String(ehCfg));
+  $('tab-btn-config')?.setAttribute('aria-expanded', String(ehCfg));
   fecharTodosPopovers();
   if (ehCfg) {
     if (!rascunho || (!configAlterada && !configSalvando)) inicializarRascunhoConfig();
@@ -423,10 +426,9 @@ function alternarSuperficie(qual, subPane = null, focarAgId = null) {
   if (recebeuCidade) localStorage.setItem('ayllu:superficie', ehCfg ? 'config' : 'campus');
 }
 
-$('tab-btn-config').onclick = () => alternarSuperficie('config');
 $('btn-voltar-app').onclick = () => {
   alternarSuperficie('campus');
-  $('tab-btn-config').focus();
+  $('conta-abrir').focus();
 };
 
 // O modo automático acompanha o relógio. A prévia manual dura só nesta janela.
@@ -528,6 +530,7 @@ document.querySelectorAll('.cfg-nav-scroll, .cfg-subtabs').forEach(barra => {
 
 // Buscar por rótulo e navegar até o controle real, inclusive em abas inativas.
 function aplicarFiltroBuscaConfig(termo) {
+  if (melhoriasConfig.interceptarBusca(termo)) return;
   const normalizar = texto => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const q = normalizar(termo);
   const resultados = $('cfg-resultados');
@@ -570,6 +573,9 @@ function aplicarFiltroBuscaConfig(termo) {
       !palavras.every(p => texto.includes(p) || contexto.includes(p))) continue;
     const botao = document.createElement('button');
     botao.type = 'button';
+    const ctrlAlvo = linha?.querySelector('input[type="checkbox"], select, input[type="number"], input[type="range"]')
+      || (item.htmlFor ? $(item.htmlFor) : null);
+    if (ctrlAlvo?.id) botao.dataset.ctrlId = ctrlAlvo.id;
     for (const parte of nome.split(/([\p{L}\p{N}\p{M}]+)/u)) {
       if (!parte) continue;
       if (palavras.some(p => normalizar(parte).includes(p))) {
@@ -602,6 +608,7 @@ function aplicarFiltroBuscaConfig(termo) {
     else secundarios.append(botao);
   }
   lista.append(secundarios);
+  melhoriasConfig.decorarResultadosBusca(termo);
   const qtd = lista.childElementCount;
   total.textContent = !qtd
     ? msgConfig('Nenhuma configuração encontrada.', 'No settings found.')
@@ -609,11 +616,12 @@ function aplicarFiltroBuscaConfig(termo) {
       ? msgConfig('1 resultado encontrado', '1 result found')
       : msgConfig(`${qtd} resultados encontrados`, `${qtd} results found`);
 }
+const melhoriasConfig = criarMelhoriasConfig({ $, msgConfig, ativarPaneConfig, aplicarFiltroBuscaConfig });
 $('cfg-busca-input').addEventListener('keydown', e => {
   if (e.isComposing) return;
-  if (e.key === 'ArrowDown' && $('cfg-lista-resultados').firstElementChild) {
+  if (e.key === 'ArrowDown' && $('cfg-lista-resultados').querySelector('button')) {
     e.preventDefault();
-    $('cfg-lista-resultados').firstElementChild.focus();
+    $('cfg-lista-resultados').querySelector('button').focus();
   }
   if (e.key === 'Enter') $('cfg-lista-resultados').querySelector('button')?.click();
   else if (e.key === 'Escape' && $('cfg-busca-input').value) {
@@ -625,9 +633,12 @@ $('cfg-busca-input').addEventListener('keydown', e => {
 $('cfg-lista-resultados').addEventListener('keydown', e => {
   const atual = e.target.closest('button');
   if (!atual || !['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  const botoes = [...$('cfg-lista-resultados').querySelectorAll(':scope > button, :scope > .cfg-res-row > button')];
+  const idx = botoes.indexOf(atual);
+  if (idx === -1) return;
   e.preventDefault();
-  if (e.key === 'ArrowDown') atual.nextElementSibling?.focus();
-  else (atual.previousElementSibling || $('cfg-busca-input')).focus();
+  if (e.key === 'ArrowDown') botoes[idx + 1]?.focus();
+  else (botoes[idx - 1] || $('cfg-busca-input')).focus();
 });
 $('cfg-busca-local').onchange = () => aplicarFiltroBuscaConfig($('cfg-busca-input').value);
 $('cfg-busca-input').oninput = e => aplicarFiltroBuscaConfig(e.target.value);
@@ -713,8 +724,8 @@ const painelMcp = criarPermissoesMcp({ $, t: msgConfig, enviar, alterar: marcarA
 if (compartilhar) {
   $('btn-salas-equipe').hidden = false;
   $('btn-salas-equipe').onclick = () => {
-    $('opcoes-app').hidePopover();
-    compartilhar.abrir(projetoAtivo());
+    $('menu-equipes').hidePopover();
+    compartilhar.abrirSala();
   };
 }
 // A fila pertence ao compositor web. O Electron despacha pelo terminal de cada agente.
@@ -724,7 +735,7 @@ const filaPedidos = usaTerminal ? null : criarFilaPedidos({ enviar, projetoAtivo
 if (filaPedidos) {
   $('btn-fila').hidden = false;
   $('btn-fila').onclick = () => {
-    $('opcoes-app').hidePopover();
+    $('menu-ayllu').hidePopover();
     filaPedidos.abrir();
   };
   $('chat-abrir-fila').onclick = () => filaPedidos.abrir();
@@ -736,10 +747,12 @@ const auditoria = criarAuditoria({
 $('btn-ativ-auditoria').title = msgConfig('Auditoria dos agentes', 'Agent audit');
 $('btn-ativ-auditoria').setAttribute('aria-label', $('btn-ativ-auditoria').title);
 $('btn-ativ-auditoria').onclick = () => auditoria.abrir();
-$('btn-auditoria').onclick = () => {
-  $('opcoes-app').hidePopover();
-  auditoria.abrir();
-};
+if ($('btn-auditoria')) {
+  $('btn-auditoria').onclick = () => {
+    $('menu-ayllu').hidePopover();
+    auditoria.abrir();
+  };
+}
 const painelEntregas = criarPainelEntregas({ $, esc, enviar, projetoAtivo, uso:()=>({contas,cotas:cotasProvedores}), coordenacao: compartilhar?.coordenacao,
   memorizar(ficha) {
     alternarSuperficie('config', 'pane-workspaces');
@@ -774,23 +787,23 @@ const painelComunicacao = criarPainelComunicacao({ $, esc, enviar, msgConfig, ic
 
 function atualizarIndicadorSave(txt, cls = '', persistir = false) {
   clearTimeout(saveFadeTimer);
+  melhoriasConfig.cancelarSalvo();
   const el = $('cfg-save-indicator');
   const pill = $('ag-save-pill');
   const visivel = Boolean(txt);
   ultimoStatusSave = { txt, cls, visivel };
-  if (el) { el.textContent = txt; el.className = visivel ? `visivel ${cls}`.trim() : ''; }
+  if (el) { el.hidden = true; el.textContent = ''; el.className = ''; }
   if (pill) { pill.textContent = txt; pill.className = visivel ? `ag-save-pill visivel ${cls}`.trim() : 'ag-save-pill'; }
   if (visivel && !$('aba-config').classList.contains('aberta')) exibirFeedbackAcao(txt, cls);
   if (!persistir) {
     saveFadeTimer = setTimeout(() => {
       ultimoStatusSave.visivel = false;
-      el?.classList.remove('visivel');
       pill?.classList.remove('visivel');
     }, 3200);
   }
 }
 
-function enviarRascunhoConfig() {
+function enviarRascunhoConfig(automatico = false) {
   clearTimeout(autoSaveTimer);
   autoSaveTimer = null;
   if (!rascunho || !configAlterada || configSalvando) return;
@@ -799,6 +812,7 @@ function enviarRascunhoConfig() {
   if (enviar({ t: 'salvarConfigCompleta', requisicaoId, cfg: rascunho })) {
     configAlterada = false;
     configSalvando = requisicaoId;
+    salvamentoConfigAutomatico = Boolean(automatico);
     $('btn-salvar-manual').disabled = true;
     atualizarIndicadorSave('');
   } else {
@@ -813,13 +827,15 @@ function marcarAlteracaoConfig() {
   configAlterada = true;
   clearTimeout(autoSaveTimer);
   autoSaveTimer = null;
+  melhoriasConfig.cancelarSalvo();
+  melhoriasConfig.sincronizar();
   const auto = rascunho.ambiente?.autoSalvarConfig !== false;
   $('btn-salvar-manual').style.display = auto ? 'none' : 'inline-flex';
-  if (auto) autoSaveTimer = setTimeout(enviarRascunhoConfig, 380);
+  if (auto) autoSaveTimer = setTimeout(() => enviarRascunhoConfig(true), 380);
   else atualizarIndicadorSave(msgConfig('Alterações não salvas', 'Unsaved changes'), 'pendente', true);
 }
 
-$('btn-salvar-manual').onclick = enviarRascunhoConfig;
+$('btn-salvar-manual').onclick = () => enviarRascunhoConfig(false);
 
 // =========================================================================
 // AUTENTICACAO LOCAL DE SESSAO (BRIDGE ELECTRON + FETCH / WEBSOCKET)
@@ -885,6 +901,7 @@ async function conecta() {
     auditoria.sincronizar(true);
     if (document.querySelector('#aba-config.aberta #pane-prune.ativa')) painelPrune.abrir();
     painelPrune.atualizarMetricas();
+    solicitarRecursosSistema();
   };
   ws.onclose = () => {
     compartilhar?.suspender();
@@ -905,6 +922,7 @@ async function conecta() {
     }
     if (configSalvando) {
       configSalvando = null;
+      salvamentoConfigAutomatico = false;
       configAlterada = true;
       $('btn-salvar-manual').disabled = false;
       $('btn-salvar-manual').style.display = 'inline-flex';
@@ -950,7 +968,10 @@ async function conecta() {
       return;
     }
     if (escolhaIa.receber(m) || onboarding.receber(m)) return;
-    if (m.t === 'pruneEstado' || m.t === 'pruneResultado') painelPrune.receber(m);
+    if (m.t === 'pruneEstado' || m.t === 'pruneResultado') {
+      painelPrune.receber(m);
+      if (m.estado) melhoriasConfig.atualizar({ pruneEstado: m.estado });
+    }
     if ((m.t === 'execucaoIa' && m.tipo === 'fim') || (m.t === 'terminalSaida' && m.tipo === 'done')) {
       painelPrune.atualizarMetricas();
     }
@@ -959,7 +980,7 @@ async function conecta() {
       recebeuCidade = true;
       const projetoAnterior = projetoAtivoId;
       arquivados = m.arquivados || [];
-      versaoAtual = m.versao || 'v3.0.0';
+      versaoAtual = m.versao || 'v3.1.0';
       if ($('sobre-versao-lbl')) $('sobre-versao-lbl').textContent = versaoAtual;
       iaConectada = Boolean(m.iaConectada);
       projetos = m.projetos || [];
@@ -1011,6 +1032,7 @@ async function conecta() {
       aplicarEstadoTerminaisNaCidade(false);
       compartilhar?.sincronizar();
       if (primeiraVez) {
+        solicitarRecursosSistema();
         if (projetoAtivoId) focarPredio(projetoAtivoId, false);
         else reenquadrarMapa();
       } else if (malhaMudou || projetoAnterior !== projetoAtivoId) {
@@ -1036,6 +1058,7 @@ async function conecta() {
       renderizarComandosRapidosCampus();
       atualizarStatusBarConfig();
       atualizarPopoversAbertos();
+      melhoriasConfig.atualizar({ clisDetectadas, contas, configCompleta: configServidor });
 
       if ($('aba-config').classList.contains('aberta') && rascunho) {
         const focoAtual = document.activeElement;
@@ -1174,8 +1197,10 @@ async function conecta() {
       }
     } else if (m.t === 'configSalva') {
       const confirmouConfig = configSalvando !== null && m.requisicaoId === configSalvando;
+      const foiAuto = confirmouConfig && salvamentoConfigAutomatico;
       if (confirmouConfig) {
         configSalvando = null;
+        salvamentoConfigAutomatico = false;
         $('btn-salvar-manual').disabled = false;
       }
       if (m.projetoId && m.projetoId === projetoDetalheId) {
@@ -1189,9 +1214,12 @@ async function conecta() {
         atualizarIndicadorSave(m.erro || msgConfig('Não foi possível salvar.', 'Could not save changes.'), 'erro', true);
       } else if (m.projetoId || !configAlterada) {
         if (!m.projetoId && rascunho?.ambiente?.autoSalvarConfig !== false) $('btn-salvar-manual').style.display = 'none';
-        if (confirmouConfig) atualizarIndicadorSave('');
+        if (confirmouConfig) {
+          if (foiAuto) melhoriasConfig.notificarSalvo();
+          else atualizarIndicadorSave('');
+        }
       } else if (confirmouConfig && rascunho?.ambiente?.autoSalvarConfig !== false && !autoSaveTimer) {
-        enviarRascunhoConfig();
+        enviarRascunhoConfig(true);
       }
     } else if (m.t === 'contasIaAtualizadas') {
       if (!m.ok) {
@@ -1236,6 +1264,7 @@ async function conecta() {
       atualizarIndicadorSave(m.ok ? `Aberto em ${m.app}` : `Falha: ${m.erro}`, m.ok ? 'salvo' : 'erro');
     } else if (m.t === 'recursosSistema') {
       recursosSistema = m;
+      atualizarTopbarRecursos();
       renderizarPopoverRecursos();
     } else if (m.t === 'resultadoBuscaSessoes') {
       renderizarResultadoBuscaSessoes(m.termo || '', m.itens || []);
@@ -1351,12 +1380,15 @@ projetosMenu.addEventListener('beforetoggle', e => {
   projetosMenu.style.left = Math.max(6, Math.min(innerWidth - 390, botaoProjetos.getBoundingClientRect().left)) + 'px';
 });
 projetosMenu.addEventListener('toggle', () => {
-  if (projetosMenu.matches(':popover-open')) projetosMenu.querySelector('input:not([hidden]), button')?.focus();
+  if (projetosMenu.matches(':popover-open')) itensMenuProjeto()[0]?.focus();
 });
+function itensMenuProjeto() {
+  return [...projetosMenu.querySelectorAll('input,button')].filter(el=>el.getClientRects().length && !el.disabled);
+}
 projetosMenu.addEventListener('keydown', e => {
   if (!['ArrowUp','ArrowDown'].includes(e.key)) return;
   e.preventDefault();
-  const itens = [...projetosMenu.querySelectorAll('input:not([hidden]), button')];
+  const itens = itensMenuProjeto();
   const index = itens.indexOf(document.activeElement);
   itens[(index + (e.key === 'ArrowUp' ? -1 : 1) + itens.length) % itens.length].focus();
 });
@@ -1821,7 +1853,8 @@ function sincronizarContextoProjetoUI() {
   painelComunicacao.sincronizar(p);
   $('btn-fila').disabled = !p;
   filaPedidos?.sincronizar();
-  $('btn-auditoria').disabled = $('btn-ativ-auditoria').disabled = !p;
+  if ($('btn-auditoria')) $('btn-auditoria').disabled = !p;
+  if ($('btn-ativ-auditoria')) $('btn-ativ-auditoria').disabled = !p;
   auditoria.sincronizar();
   painelCli.sincronizar(p, contas, agentProfiles, projetos);
   const mudou = projetoDoCompositor?.id !== p?.id || projetoDoCompositor?.pasta !== p?.pasta;
@@ -1920,13 +1953,18 @@ function atualizarTopbarCidade() {
   const todosAg = Object.values(ag);
   const trab = todosAg.filter(a => a.estado === 'trabalhando').length;
   const prec = projetos.reduce((s, p) => s + (p.precisamDeVoce || 0), 0);
-  if ($('k-resumo-cidade')) {
-    const predio = msgConfig('prédio', 'building');
-    const agente = msgConfig('agente', 'agent');
-    $('k-resumo-cidade').textContent = `${projetos.length} ${predio}${projetos.length === 1 ? '' : 's'} · ${todosAg.length} ${agente}${todosAg.length === 1 ? '' : 's'}`;
-  }
-  if ($('k-trab')) $('k-trab').textContent = trab;
-  if ($('box-trab')) $('box-trab').style.display = trab > 0 ? 'inline-flex' : 'none';
+  const indicador = $('box-trab');
+  $('k-trab').textContent = trab;
+  $('k-total').textContent = todosAg.length;
+  $('k-resumo-cidade').textContent = msgConfig(trab === 1 ? 'ativo' : 'ativos','active');
+  indicador.classList.toggle('ocupado', trab > 0);
+  indicador.title = msgConfig(
+    `${trab} de ${todosAg.length} agentes trabalhando em todos os projetos`,
+    `${trab} of ${todosAg.length} agents working across all projects`
+  );
+  const predios = msgConfig(projetos.length === 1 ? 'prédio' : 'prédios', projetos.length === 1 ? 'building' : 'buildings');
+  indicador.title += ' · ' + projetos.length + ' ' + predios;
+  indicador.setAttribute('aria-label', indicador.title);
   $('k-prec').textContent = prec;
   $('lbl-prec').textContent = prec === 1 ? msgConfig('revisão', 'review') : msgConfig('revisões', 'reviews');
   $('box-prec').hidden = prec === 0;
@@ -1970,7 +2008,11 @@ vincularSeletorPastaProjeto('btn-lote-escolher-pasta', 'lote-pasta', 'lote-erro'
 vincularSeletorPastaProjeto('btn-prj-escolher-pasta', 'prj-det-pasta', 'prj-det-erro');
 
 const perfilPessoal = criarPerfil({
-  $, projetos:()=>projetos, abrirProjeto:abrirProjetoNaCidade, compartilhar, agente:id=>ag[id]
+  $, projetos:()=>projetos, abrirProjeto:abrirProjetoNaCidade, compartilhar, agente:id=>ag[id],
+  abrirConfiguracao: pane => {
+    alternarSuperficie('config',pane);
+    document.querySelector('.cfg-nav-item.ativa')?.focus();
+  }
 });
 const perfilConfig = criarPerfilConfig({
   $, perfilPessoal,
@@ -2949,10 +2991,10 @@ function preencherCamposFixos() {
   $('orq-fallback').checked = o.fallbackEntreSalas !== false;
   $('orq-ctxarqs').checked = o.incluirArquivosContexto !== false;
   $('orq-ctxkb').value = o.limiteContextoKb ?? 24;
-  $('orq-bfestado').checked = o.incluirEstadoBriefing !== false;
+  if ($('orq-bfestado')) $('orq-bfestado').checked = o.incluirEstadoBriefing !== false;
   $('orq-bfgit').checked = o.incluirGitBriefing !== false;
   $('orq-commits').value = o.commitsBriefing ?? 5;
-  $('orq-modo-regex').checked = Boolean(o.modoRegex);
+  if ($('orq-modo-regex')) $('orq-modo-regex').checked = Boolean(o.modoRegex);
   $('orq-timeout').value = o.timeoutExecucaoSeg ?? 180;
   $('orq-chamadas-dia').value = Number(o.chamadasDia || 0);
   $('orq-tokens-dia').value = Number(o.tokensDia || 0);
@@ -2974,15 +3016,17 @@ function preencherCamposFixos() {
   $('ntf-bastao').checked = nt.passagemBastao !== false;
   $('ntf-som').value = nt.som || 'triunfo';
 
+  preencherTransparencia(ap);
   $('apr-fonte-log').value = ap.tamanhoFonteLog ?? 12;
-  $('apr-sb-uso').checked = ap.mostrarUsoBarra !== false;
-  $('apr-sb-clis').checked = ap.mostrarClisBarra !== false;
-  $('apr-sb-recursos').checked = ap.mostrarRecursosBarra !== false;
+  if ($('apr-sb-uso')) $('apr-sb-uso').checked = ap.mostrarUsoBarra !== false;
+  if ($('apr-sb-clis')) $('apr-sb-clis').checked = ap.mostrarClisBarra !== false;
+  if ($('apr-sb-recursos')) $('apr-sb-recursos').checked = ap.mostrarRecursosBarra !== false;
   if ($('exp-camera-suave')) $('exp-camera-suave').checked = ap.cameraSuave !== false;
 
 
   renderizarAgentesPrefsUI();
   camposFixosHidratados = true;
+  melhoriasConfig.sincronizar();
 }
 
 function coletarCamposFixosNoRascunho() {
@@ -3022,10 +3066,10 @@ function coletarCamposFixosNoRascunho() {
   o.fallbackEntreSalas = $('orq-fallback').checked;
   o.incluirArquivosContexto = $('orq-ctxarqs').checked;
   o.limiteContextoKb = Number($('orq-ctxkb').value) || 24;
-  o.incluirEstadoBriefing = $('orq-bfestado').checked;
+  if ($('orq-bfestado')) o.incluirEstadoBriefing = $('orq-bfestado').checked;
   o.incluirGitBriefing = $('orq-bfgit').checked;
   o.commitsBriefing = Number($('orq-commits').value) || 5;
-  o.modoRegex = $('orq-modo-regex').checked;
+  if ($('orq-modo-regex')) o.modoRegex = $('orq-modo-regex').checked;
   o.timeoutExecucaoSeg = Number($('orq-timeout').value) || 180;
   for (const [id, chave] of [['orq-chamadas-dia','chamadasDia'],['orq-tokens-dia','tokensDia']]) {
     const valor = $(id).valueAsNumber;
@@ -3048,10 +3092,11 @@ function coletarCamposFixosNoRascunho() {
   nt.passagemBastao = $('ntf-bastao').checked;
   nt.som = $('ntf-som').value || 'triunfo';
 
+  coletarTransparencia(ap);
   ap.tamanhoFonteLog = Math.min(18, Math.max(10, Number($('apr-fonte-log').value) || 12));
-  ap.mostrarUsoBarra = $('apr-sb-uso').checked;
-  ap.mostrarClisBarra = $('apr-sb-clis').checked;
-  ap.mostrarRecursosBarra = $('apr-sb-recursos').checked;
+  if ($('apr-sb-uso')) ap.mostrarUsoBarra = $('apr-sb-uso').checked;
+  if ($('apr-sb-clis')) ap.mostrarClisBarra = $('apr-sb-clis').checked;
+  if ($('apr-sb-recursos')) ap.mostrarRecursosBarra = $('apr-sb-recursos').checked;
   if ($('exp-camera-suave')) ap.cameraSuave = $('exp-camera-suave').checked;
 }
 
@@ -5110,10 +5155,12 @@ $('orq-modo-regex')?.addEventListener('change', () => {
   marcarAlteracaoConfig();
   renderizarRegrasRoteamento();
 });
-$('btn-nova-regra').onclick = () => {
-  (rascunho.orquestracao.regrasRoteamento ||= []).push({ sala: 'core', palavras: 'algoritmo|servico' });
-  renderizarRegrasRoteamento(); marcarAlteracaoConfig();
-};
+if ($('btn-nova-regra')) {
+  $('btn-nova-regra').onclick = () => {
+    (rascunho.orquestracao.regrasRoteamento ||= []).push({ sala: 'core', palavras: 'algoritmo|servico' });
+    renderizarRegrasRoteamento(); marcarAlteracaoConfig();
+  };
+}
 
 function renderizarSkillsDetectadas() {
   const grp = $('skills-detectadas-group');
@@ -5382,12 +5429,14 @@ $('btn-reset-energia').onclick = async () => {
   enviar({ t: 'resetarContadores' });
 };
 
-$('btn-limpar-estado').onclick = async () => {
-  if (configServidor.confirmacoes?.limparEstadoProjeto !== false) {
-    if (!(await pedirConfirmacao('Limpar estado.md', `Apagar memória acumulada de ${projetoAtivo()?.nome || 'projeto'}?`))) return;
-  }
-  enviar({ t: 'limparEstadoProjeto', projetoId: projetoAtivoId });
-};
+if ($('btn-limpar-estado')) {
+  $('btn-limpar-estado').onclick = async () => {
+    if (configServidor.confirmacoes?.limparEstadoProjeto !== false) {
+      if (!(await pedirConfirmacao('Limpar estado.md', `Apagar memória acumulada de ${projetoAtivo()?.nome || 'projeto'}?`))) return;
+    }
+    enviar({ t: 'limparEstadoProjeto', projetoId: projetoAtivoId });
+  };
+}
 
 function baixarJson(dados, nome) {
   const a = document.createElement('a');
@@ -5453,8 +5502,14 @@ $('inp-import-json')?.addEventListener('change', async e => {
 // =========================================================================
 const CORES_PROJETO = ['#3b82f6', '#10b981', '#f59e0b', '#a855f7', '#ec4899', '#ef4444', '#14b8a6', '#eab308'];
 
+iniciarTransparencia(() => {
+  marcarAlteracaoConfig();
+  aplicarAparenciaGlobal();
+});
+
 function aplicarAparenciaGlobal() {
   const ap = (rascunho?.aparencia) || configServidor.aparencia || {};
+  aplicarTransparencia(ap);
   const px = Math.min(18, Math.max(10, Number(ap.tamanhoFonteLog ?? 12)));
   document.documentElement.style.setProperty('--log-font-size', `${px}px`);
   if ($('log')) $('log').style.fontSize = `${px}px`;
@@ -5466,6 +5521,8 @@ function aplicarAparenciaGlobal() {
   vis('sb-btn-uso', 'sb-sep-uso', ap.mostrarUsoBarra);
   vis('sb-btn-clis', 'sb-sep-clis', ap.mostrarClisBarra);
   vis('sb-btn-recursos', 'sb-sep-recursos', ap.mostrarRecursosBarra);
+  const btnRec = $('btn-topbar-recursos');
+  if (btnRec) btnRec.hidden = ap.mostrarRecursosBarra === false;
 }
 
 $('apr-fonte-log')?.addEventListener('input', e => {
@@ -5607,7 +5664,7 @@ const LISTA_ATALHOS = [
   { id: 'abrir-pasta', tecla: 'o', keys: [MOD_KEY, 'O'], desc: msgConfig('Abrir pasta de projeto', 'Open project folder'), cat: 'Cidade', alvos: ['adicionar-pasta','projeto-adicionar'] },
   { id: 'projeto', tecla: 'o', keys: [MOD_KEY, ALT_KEY, 'O'], desc: msgConfig('Trocar de projeto', 'Switch project'), cat: 'Cidade', alvos: ['sel-projeto-hud'] },
   ...(usaTerminal ? [] : [{ id: 'enviar', tecla: 'Enter', keys: [MOD_KEY, 'Enter'], desc: msgConfig('Enviar pedido à equipe', 'Send request to team'), cat: 'Cidade', alvos: ['env', 'onboarding-texto'] }]),
-  { id: 'paleta', tecla: 'k', keys: [MOD_KEY, 'K'], desc: msgConfig('Abrir paleta de comandos', 'Open command palette'), cat: 'Global', alvos: ['comandos-hud', 'btn-comandos'] },
+  { id: 'paleta', tecla: 'k', keys: [MOD_KEY, 'K'], desc: msgConfig('Abrir paleta de comandos', 'Open command palette'), cat: 'Global', alvos: ['comandos-hud'] },
   { id: 'config', tecla: 'f', keys: [MOD_KEY, 'F'], desc: msgConfig('Buscar nas Configurações', 'Search settings'), cat: 'Configurações', alvos: ['cfg-busca-input'] },
   { id: 'fechar', keys: ['Esc'], desc: msgConfig('Fechar o modal ou voltar à Cidade', 'Close dialog or return to city'), cat: 'Global', alvos: ['ajuda-fechar', 'btn-voltar-app'] }
 ];
@@ -6265,13 +6322,24 @@ $('btn-mcp-salvar')?.addEventListener('click', () => {
   marcarAlteracaoConfig();
 });
 
-// 4 Popovers Flutuantes da Barra de Status
+// 4 Popovers Flutuantes da Barra Superior
 function fecharTodosPopovers() {
-  $('btn-topbar-ias').setAttribute('aria-expanded', 'false');
-  $('btn-topbar-uso').setAttribute('aria-expanded', 'false');
-  $('btn-topbar-prune').setAttribute('aria-expanded', 'false');
-  $('sb-btn-uso').setAttribute('aria-expanded', 'false');
+  $('btn-topbar-ias')?.setAttribute('aria-expanded', 'false');
+  $('btn-topbar-uso')?.setAttribute('aria-expanded', 'false');
+  $('btn-topbar-prune')?.setAttribute('aria-expanded', 'false');
+  $('btn-topbar-recursos')?.setAttribute('aria-expanded', 'false');
+  $('sb-btn-uso')?.setAttribute('aria-expanded', 'false');
   document.querySelectorAll('.sb-popover.aberto, .topbar-ias-pop.aberto').forEach(p => p.classList.remove('aberto'));
+}
+
+function posicionarPopoverAncora(el, gatilho) {
+  if (!el || !gatilho) return;
+  const r = gatilho.getBoundingClientRect();
+  if (!r.width && !r.height) return;
+  el.style.top = `${Math.round(r.bottom + 6)}px`;
+  el.style.bottom = 'auto';
+  el.style.right = `${Math.max(10, Math.round(window.innerWidth - r.right))}px`;
+  el.style.left = 'auto';
 }
 
 function alternarPopover(popId, gatilho) {
@@ -6293,7 +6361,13 @@ function alternarPopover(popId, gatilho) {
       painelPrune.abrirResumo();
       $('pop-prune-fechar').focus();
     } else if (popId === 'pop-clis') renderizarPopoverClis();
-    else if (popId === 'pop-recursos') { enviar({ t: 'lerRecursos' }); renderizarPopoverRecursos(); }
+    else if (popId === 'pop-recursos') {
+      el.classList.toggle('no-topbar', gatilho?.id === 'btn-topbar-recursos');
+      gatilho?.setAttribute('aria-expanded', 'true');
+      if (gatilho) posicionarPopoverAncora(el, gatilho);
+      enviar({ t: 'lerRecursos' });
+      renderizarPopoverRecursos();
+    }
   }
 }
 
@@ -6501,13 +6575,42 @@ function renderizarPopoverRecursos() {
   }
 }
 
-for (const id of ['sb-btn-uso', 'btn-topbar-uso']) {
-  $(id).addEventListener('click', e => { e.stopPropagation(); alternarPopover('pop-uso', e.currentTarget); });
+function atualizarTopbarRecursos() {
+  const btn = $('btn-topbar-recursos');
+  const lbl = $('tb-rec-texto');
+  const d = recursosSistema;
+  if (!btn || !lbl || !d) return;
+  const ramPct = d.ramTotalMb ? Math.round((d.ramUsadaMb / d.ramTotalMb) * 100) : 0;
+  const cpuPct = Math.round(d.cpuPct ?? 0);
+  lbl.textContent = `RAM ${ramPct}% · CPU ${cpuPct}%`;
+  const crit = ramPct > 92 || cpuPct > 92;
+  const warn = !crit && (ramPct > 80 || cpuPct > 80);
+  btn.classList.toggle('warn', warn);
+  btn.classList.toggle('crit', crit);
+  if (d.ramUsadaMb != null) {
+    const detalhe = `${d.ramUsadaMb}/${d.ramTotalMb ?? 0} MB · Node ${d.procMb ?? 0} MB · CPU ${cpuPct}%`;
+    btn.title = detalhe;
+    btn.setAttribute('aria-label', `${msgConfig('Uso de RAM e CPU do sistema', 'System RAM and CPU usage')}: ${detalhe}`);
+  }
 }
-$('btn-topbar-prune').addEventListener('click', e => { e.stopPropagation(); alternarPopover('pop-prune', e.currentTarget); });
+
+function solicitarRecursosSistema() {
+  if (!document.hidden && ws?.readyState === 1) enviar({ t: 'lerRecursos' });
+}
+
+setInterval(solicitarRecursosSistema, 4000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) solicitarRecursosSistema();
+});
+
+for (const id of ['sb-btn-uso', 'btn-topbar-uso']) {
+  $(id)?.addEventListener('click', e => { e.stopPropagation(); alternarPopover('pop-uso', e.currentTarget); });
+}
+$('btn-topbar-prune')?.addEventListener('click', e => { e.stopPropagation(); alternarPopover('pop-prune', e.currentTarget); });
+$('btn-topbar-recursos')?.addEventListener('click', e => { e.stopPropagation(); alternarPopover('pop-recursos', e.currentTarget); });
 function fecharPopoverPrune() {
   fecharTodosPopovers();
-  $('btn-topbar-prune').focus();
+  $('btn-topbar-prune')?.focus();
 }
 $('pop-prune-fechar').onclick = fecharPopoverPrune;
 $('pop-prune-config').onclick = () => alternarSuperficie('config', 'pane-prune');
@@ -6515,9 +6618,9 @@ $('sb-btn-clis')?.addEventListener('click', e => { e.stopPropagation(); alternar
 $('sb-btn-recursos')?.addEventListener('click', e => { e.stopPropagation(); alternarPopover('pop-recursos'); });
 
 function fecharPopoverUso() {
-  const gatilho = $('pop-uso').classList.contains('no-campus') ? $('btn-topbar-uso') : $('sb-btn-uso');
+  const gatilho = $('pop-uso').classList.contains('no-campus') ? $('btn-topbar-uso') : ($('sb-btn-uso') || $('btn-topbar-uso'));
   fecharTodosPopovers();
-  gatilho.focus();
+  gatilho?.focus();
 }
 $('pop-uso-fechar').addEventListener('click', fecharPopoverUso);
 $('pop-rec-tabs')?.addEventListener('click', e => {
@@ -6529,16 +6632,100 @@ $('pop-rec-tabs')?.addEventListener('click', e => {
 });
 
 document.addEventListener('click', e => {
-  if (!e.target.closest('.sb-popover') && !e.target.closest('#cfg-statusbar') && !e.target.closest('.topbar-ias-pop') && !e.target.closest('#btn-topbar-ias')) fecharTodosPopovers();
+  if (
+    !e.target.closest('.sb-popover') &&
+    !e.target.closest('#cfg-statusbar') &&
+    !e.target.closest('.topbar-ias-pop') &&
+    !e.target.closest('#btn-topbar-ias') &&
+    !e.target.closest('#btn-topbar-recursos')
+  ) fecharTodosPopovers();
 });
 
 // =========================================================================
 // COMMAND PALETTE (Cmd+K / Ctrl+K)
 // =========================================================================
 let cmdkItens = [], cmdkIdx = 0;
+let cmdkPessoas = [], cmdkPessoasEstado = 'idle', cmdkPessoasTermo = '', cmdkPessoasSeq = 0, cmdkPessoasTimer = null;
+
+function perfilOnlineCmdk() {
+  const st = perfilPessoal?.obterEstado?.();
+  return Boolean(st?.perfil && !st.offline && !st.perfil.offline);
+}
+
+function normalizarListaPerfisCmdk(res) {
+  const raw = Array.isArray(res) ? res : (res?.perfis || res?.usuarios || res?.resultados || []);
+  return raw
+    .filter(p => p && typeof p.handle === 'string' && p.handle.trim())
+    .slice(0, 8)
+    .map(p => ({
+      handle: String(p.handle).replace(/^@+/, '').trim(),
+      nome: String(p.nome || p.display_name || p.handle || '').trim(),
+      avatarUrl: p.avatarUrl || p.avatar_url || '',
+      cargo: String(p.cargo || p.role || '').trim()
+    }));
+}
+
+function agendarBuscaPessoasCmdk(valor) {
+  clearTimeout(cmdkPessoasTimer);
+  cmdkPessoasTimer = null;
+  const raw = String(valor || '').trim();
+  const comArroba = raw.startsWith('@');
+  const termo = (comArroba ? raw.slice(1) : raw).trim();
+  const online = perfilOnlineCmdk();
+
+  if (!online || termo.length < (comArroba ? 1 : 2)) {
+    cmdkPessoas = [];
+    cmdkPessoasEstado = 'idle';
+    cmdkPessoasTermo = '';
+    cmdkPessoasSeq++;
+    return;
+  }
+
+  if (termo === cmdkPessoasTermo && (cmdkPessoasEstado === 'ok' || cmdkPessoasEstado === 'loading')) return;
+
+  cmdkPessoasTermo = termo;
+  cmdkPessoasEstado = 'loading';
+  const seq = ++cmdkPessoasSeq;
+  cmdkPessoasTimer = setTimeout(async () => {
+    try {
+      const res = await perfilPessoal.pedir('buscarPerfis', { termo });
+      if (seq !== cmdkPessoasSeq) return;
+      cmdkPessoas = normalizarListaPerfisCmdk(res);
+      cmdkPessoasEstado = 'ok';
+    } catch {
+      if (seq !== cmdkPessoasSeq) return;
+      cmdkPessoas = [];
+      cmdkPessoasEstado = 'erro';
+    }
+    if ($('modal-cmdk')?.open) renderizarCommandPalette();
+  }, 200);
+}
+
+function montarItensPessoasCmdk() {
+  const online = perfilOnlineCmdk();
+  const grpPessoas = msgConfig('Pessoas no Ayllu', 'People on Ayllu');
+  return cmdkPessoas.map(p => ({
+    tipo: 'pessoa',
+    grp: grpPessoas,
+    pessoa: p,
+    online,
+    titulo: p.nome || `@${p.handle}`,
+    sub: p.cargo ? `@${p.handle} · ${p.cargo}` : `@${p.handle}`,
+    run: async () => {
+      try {
+        await navigator.clipboard.writeText(`@${p.handle}`);
+        exibirFeedbackAcao(msgConfig(`@${p.handle} copiado`, `@${p.handle} copied`), 'salvo');
+      } catch {
+        exibirFeedbackAcao(`@${p.handle}`, '');
+      }
+    }
+  }));
+}
 
 function montarItensCommandPalette(filtro = '') {
-  const q = filtro.toLowerCase().trim();
+  const raw = String(filtro || '').trim();
+  const comArroba = raw.startsWith('@');
+  const q = raw.toLowerCase();
   const itens = [];
 
   // Ações rápidas
@@ -6562,9 +6749,6 @@ function montarItensCommandPalette(filtro = '') {
   if (prjAtual && filaPedidos) itens.push({ grp: 'Ações Rápidas', ico: 'clock', titulo: msgConfig('Fila de pedidos', 'Request queue'),
     sub: msgConfig('Reordenar ou cancelar pedidos pendentes', 'Reorder or cancel queued requests'),
     run: () => filaPedidos.abrir() });
-  if (prjAtual) itens.push({ grp: 'Ações Rápidas', ico: 'shield', titulo: msgConfig('Auditoria dos agentes', 'Agent audit'),
-    sub: msgConfig('Execuções, permissões MCP, arquivos e tokens', 'Runs, MCP permissions, files and tokens'),
-    run: () => auditoria.abrir() });
   for (const a of (prjAtual?.agentes || [])) {
     const salaNome = prjAtual?.salas?.find(s => s.id === a.sala)?.nome || a.sala;
     itens.push({
@@ -6600,20 +6784,48 @@ function montarItensCommandPalette(filtro = '') {
     });
   }
 
-  return itens.filter(it => !q || `${it.titulo} ${it.sub} ${it.grp}`.toLowerCase().includes(q));
+  const comandos = itens.filter(it => !q || `${it.titulo} ${it.sub} ${it.grp}`.toLowerCase().includes(q));
+  const pessoas = montarItensPessoasCmdk();
+  if (comArroba) return [...pessoas, ...comandos];
+  return [...comandos, ...pessoas];
 }
 
 function renderizarCommandPalette() {
   const list = $('cmdk-list');
   if (!list) return;
-  cmdkItens = montarItensCommandPalette($('cmdk-input')?.value || '');
+  const raw = ($('cmdk-input')?.value || '').trim();
+  const comArroba = raw.startsWith('@');
+  cmdkItens = montarItensCommandPalette(raw);
   if (cmdkIdx < 0 || cmdkIdx >= cmdkItens.length) cmdkIdx = 0;
   list.innerHTML = '';
+
+  const mostrarStatusArroba = comArroba && cmdkPessoasTermo && (
+    cmdkPessoasEstado === 'loading' || (cmdkPessoasEstado === 'ok' && cmdkPessoas.length === 0)
+  );
+  if (mostrarStatusArroba) {
+    const g = document.createElement('div');
+    g.className = 'cmdk-grp';
+    g.textContent = msgConfig('Pessoas no Ayllu', 'People on Ayllu');
+    const st = document.createElement('div');
+    st.className = 'cmdk-pessoa-status';
+    st.textContent = cmdkPessoasEstado === 'loading'
+      ? msgConfig(`Buscando @${cmdkPessoasTermo}…`, `Searching @${cmdkPessoasTermo}…`)
+      : msgConfig(`Nenhuma conta encontrada para @${cmdkPessoasTermo}`, `No account found for @${cmdkPessoasTermo}`);
+    list.append(g, st);
+  }
+
   if (!cmdkItens.length) {
-    list.innerHTML = '<div style="padding:18px;text-align:center;font-size:12.5px;color:var(--cfg-muted)">Nenhum comando encontrado.</div>';
+    if (!mostrarStatusArroba) {
+      const textoBusca = ($('cmdk-input')?.value || '').trim();
+      const msgVazia = textoBusca.startsWith('@') && !perfilOnlineCmdk()
+        ? msgConfig('Conecte-se à internet para buscar pessoas por @.', 'Connect to the internet to search people by @.')
+        : msgConfig('Nenhum comando encontrado.', 'No command found.');
+      list.innerHTML = `<div style="padding:18px;text-align:center;font-size:12.5px;color:var(--cfg-muted)">${esc(msgVazia)}</div>`;
+    }
     return;
   }
-  let ultGrp = '';
+
+  let ultGrp = mostrarStatusArroba ? msgConfig('Pessoas no Ayllu', 'People on Ayllu') : '';
   cmdkItens.forEach((it, idx) => {
     if (it.grp !== ultGrp) {
       ultGrp = it.grp;
@@ -6622,6 +6834,53 @@ function renderizarCommandPalette() {
       g.textContent = it.grp;
       list.append(g);
     }
+    if (it.tipo === 'pessoa') {
+      const p = it.pessoa;
+      const row = document.createElement('div');
+      row.className = 'cmdk-item cmdk-pessoa-row' + (idx === cmdkIdx ? ' ativo' : '');
+
+      const main = document.createElement('button');
+      main.type = 'button';
+      main.className = 'cmdk-pessoa-main';
+      const av = document.createElement('span');
+      av.className = 'cmdk-pessoa-avatar';
+      av.setAttribute('aria-hidden', 'true');
+      renderizarAvatar(av, p.avatarUrl, p.nome || p.handle);
+
+      const info = document.createElement('span');
+      info.className = 'cmdk-pessoa-info';
+      const nomeEl = document.createElement('span');
+      nomeEl.className = 'cmdk-pessoa-nome';
+      nomeEl.textContent = p.nome || `@${p.handle}`;
+      const metaEl = document.createElement('span');
+      metaEl.className = 'cmdk-pessoa-meta mono';
+      metaEl.textContent = p.cargo ? `@${p.handle} · ${p.cargo}` : `@${p.handle}`;
+      info.append(nomeEl, metaEl);
+
+      const badge = document.createElement('span');
+      badge.className = 'cmdk-pessoa-copiar';
+      badge.textContent = msgConfig('Copiar @', 'Copy @');
+
+      main.append(av, info, badge);
+      main.onclick = () => { $('modal-cmdk').close(); it.run(); };
+      row.append(main);
+
+      if (it.online && perfilPessoal?.abrirEspacos) {
+        const conv = document.createElement('button');
+        conv.type = 'button';
+        conv.className = 'cmdk-pessoa-acao';
+        conv.textContent = msgConfig('Convidar', 'Invite');
+        conv.onclick = e => {
+          e.stopPropagation();
+          $('modal-cmdk').close();
+          perfilPessoal.abrirEspacos();
+        };
+        row.append(conv);
+      }
+      list.append(row);
+      return;
+    }
+
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'cmdk-item' + (idx === cmdkIdx ? ' ativo' : '');
@@ -6634,16 +6893,26 @@ function renderizarCommandPalette() {
 }
 
 function abrirCommandPalette() {
-  $('opcoes-app').hidePopover();
+  $('menu-ayllu').hidePopover();
   const m = $('modal-cmdk');
   if (!m) return;
+  clearTimeout(cmdkPessoasTimer);
+  cmdkPessoasTimer = null;
+  cmdkPessoas = [];
+  cmdkPessoasEstado = 'idle';
+  cmdkPessoasTermo = '';
+  cmdkPessoasSeq++;
   m.showModal();
   cmdkIdx = 0;
   $('cmdk-input').value = '';
   renderizarCommandPalette();
 }
 
-$('cmdk-input')?.addEventListener('input', () => { cmdkIdx = 0; renderizarCommandPalette(); });
+$('cmdk-input')?.addEventListener('input', e => {
+  cmdkIdx = 0;
+  agendarBuscaPessoasCmdk(e.target.value);
+  renderizarCommandPalette();
+});
 $('cmdk-input')?.addEventListener('keydown', e => {
   if (e.key === 'ArrowDown') { e.preventDefault(); cmdkIdx = Math.min(cmdkItens.length - 1, cmdkIdx + 1); renderizarCommandPalette(); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); cmdkIdx = Math.max(0, cmdkIdx - 1); renderizarCommandPalette(); }
@@ -6855,7 +7124,7 @@ function desenharPlaquetaAgente(a, t) {
   ctx.restore();
 }
 
-const planta = criarPlanta($('minimapa-card'), sala => {
+const planta = $('minimapa-card') ? criarPlanta($('minimapa-card'), sala => {
   medirAreaMapa();
   enquadramento = null;
   enquadrarMapa({ x: sala.x - 30, y: sala.y - 42, w: sala.w + 60, h: sala.h + 84 }, 1.65, true);
@@ -6864,9 +7133,10 @@ const planta = criarPlanta($('minimapa-card'), sala => {
   medirAreaMapa();
   ajustarMinimapa();
   reenquadrarMapa();
-});
+}) : { destaque: () => null, atualizar() {} };
 
 function obterProjecaoMinimapa() {
+  if (!miniCanvas) return { w: 0, h: 0, escala: 0, x: 0, y: 0 };
   const w = miniCanvas.width / dprMapa, h = miniCanvas.height / dprMapa;
   const escala = Math.min(w / cidade.largura, h / cidade.altura);
   return { w, h, escala, x: (w - cidade.largura * escala) / 2, y: (h - cidade.altura * escala) / 2 };
@@ -6874,6 +7144,7 @@ function obterProjecaoMinimapa() {
 
 let ultimaPorcentagemZoom;
 function renderizarMinimapa() {
+  if (!miniCanvas || !miniCtx) return;
   // A animação da cidade não suja o minimapa enquanto a vista e os projetos não mudam.
   if (estadoMinimapa && estadoMinimapa.x === cam.x && estadoMinimapa.y === cam.y &&
       estadoMinimapa.z === cam.z && estadoMinimapa.area === areaMapa &&
@@ -6970,17 +7241,19 @@ function loteNoMinimapa(e) {
   return maisProximo || obterLoteNoPonto(mx / escala, my / escala);
 }
 
-miniCanvas.addEventListener('pointermove', e => {
-  const lt = loteNoMinimapa(e);
-  miniCanvas.title = lt ? projetosPorLote.get(lt.idx)?.nome || `Adicionar projeto ao lote ${lt.idx + 1}` : '';
-});
-miniCanvas.addEventListener('click', e => {
-  const lt = loteNoMinimapa(e);
-  if (!lt) return;
-  const p = projetosPorLote.get(lt.idx);
-  if (p) focarPredio(p.id, true);
-  else abrirModalConstruirLote();
-});
+if (miniCanvas) {
+  miniCanvas.addEventListener('pointermove', e => {
+    const lt = loteNoMinimapa(e);
+    miniCanvas.title = lt ? projetosPorLote.get(lt.idx)?.nome || `Adicionar projeto ao lote ${lt.idx + 1}` : '';
+  });
+  miniCanvas.addEventListener('click', e => {
+    const lt = loteNoMinimapa(e);
+    if (!lt) return;
+    const p = projetosPorLote.get(lt.idx);
+    if (p) focarPredio(p.id, true);
+    else abrirModalConstruirLote();
+  });
+}
 
 function obterLoteNoPonto(x, y, incluirPlaca = false) {
   const livre = cidade.livre;
@@ -7099,10 +7372,11 @@ function tick(t) {
     }
     ctx.restore();
     atualizarControlesMapa();
-    if (!modoVisaoCidade) {
+    const miniCard = $('minimapa-card');
+    if (!modoVisaoCidade && miniCard) {
       const projeto = projetoAtivo();
-      if ($('minimapa-card').dataset.modo === 'cidade') {
-        if (!$('mini-conteudo').hidden) renderizarMinimapa();
+      if (miniCard.dataset.modo === 'cidade') {
+        if (!$('mini-conteudo')?.hidden) renderizarMinimapa();
       } else if (projeto) {
         planta.atualizar(projeto, geometriasPorLote.get(projeto.lote), ag, t,
           () => obterCanvasInteriorPredio(projeto.porte, estiloProjeto(projeto), projeto.agentes?.length));
@@ -7300,9 +7574,9 @@ function modoFoco(ativo) {
   window.dispatchEvent(new Event('resize'));
 }
 $('btn-foco').onclick=()=>{
-  $('opcoes-app').hidePopover();
+  $('menu-ayllu').hidePopover();
   modoFoco(!document.body.classList.contains('modo-foco'));
-  $('btn-opcoes').focus();
+  $('conta-abrir').focus();
 };
 if (localStorage.getItem('ayllu.foco')==='1') modoFoco(true);
 
@@ -7592,13 +7866,12 @@ $('btn-arqs').onclick = () => abrirArquivosProjeto();
 
 const ajudaAtalhos = $('modal-ajuda');
 function alternarAjudaAtalhos() {
-  $('opcoes-app').hidePopover();
+  $('menu-ayllu').hidePopover();
   if (ajudaAtalhos.open) ajudaAtalhos.close();
   else ajudaAtalhos.showModal();
 }
 
 $('btn-ajuda').onclick = alternarAjudaAtalhos;
-$('btn-comandos').onclick = abrirCommandPalette;
 $('comandos-hud').onclick = abrirCommandPalette;
 $('comandos-hud').querySelector('kbd').textContent = MOD_KEY + ' K';
 $('ajuda-fechar').onclick = () => ajudaAtalhos.close();

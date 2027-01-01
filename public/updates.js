@@ -11,8 +11,11 @@ const mensagens = {
     stable: 'Você está na versão mais recente.',
     noStable: 'O GitHub ainda não publicou uma versão estável.',
     available: 'Nova versão disponível',
+    bannerTitle: 'Atualização Disponível',
+    ready: v => `O Ayllu ${v} está pronto.`,
+    safeSessions: 'As sessões não serão interrompidas.',
     download: 'Baixar atualização',
-    notes: 'Ver notas',
+    notes: 'Notas da versão',
     dismiss: 'Ignorar esta versão',
     close: 'Fechar aviso de atualização',
     offline: 'Não foi possível conectar ao GitHub. Verifique sua conexão e tente novamente.',
@@ -38,8 +41,11 @@ const mensagens = {
     stable: 'You’re running the latest version.',
     noStable: 'GitHub has no published stable release yet.',
     available: 'New version available',
+    bannerTitle: 'Update Available',
+    ready: v => `Ayllu ${v} is ready.`,
+    safeSessions: 'Sessions will not be interrupted.',
     download: 'Download update',
-    notes: 'View release notes',
+    notes: 'Release notes',
     dismiss: 'Skip this version',
     close: 'Close update notification',
     offline: 'Couldn’t reach GitHub. Check your connection and try again.',
@@ -61,6 +67,7 @@ export function criarInterfaceAtualizacoes(fetchApi) {
   const dataHora = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
   const $ = id => document.getElementById(id);
   const banner = $('update-banner');
+  const subtitulo = $('update-banner-subtitle');
   const resumo = $('update-summary');
   const botao = $('update-check');
   const auto = $('update-auto');
@@ -85,7 +92,8 @@ export function criarInterfaceAtualizacoes(fetchApi) {
     const update = estado?.update;
     const versao = update ? `v${update.version}` : '';
     banner.hidden = !update || update.version === estado.dismissedUpdateVersion || update.version === fechada;
-    $('update-banner-title').textContent = update ? `${t.available} · ${versao}` : '';
+    $('update-banner-title').textContent = update ? t.bannerTitle : '';
+    if (subtitulo) subtitulo.textContent = update ? t.ready(versao) : '';
     resumo.textContent = update?.notes ?? '';
     resumo.hidden = !update?.notes;
     $('update-card').hidden = !update;

@@ -90,14 +90,14 @@ esac
     const [a,b]=await Promise.all([barras.first().boundingBox(),barras.last().boundingBox()]);
     expect(b.x - a.x).toBeGreaterThan(300);
     await page.keyboard.press('Escape');
-    await loc('#btn-opcoes').click();
+    await loc('#conta-abrir').click();
     await loc('#btn-foco').click();
     await expect(loc('#palco')).toBeHidden();
     const terminal=await loc('#painel-cmd').boundingBox();
     const equipe=await loc('#painel-esq').boundingBox();
     expect(terminal.x).toBeGreaterThanOrEqual(equipe.x+equipe.width);
     expect(terminal.width).toBeGreaterThan(500);
-    await loc('#btn-opcoes').click();
+    await loc('#conta-abrir').click();
     await loc('#btn-foco').click();
     await expect(loc('#palco')).toBeVisible();
     for (const [i, pedido] of ['Reduzir a tarifa de entrega', 'Oferecer frete grátis a partir de R$ 100'].entries()) {

@@ -59,14 +59,14 @@ test('Playwright: banner, links, ignorar, Configurações e mensagens em PT-BR e
 
     const page = await pt.newPage();
     await page.goto(base);
-    const banner = page.getByRole('complementary', { name: /nova versão disponível/i });
+    const banner = page.getByRole('complementary', { name: /atualização disponível/i });
     await expect(banner).toBeVisible({ timeout: 12_000 });
     await expect(banner).toContainText(`v${nova}`);
     await expect(banner).toContainText('Melhorias Desempenho na Cidade. Detalhes');
     await expect(banner.locator('script, a, img')).toHaveCount(0);
     if (screenshots) await page.screenshot({ path: path.join(screenshots, 'banner-pt.png') });
 
-    for (const [nome, url] of [['Baixar atualização', download], ['Ver notas', candidato.html_url]]) {
+    for (const [nome, url] of [['Baixar atualização', download], ['Notas da versão', candidato.html_url]]) {
       const popupPromise = page.waitForEvent('popup');
       await banner.getByRole('button', { name: nome }).click();
       const popup = await popupPromise;
@@ -76,7 +76,8 @@ test('Playwright: banner, links, ignorar, Configurações e mensagens em PT-BR e
 
     await banner.getByRole('button', { name: 'Fechar aviso de atualização' }).click();
     await expect(banner).toBeHidden();
-    await page.locator('#tab-btn-config').click();
+    await page.locator('#conta-abrir').click();
+    await page.locator('#conta-preferencias').click();
     await page.getByRole('button', { name: 'Atualizações', exact: true }).click();
     const config = page.locator('#pane-atualizacoes');
     await expect(config.locator('#update-installed')).toHaveText(`v${packageInfo.version}`);
@@ -95,7 +96,8 @@ test('Playwright: banner, links, ignorar, Configurações e mensagens em PT-BR e
     await banner.getByRole('button', { name: 'Ignorar esta versão' }).click();
     await expect(banner).toBeHidden();
     await page.reload();
-    await page.locator('#tab-btn-config').click();
+    await page.locator('#conta-abrir').click();
+    await page.locator('#conta-preferencias').click();
     await page.getByRole('button', { name: 'Atualizações', exact: true }).click();
     await expect(config.getByRole('button', { name: 'Baixar atualização' })).toBeVisible();
     await expect(toggle).not.toBeChecked();
@@ -103,7 +105,8 @@ test('Playwright: banner, links, ignorar, Configurações e mensagens em PT-BR e
 
     const ingles = await en.newPage();
     await ingles.goto(base);
-    await ingles.locator('#tab-btn-config').click();
+    await ingles.locator('#conta-abrir').click();
+    await ingles.locator('#conta-preferencias').click();
     await ingles.getByRole('button', { name: 'Updates', exact: true }).click();
     const settings = ingles.locator('#pane-atualizacoes');
     await expect(settings.getByRole('button', { name: 'Download update' })).toBeVisible();
@@ -124,7 +127,7 @@ test('Playwright: banner, links, ignorar, Configurações e mensagens em PT-BR e
     await expect(ingles.getByRole('button', { name: 'Skip this version' })).toBeVisible();
     await expect(settings.locator('#update-status')).toHaveText('New version available');
     await expect(settings.locator('#update-card-title')).toHaveText(`v${seguinte}`);
-    const avisoIngles = ingles.getByRole('complementary', { name: /new version available/i });
+    const avisoIngles = ingles.getByRole('complementary', { name: /update available/i });
     await avisoIngles.getByRole('button', { name: 'Skip this version' }).click();
     await expect(avisoIngles).toBeHidden();
     await expect(settings.locator('#update-card-title')).toBeVisible();

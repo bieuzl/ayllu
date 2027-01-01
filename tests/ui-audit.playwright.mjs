@@ -95,10 +95,10 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
         await expect(loc('#' + target)).toBeVisible();
         visited.add(key);
       }
-      async function config() { await click('#tab-btn-config'); }
+      async function config() { await click('#conta-abrir'); await click('#conta-preferencias'); }
 
       await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 15_000 });
-      await click('#btn-opcoes');
+      await click('#conta-abrir');
       await click('#btn-som');
       await expect(loc('#btn-som')).toHaveAttribute('aria-pressed', 'true');
       await click('#btn-som');
@@ -184,6 +184,7 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
         ['diretorios extras', '#amb-extrapath'],
         ['tokens por ciclo', '#orq-teto-padrao'],
         ['volume', '#sub-ger-notif #sim-vol'],
+        ['transparencia terminal', '#sub-ger-aparencia #apr-terminal'],
         ['fonte dos logs', '#sub-ger-aparencia #apr-fonte-log'],
         ['limpeza automatica', '#sub-ger-dados #amb-limpeza'],
         ['catalogo mcp', '#sec-int-mcp'],
@@ -226,11 +227,8 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       await expect(loc('#orq-avancado')).toHaveJSProperty('open', false);
       await click('#orq-avancado > summary');
       await expect(loc('#orq-avancado')).toHaveJSProperty('open', true);
-      await expect(loc('#orq-modo-regex')).toBeHidden();
-      await click('#orq-roteamento > summary');
-      await edit('#orq-modo-regex', control => control.check());
-      await expect(loc('#orq-modo-regex')).toBeChecked();
-      await edit('#orq-modo-regex', control => control.uncheck());
+      await expect(loc('#orq-ctxkb')).toBeVisible();
+      await expect(loc('#orq-roteamento')).toBeHidden();
       await click('#orq-avancado > summary');
       await expect(loc('#orq-avancado')).toHaveJSProperty('open', false);
 
@@ -312,8 +310,17 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
 
       await nav('pane-atualizacoes');
       await expect(loc('#update-installed')).toHaveText('v' + packageInfo.version);
+      const consulta = page.waitForResponse(r => r.url() === base + '/api/updates/check' && r.request().method() === 'POST', { timeout: 15_000 });
       await click('#update-check');
-      await expect(loc('#update-status')).toHaveText(/versão mais recente|nova versão/i, { timeout: 15_000 });
+      const status = await (await consulta).json();
+      if (status.error === 'rateLimit') {
+        t.diagnostic('GitHub limitou a consulta externa. Conferindo aviso e opção de nova tentativa.');
+        await expect(loc('#update-status')).toHaveText('O GitHub limitou as verificações. Tente novamente mais tarde.');
+        await expect(loc('#update-check')).toBeEnabled();
+      } else {
+        assert.ok(!status.error, status.error);
+        await expect(loc('#update-status')).toHaveText(/versão mais recente|nova versão/i, { timeout: 15_000 });
+      }
       await click('atualizações: preferência', loc('label:has(#update-auto)'));
       await expect(loc('#update-auto')).not.toBeChecked();
       await expect(loc('#update-auto')).toBeEnabled();
@@ -350,7 +357,7 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       await click('#btn-con-api-confirmar');
       await expect(loc('#ias-label')).toHaveText('1 IA');
       await expect(loc('#ias-icons img')).toHaveAttribute('src', '/ai/qwen.svg');
-      await expect(loc('#sb-uso-contas img')).toHaveAttribute('src', '/ai/qwen.svg');
+      await expect(loc('#cfg-statusbar')).toHaveCount(0);
       await expect(loc('#contas-api img')).toHaveAttribute('src', '/ai/qwen.svg');
       await click('[data-desconectar-api]');
       await click('#confirm-cancel');
@@ -359,6 +366,17 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       await sub('sub-ger-ui');
       await click('salvar manualmente', loc('label:has(#amb-autosave)'));
       await expect(loc('#amb-autosave')).not.toBeChecked();
+      await sub('sub-ger-aparencia');
+      await edit('#apr-terminal', control => control.press('End'));
+      await edit('#apr-agentes', control => control.press('Home'));
+      await expect(loc('#apr-terminal-valor')).toHaveText('45%');
+      await expect(loc('#painel-esq')).toHaveCSS('background-color', 'rgb(19, 20, 23)');
+      await expect(loc('#painel-cmd')).toHaveCSS('background-color', 'rgba(19, 20, 23, 0.55)');
+      await page.emulateMedia({ contrast: 'more' });
+      await expect(loc('#apr-terminal')).toBeDisabled();
+      await expect(loc('#painel-cmd')).toHaveCSS('background-color', 'rgb(23, 25, 28)');
+      await page.emulateMedia({ contrast: 'no-preference' });
+      await expect(loc('#apr-terminal')).toBeEnabled();
       await nav('pane-motores');
       await sub('pane-mcps');
       await click('[data-integ-tab="mcps"]');
@@ -424,6 +442,13 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
       await click('#confirm-ok');
       await expect(loc('#mcp-lista-box')).not.toContainText('MCP de auditoria');
       await nav('pane-geral');
+      await sub('sub-ger-aparencia');
+      await expect(loc('#apr-terminal')).toHaveValue('45');
+      await expect(loc('#apr-agentes')).toHaveValue('0');
+      await click('#apr-restaurar-paineis');
+      await expect(loc('#apr-terminal')).toHaveValue('15');
+      await expect(loc('#apr-agentes')).toHaveValue('15');
+      await expect(loc('#apr-restaurar-paineis')).toBeDisabled();
       await sub('sub-ger-ui');
       await expect(loc('#amb-autosave')).not.toBeChecked();
       await click('restaurar salvamento automático', loc('label:has(#amb-autosave)'));
@@ -449,9 +474,10 @@ for (let i = 0; i < 80; i++) test('local PRUNE check ' + i, () => {});
         en.on('pageerror', error => errors.push(error.message));
         en.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
         await en.goto(base, { waitUntil: 'domcontentloaded', timeout: 15_000 });
-        await en.locator('#tab-btn-config').click();
+        await en.locator('#conta-abrir').click();
+        await en.locator('#conta-preferencias').click();
         await expect(en.locator('[data-pane="pane-atualizacoes"] .nav-lbl')).toHaveText('Updates');
-        await expect(en.locator('[data-pane="pane-motores"] .nav-lbl')).toHaveText('Agents');
+        await expect(en.locator('[data-pane="pane-motores"] .nav-lbl')).toHaveText('AI connections');
         await en.locator('[data-pane="pane-orquestracao"]').click();
         await expect(en.locator('#orq-avancado > summary')).toHaveText('Advanced');
         assert.deepEqual(await en.locator('.cfg-nav-item .nav-lbl').evaluateAll(items => (
