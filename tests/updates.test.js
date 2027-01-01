@@ -10,6 +10,7 @@ import WebSocket from 'ws';
 import semver from 'semver';
 import packageInfo from '../package.json' with { type: 'json' };
 import { abrirBancoAyllu } from '../build-ts/src/db/database.js';
+import { criarNotificadorAtualizacoes } from '../build-ts/src/services/update-notifier.js';
 import { consultarAtualizacoes, selecionarDownload, validarUrlAtualizacao } from '../build-ts/src/updates.js';
 import { asset, iniciarGitHubDeTeste, json, release } from './fixtures/update-release.js';
 
@@ -46,6 +47,7 @@ test('processa releases reais via HTTP, compara SemVer e descarta releases inele
   const github = await iniciarGitHubDeTeste(t);
   for (const [instalada, tag, nova] of [
     ['2.0.2', 'v2.1.0', true],
+    ['2.4.0', 'v3.0.0', true],
     ['2.10.0', 'v2.2.0', false],
     ['2.9.0', '2.10.0', true],
     ['v2.1.0', '2.1.0', false],
@@ -73,6 +75,14 @@ test('processa releases reais via HTTP, compara SemVer e descarta releases inele
     assert.equal(payload.updateAvailable, false);
     assert.equal(update, null);
   }
+
+  github.responderCom((_q, r) => json(r, { message: 'Not Found' }, 404));
+  const semEstavel = await consultarAtualizacoes('2.4.0');
+  assert.deepEqual(semEstavel, {
+    status: 200,
+    payload: { currentVersion: '2.4.0', updateAvailable: false },
+    release: null
+  });
 
   for (const campos of [
     { tag_name: 'v2' },
@@ -150,12 +160,15 @@ test('consulta ao iniciar, sincroniza por WebSocket, protege as rotas e persiste
   assert.equal((await fetch(url('link'), { method: 'POST' })).status, 401);
   assert.deepEqual(await get('status'), {
     currentVersion: packageInfo.version, autoCheckUpdates: true, dismissedUpdateVersion: null,
-    lastUpdateCheckAt: null, checkResult: 'idle', update: null
+    lastUpdateCheckAt: null, checkResult: 'idle', update: null, error: null
   });
   primeiraResposta.resolve();
   for (let i = 0; !estados.length && i < 100; i++) await delay(50);
   assert.equal(github.pedidos.length, 1);
   assert.equal(estados[0]?.update.version, nova);
+  assert.equal(estados[0]?.error, null);
+  const ultimaVerificacaoOk = estados[0]?.lastUpdateCheckAt;
+  assert.match(ultimaVerificacaoOk, /^\d{4}-\d{2}-\d{2}T/);
 
   const { url: link } = await (await req('link', 'POST', { target: 'notes', version: nova })).json();
   assert.equal(link, candidata.html_url);
@@ -169,6 +182,8 @@ test('consulta ao iniciar, sincroniza por WebSocket, protege as rotas e persiste
   const erroManual = await (await req('check', 'POST')).json();
   assert.equal(erroManual.error, 'rateLimit');
   assert.equal(erroManual.update.version, nova);
+  assert.equal(erroManual.lastUpdateCheckAt, ultimaVerificacaoOk);
+  assert.equal((await get('status')).error, 'rateLimit');
   github.responderCom((_q, r) => setTimeout(() => json(r, release(`v${seguinte}`)), 100));
   const [check, outra] = await Promise.all([req('check', 'POST'), req('check', 'POST')]);
   const estado = await check.json();
@@ -176,6 +191,7 @@ test('consulta ao iniciar, sincroniza por WebSocket, protege as rotas e persiste
   assert.equal(github.pedidos.length, 3);
   assert.equal(estado.update.version, seguinte);
   assert.equal(estado.dismissedUpdateVersion, nova);
+  assert.equal(estado.error, null);
 
   await app.encerrarServidorAyllu();
   const banco = abrirBancoAyllu({ dataDir });
@@ -190,4 +206,90 @@ test('consulta ao iniciar, sincroniza por WebSocket, protege as rotas e persiste
   } finally {
     banco.fechar();
   }
+});
+
+test('notificador preserva lastUpdateCheckAt em falhas, expõe error/noStable e limpa rechecagem periódica', async t => {
+  let prefs = {
+    autoCheckUpdates: true,
+    dismissedUpdateVersion: null,
+    lastUpdateCheckAt: null
+  };
+  let gravacoesTimestamp = 0;
+  const db = {
+    obterPreferenciasAtualizacao: () => ({ ...prefs }),
+    salvarPreferenciasAtualizacao: patch => {
+      if ('lastUpdateCheckAt' in patch) gravacoesTimestamp++;
+      prefs = { ...prefs, ...patch };
+    }
+  };
+  const publicados = [];
+  const respostas = [
+    { status: 503, payload: { ok: false, code: 'offline', erro: 'offline' }, release: null },
+    { status: 200, payload: { currentVersion: '2.4.0', updateAvailable: false }, release: null },
+    {
+      status: 200,
+      payload: {
+        currentVersion: '2.4.0',
+        latestVersion: '3.0.0',
+        updateAvailable: true,
+        releaseUrl: 'https://github.com/bieuzl/ayllu/releases/tag/v3.0.0',
+        publishedAt: '2026-04-01T12:00:00Z'
+      },
+      release: {
+        version: '3.0.0',
+        releaseUrl: 'https://github.com/bieuzl/ayllu/releases/tag/v3.0.0',
+        downloadUrl: 'https://github.com/bieuzl/ayllu/releases/download/v3.0.0/Ayllu-3.0.0-mac-arm64.dmg',
+        notes: 'Release 3.0.0'
+      }
+    },
+    { status: 503, payload: { ok: false, code: 'rateLimit', erro: 'rateLimit' }, release: null }
+  ];
+  let chamadas = 0;
+  const notificador = criarNotificadorAtualizacoes({
+    currentVersion: '2.4.0',
+    db,
+    publicar: status => publicados.push(status),
+    consultar: async () => respostas[Math.min(chamadas++, respostas.length - 1)],
+    atrasoInicialMs: 20,
+    intervaloMs: 40
+  });
+  t.after(() => notificador.encerrar());
+
+  await notificador.verificar();
+  assert.equal(gravacoesTimestamp, 0);
+  assert.equal(prefs.lastUpdateCheckAt, null);
+  assert.equal(notificador.obterStatus().checkResult, 'idle');
+  assert.equal(notificador.obterStatus().error, 'offline');
+  assert.equal(publicados.at(-1).error, 'offline');
+
+  await notificador.verificar();
+  assert.equal(gravacoesTimestamp, 1);
+  assert.match(prefs.lastUpdateCheckAt, /^\d{4}-\d{2}-\d{2}T/);
+  assert.equal(notificador.obterStatus().checkResult, 'noStable');
+  assert.equal(notificador.obterStatus().error, null);
+  assert.equal(notificador.obterStatus().update, null);
+
+  notificador.agendar();
+  for (let i = 0; chamadas < 4 && i < 50; i++) await delay(20);
+  assert.ok(chamadas >= 4);
+  const status300 = publicados.find(s => s.update?.version === '3.0.0' && s.error === null);
+  assert.ok(status300, 'rechecagem periódica deve detectar nova release 3.0.0');
+  const timestampEstavel = status300.lastUpdateCheckAt;
+  assert.equal(notificador.obterStatus().error, 'rateLimit');
+  assert.equal(notificador.obterStatus().update?.version, '3.0.0');
+  assert.equal(notificador.obterStatus().lastUpdateCheckAt, timestampEstavel);
+
+  notificador.configurar(false);
+  const chamadasDesativado = chamadas;
+  await delay(100);
+  assert.equal(chamadas, chamadasDesativado);
+
+  notificador.configurar(true);
+  for (let i = 0; chamadas === chamadasDesativado && i < 50; i++) await delay(20);
+  assert.ok(chamadas > chamadasDesativado);
+
+  notificador.encerrar();
+  const chamadasAoEncerrar = chamadas;
+  await delay(120);
+  assert.equal(chamadas, chamadasAoEncerrar);
 });

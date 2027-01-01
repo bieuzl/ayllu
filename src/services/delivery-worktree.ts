@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { criarRevisaoWorktree } from './worktree-review.js';
 import { estaDentroDeCaminhoReal, resolverCaminhoSeguro } from '../security/pathGuard.js';
 
 const sha = z.string().regex(/^[a-f0-9]{40,64}$/);
@@ -122,11 +123,32 @@ export function criarLeitorCheckoutEntrega(lerGit: LerGit) {
     }
   }
 
+  async function conferirRetomada(cwd: string, base: string, atual: string) {
+    if (await ler(cwd, ['ls-files', '--unmerged', '-z'])) {
+      throw new Error('Resolva os conflitos do Git na pasta da ficha antes de continuar.');
+    }
+    if (base !== atual) await ler(cwd, ['--no-replace-objects', 'merge-base', '--is-ancestor', base, atual]).catch(() => {
+      throw new Error('O histórico da ficha mudou. Confira a branch de origem antes de continuar.');
+    });
+  }
+
   async function criarCommit(cwd: string, titulo: string, locais: string[] = []) {
     if (await ler(cwd, ['diff', '--cached', '--name-only', '--', '.ayllu', ...locais.map(nome => `:(literal)${nome}`)])) {
       throw new Error('Há arquivos locais de preparação ou arquivos internos do Ayllu no stage. Revise o Git antes de criar o commit.');
     }
-    if (locais.length) {
+    // Um add -A apagaria a seleção parcial do usuário e poderia resolver
+    // conflitos no índice sem que ninguém tivesse revisado o resultado.
+    const linhas = (await ler(cwd, ['-c', 'core.fsmonitor=false', 'status', '--porcelain=v1', '-z',
+      '--no-renames', '--untracked-files=all', ...caminhosEntrega])).split('\0').filter(Boolean);
+    if (linhas.some(l => /^(?:DD|AU|UD|UA|DU|AA|UU)/.test(l))) {
+      throw new Error('Resolva os conflitos do Git antes de criar o commit.');
+    }
+    if (linhas.some(l => l[0] !== ' ' && l[0] !== '?')) {
+      if (linhas.some(l => l[1] !== ' ')) {
+        throw new Error('Há alterações dentro e fora do stage. Revise a seleção no Git antes de criar o commit.');
+      }
+      // Tudo já está preparado. Não escreva no índice novamente.
+    } else if (locais.length) {
       const [modificados, novos] = await Promise.all([
         ler(cwd, ['diff', '--name-only', '--no-renames', '-z', ...caminhosEntrega]),
         ler(cwd, ['ls-files', '--others', '--exclude-standard', '-z', ...caminhosEntrega])
@@ -154,8 +176,8 @@ export function criarLeitorCheckoutEntrega(lerGit: LerGit) {
   async function capturar(cwd: string): Promise<CheckoutEntrega> {
     const head = (await ler(cwd, ['rev-parse', 'HEAD'])).trim();
     const branch = (await ler(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
-    const statusArgs = ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', ...caminhosEntrega];
-    const stagedArgs = ['diff', '--cached', '--raw', '-z', '--no-abbrev', '--no-renames', head, ...caminhosEntrega];
+    const statusArgs = ['-c', 'core.fsmonitor=false', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', ...caminhosEntrega];
+    const stagedArgs = ['-c', 'core.fsmonitor=false', 'diff', '--no-ext-diff', '--no-textconv', '--cached', '--raw', '-z', '--no-abbrev', '--no-renames', head, ...caminhosEntrega];
     const [status, staged] = await Promise.all([ler(cwd, statusArgs), ler(cwd, stagedArgs)]);
     const entradas = staged.split('\0');
     const indice = new Map<string, string>();
@@ -181,16 +203,17 @@ export function criarLeitorCheckoutEntrega(lerGit: LerGit) {
     const antes = new Map(base.arquivos.map(item => [item.caminho, item.assinatura]));
     const depois = new Map(atual.arquivos.map(item => [item.caminho, item.assinatura]));
     const registrados = base.head === atual.head ? ''
-      : await ler(cwd, ['diff', '--name-only', '-z', '--no-renames', base.head, atual.head, ...caminhosEntrega]);
+      : await ler(cwd, ['diff', '--no-ext-diff', '--no-textconv', '--name-only', '-z', '--no-renames', base.head, atual.head, ...caminhosEntrega]);
     const noHistorico = new Set(registrados.split('\0').filter(Boolean));
     return [...new Set([...antes.keys(), ...depois.keys(), ...noHistorico])]
       .filter(arquivo => antes.get(arquivo) !== depois.get(arquivo) || noHistorico.has(arquivo))
       .sort();
   }
 
-  function diff(cwd: string, base: CheckoutEntrega, caminhos: string[]) {
-    return caminhos.length ? ler(cwd, ['diff', '--no-ext-diff', '--no-textconv', base.head,
-      '--', ...caminhos.map(caminho => `:(literal)${caminho}`)]) : Promise.resolve('');
+  const { diffRevisao, caminhosEmComum } = criarRevisaoWorktree(ler, conferirWorktree);
+  async function diff(cwd: string, base: CheckoutEntrega, caminhos: string[]) {
+    return (await diffRevisao(cwd, base, caminhos)).diff;
   }
-  return { referencia, pastaWorktree, prepararWorktree, conferirWorktree, copiarArquivoLocal, criarCommit, conferirHistoricoParaPr, capturar, arquivosAlterados, diff };
+  return { referencia, pastaWorktree, prepararWorktree, conferirWorktree, copiarArquivoLocal, criarCommit, conferirHistoricoParaPr,
+    conferirRetomada, capturar, arquivosAlterados, diff, diffRevisao, caminhosEmComum };
 }

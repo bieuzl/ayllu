@@ -21,7 +21,7 @@ const contagemSchema = z.object({
 const statsSchema = contagemSchema.extend({ tools: z.record(z.string().regex(/^[a-z0-9._ -]{1,32}$/), contagemSchema) });
 export type EscopoPrune = { projetoId: string; agenteId: string };
 
-function chaveEscopo({ projetoId, agenteId }: EscopoPrune) {
+export function chaveEscopo({ projetoId, agenteId }: EscopoPrune) {
   return createHash('sha256').update(JSON.stringify([projetoId, agenteId])).digest('hex');
 }
 
@@ -192,6 +192,7 @@ export function criarServicoPrune({ pasta, dataDir, executor, habilitado, alvos,
         if (!porta) return;
         clearTimeout(prazo);
         proxy.porta = Number(porta);
+        erroProxy = false;
         resolve(proxy.porta);
         mudou();
       });
@@ -296,21 +297,40 @@ export function criarServicoPrune({ pasta, dataDir, executor, habilitado, alvos,
   async function testarCompactacao() {
     const py = python;
     if (!py || encerrando) throw new Error('Python 3.10+ indisponível.');
-    const amostra = String.raw`print("TAP version 13")
-for n in range(12):
-    print(f"# INFO etapa de preparação da amostra {n}")
-for n in range(1, 101):
-    print(f"ok {n} - amostra {n}\n  ---\n  duration_ms: 1\n  ...")
-print("1..100\n# tests 100\n# suites 0\n# pass 100\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 100")`;
+    const diagnostico = String.raw`import hashlib, pathlib, sys, time
+inicio = time.perf_counter()
+base = pathlib.Path(sys.argv[1]).resolve()
+manifesto = (base / 'UPSTREAM-TREE').read_text(encoding='utf8').splitlines()
+if not manifesto:
+    raise ValueError('Empty manifest')
+print('TAP version 13')
+arquivos = []
+for linha in manifesto:
+    meta, nome = linha.split('\t', 1)
+    arquivo = (base / nome).resolve()
+    if not arquivo.is_relative_to(base) or not arquivo.is_file():
+        raise ValueError('Invalid bundle path')
+    arquivos.append((arquivo, meta.split()[-1]))
+    print('# INFO', nome, arquivo.stat().st_size)
+for n, (arquivo, esperado) in enumerate(arquivos, 1):
+    t = time.perf_counter()
+    conteudo = arquivo.read_bytes()
+    blob = ('blob %d\0' % len(conteudo)).encode() + conteudo
+    if hashlib.sha1(blob, usedforsecurity=False).hexdigest() != esperado:
+        raise ValueError('Bundle mismatch: ' + arquivo.name)
+    if arquivo.suffix == '.py':
+        compile(conteudo, arquivo.name, 'exec')
+    print(f'ok {n} - {arquivo.name}\n  ---\n  duration_ms: {(time.perf_counter()-t)*1000:.4f}\n  ...')
+print(f'1..{n}\n# tests {n}\n# suites 0\n# pass {n}\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms {(time.perf_counter()-inicio)*1000:.4f}')`;
     const temporario = await fs.promises.mkdtemp(path.join(dataDir, 'prune-teste-'));
     try {
       const arquivo = path.join(temporario, 'stats.jsonl');
-      const saida = await executar(py, ['-I', '-B', cli, 'run', '--', py.bin, ...py.args, '-I', '-B', '-c', amostra],
+      const saida = await executar(py, ['-I', '-B', cli, 'run', '--', py.bin, ...py.args, '-I', '-B', '-c', diagnostico, pasta],
         temporario, { ...envPrune(), PRUNE_STATS_PATH: arquivo });
       const dados = z.object({
         raw_bytes: z.number().int().positive(), out_bytes: z.number().int().positive(), status: z.literal(0)
       }).parse(JSON.parse(await fs.promises.readFile(arquivo, 'utf8')));
-      if (!saida.includes('# pass 100') || !saida.includes('# fail 0') || Buffer.byteLength(saida) !== dados.out_bytes) {
+      if (!/^# pass [1-9]\d*\r?$/m.test(saida) || !saida.includes('# fail 0') || Buffer.byteLength(saida) !== dados.out_bytes) {
         throw new Error('Saída de diagnóstico inesperada.');
       }
       return { antes: dados.raw_bytes, depois: dados.out_bytes };
@@ -319,7 +339,18 @@ print("1..100\n# tests 100\n# suites 0\n# pass 100\n# fail 0\n# cancelled 0\n# s
     }
   }
 
-  async function stats(escopo?: EscopoPrune) {
+  // Uma única leitura por escopo enquanto o Python está em execução. A próxima consulta lê do disco.
+  const consultasStats = new Map<string, ReturnType<typeof lerStats>>();
+  function stats(escopo?: EscopoPrune) {
+    const chave = caminhoStats(escopo);
+    const atual = consultasStats.get(chave);
+    if (atual) return atual;
+    const leitura = lerStats(escopo).finally(() => consultasStats.delete(chave));
+    consultasStats.set(chave, leitura);
+    return leitura;
+  }
+
+  async function lerStats(escopo?: EscopoPrune) {
     if (!fs.existsSync(caminhoStats(escopo)) && (escopo || !fs.existsSync(pastaStatsAgentes))) return null;
     if (!python) throw new Error('Python indisponível para consultar as estatísticas do PRUNE.');
     const args = escopo ? [cli, 'stats', '--json'] : [path.join(pasta, 'ayllu_stats.py'), pastaStatsAgentes];

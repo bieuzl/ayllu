@@ -184,20 +184,37 @@ test('shims do Windows citam o caminho fixo e bloqueiam interpolação de comand
 });
 
 test('PTY real aceita teclado e redimensionamento e emite saída e código de término', {
-  skip: process.platform === 'win32', timeout: 6000
+  timeout: 15000
 }, async t => {
   let texto = '';
+  const win = process.platform === 'win32';
+  const pronto = Promise.withResolvers();
   const { promise, resolve } = Promise.withResolvers();
+  if (win) t.after(() => { if (!t.passed) t.diagnostic('ConPTY: ' + JSON.stringify(texto.slice(-600))); });
   const { chamar, parar } = montar((_, msg) => {
     if ('exitCode' in msg) resolve(msg.exitCode);
-    else texto += msg.data;
-  }, () => ({ caminho: '/bin/sh', cwd: process.cwd(), env: { PATH: '/bin:/usr/bin', ENV: '' } }));
+    else {
+      texto += msg.data;
+      // Responder à consulta de posição do cursor emitida pelo ConPTY.
+      if (win && msg.data.includes('\x1b[6n')) chamar('escrever',pedido.sessaoId,'\x1b[1;1R');
+      if (texto.includes('PTY-OK')) pronto.resolve();
+    }
+  }, () => win ? {
+    caminho: process.env.ComSpec,
+    cwd: process.cwd(), env: { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH, TEMP:process.env.TEMP, TMP:process.env.TMP, USERPROFILE:process.env.USERPROFILE, ComSpec:process.env.ComSpec },
+    args: ['/d','/q','/k','echo PTY-OK']
+  } : { caminho: '/bin/sh', cwd: process.cwd(), env: { PATH: '/bin:/usr/bin', ENV: '' } });
   t.after(parar);
   chamar('abrir', pedido);
+  if (win) await pronto.promise;
   chamar('redimensionar', pedido.sessaoId, 93, 36);
-  chamar('escrever', pedido.sessaoId, 'stty size; exit 7\r');
+  chamar('escrever', pedido.sessaoId, win ? 'mode con & exit 7\r' : 'stty size; exit 7\r');
   assert.equal(await promise, 7);
-  assert.match(texto, /36 93/);
+  if (win) {
+    // As legendas de mode con são localizadas pelo Windows.
+    assert.match(texto, /:\s+36\b/);
+    assert.match(texto, /:\s+93\b/);
+  } else assert.match(texto, /36 93/);
 });
 
 test('mantém terminais paralelos por agente no mesmo projeto e injeta identidade interna do Ayllu', async t => {

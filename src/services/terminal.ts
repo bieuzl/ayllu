@@ -93,20 +93,24 @@ export function criarTerminalIntegrado({ executorCli, config, dataDir, registrar
     try {
       const reduzido = prune?.prepararComando(bin, args);
       const proc = spawnSeguro(reduzido?.bin ?? bin, reduzido?.args ?? args, {
-        cwd: cwdExec, env: reduzido?.env ?? { ...montarEnvCli(), FORCE_COLOR: '1' }
+        cwd: cwdExec, env: reduzido?.env ?? { ...montarEnvCli(), FORCE_COLOR: '1' }, entrada: ''
       });
+      rt.terminaisAbertos = (rt.terminaisAbertos ?? 0) + 1;
       const tmr = setTimeout(() => { void pararProcesso(proc); }, 30000);
+      proc.stdout.setEncoding('utf8');
+      proc.stderr.setEncoding('utf8');
       proc.stdout.on('data', chunk => {
-        emitir({ t: 'terminalSaida', sessaoId, tipo: 'out', texto: chunk.toString() });
+        emitir({ t: 'terminalSaida', sessaoId, tipo: 'out', texto: String(chunk) });
       });
       proc.stderr.on('data', chunk => {
-        emitir({ t: 'terminalSaida', sessaoId, tipo: 'err', texto: chunk.toString() });
+        emitir({ t: 'terminalSaida', sessaoId, tipo: 'err', texto: String(chunk) });
       });
       proc.on('error', err => {
         clearTimeout(tmr);
         emitir({ t: 'terminalSaida', sessaoId, tipo: 'err', texto: `Erro ao executar "${cmdRaw}": ${err.message}\n` });
       });
       proc.on('close', code => {
+        rt.terminaisAbertos = (rt.terminaisAbertos ?? 1) - 1;
         clearTimeout(tmr);
         emitir({ t: 'terminalSaida', sessaoId, tipo: 'done', codigo: code ?? 1 });
       });

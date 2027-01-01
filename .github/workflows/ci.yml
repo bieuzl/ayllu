@@ -36,12 +36,43 @@ jobs:
       - name: TypeScript typecheck
         run: npm run typecheck
 
+      - name: Native ConPTY on Windows
+        if: runner.os == 'Windows'
+        run: |
+          npm run build:ts
+          node scripts/test-windows-pty.mjs
+
       - name: Run automated security and regression tests
         env:
           # Avoid 8.3 TEMP aliases when comparing canonical project paths on Windows.
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
         run: npm test
+
+      - name: Clone a public repository over HTTPS
+        if: startsWith(github.ref, 'refs/heads/validation/')
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: node --test tests/clone-publico.mjs
+
+      - name: Test concurrent queues and slow clients
+        if: startsWith(github.ref, 'refs/heads/validation/')
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: node scripts/test-load.mjs
+
+      - name: Repeat Linux PTY shutdown under backpressure
+        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/heads/validation/')
+        run: |
+          for run in {1..12}; do
+            ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron --test --test-name-pattern='seis PTYs' tests/carga-fluxo.mjs
+          done
+
+      - name: Check the real 92-second interruption of the endurance test
+        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/heads/validation/')
+        run: node --test tests/estabilidade-pausa.mjs
 
       - name: Audit dependencies
         if: runner.os == 'Linux'

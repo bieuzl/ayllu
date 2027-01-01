@@ -1,4 +1,7 @@
 import { marco } from './map-landmarks.js';
+import { animarInterior, pintarInterior, pintarMiniInterior } from './map-inland.js';
+
+const bioma = cidade => (cidade.regiao ?? 0) % 3;
 
 // Todos os contornos são calculados em coordenadas de mundo. O recorte de cada
 // tile e o nível de zoom só alteram a resolução e a quantidade de detalhes finos.
@@ -20,7 +23,7 @@ export function arquipelago(cidade) {
   for (const q of cidade.quadras) {
     if (q.col % 2 !== 1 || q.linha % 2 !== 1) continue;
     const col = (q.col - 1) / 2, linha = (q.linha - 1) / 2;
-    const id = linha * 97 + col * 11;
+    const id = linha * 97 + col * 11 + 211 * Math.floor((cidade.regiao ?? 0) / 3);
     const p = q.lote && cidade.parcelas.get(q.lote.idx);
     const livre = p && q.lote === cidade.livre;
     const sede = p && !livre;
@@ -59,6 +62,7 @@ export function arquipelago(cidade) {
 
 export function pintarMiniArquipelago(ctx, cidade, escala) {
   const { ilhas, pontes } = arquipelago(cidade);
+  if (bioma(cidade)) return pintarMiniInterior(ctx, cidade, ilhas, escala, bioma(cidade));
   ctx.fillStyle = '#16465a';
   ctx.fillRect(0, 0, cidade.largura * escala, cidade.altura * escala);
   ctx.strokeStyle = '#dfb376';
@@ -152,33 +156,38 @@ export function pintarArquipelago(ctx, cidade, vista, meta, detalhado, noite) {
     }
   }
 
-  // Enseadas de cor quebrada e pequenas cristas ao longo das correntes.
-  r('#156887', x, y, w, h);
-  // Faixas irregulares de profundidade com bordas em degraus, cortadas pela ondulação.
-  for (let py = Math.floor(y / 48) * 48; py < y+h; py+=48) {
-    const fase = py / 780;
-    for (let j = Math.floor((x-3650)/3100); j <= Math.ceil((x+w+450)/3100); j++) {
-      const esquerda = arred(3100*j + 312*Math.sin(fase*2+j) + 270*Math.sin(fase*4+j*9), 36);
-      const faixa = 1240 + Math.sin(fase*2.8+j*34)*550;
-      r('#126482',esquerda,py,faixa,48);
-      r('#135f80',esquerda+faixa*.15,py,faixa*.70,48);
-      r('#115b7e',esquerda+faixa*.28,py,faixa*.44,48);
-      r('#1a708a',esquerda+faixa+115,py,(2600-faixa)*.48,48);
-    }
-  }
-  for (let py=Math.floor((y-136)/136)*136;py<y+h;py+=136) {
-    for (let px=Math.floor((x-310)/168)*168;px<x+w;px+=168) {
-      const n = ruido(px,py);
-      const wx=px+ruido(px,py,13)*134, wy=py+ruido(px,py,7)*110;
-      if (n>.35) r('#60bdbc40',wx,wy,35+n*83,7);
-      if (n<.18) {
-        r('#7fddcd96',wx+28,wy+4,58,6);
-        r('#8cd7c99c',wx+5,wy+15,26,5);
-        if (n<.07 && wy>805) meta.reflexos.push({x:wx, y:wy+6, w:66});
+  const interior = bioma(cidade);
+  if (interior) {
+    r(interior === 1 ? '#9eae65' : '#194841', x, y, w, h);
+  } else {
+    // Enseadas de cor quebrada e pequenas cristas ao longo das correntes.
+    r('#156887', x, y, w, h);
+    // Faixas irregulares de profundidade com bordas em degraus, cortadas pela ondulação.
+    for (let py = Math.floor(y / 48) * 48; py < y+h; py+=48) {
+      const fase = py / 780;
+      for (let j = Math.floor((x-3650)/3100); j <= Math.ceil((x+w+450)/3100); j++) {
+        const esquerda = arred(3100*j + 312*Math.sin(fase*2+j) + 270*Math.sin(fase*4+j*9), 36);
+        const faixa = 1240 + Math.sin(fase*2.8+j*34)*550;
+        r('#126482',esquerda,py,faixa,48);
+        r('#135f80',esquerda+faixa*.15,py,faixa*.70,48);
+        r('#115b7e',esquerda+faixa*.28,py,faixa*.44,48);
+        r('#1a708a',esquerda+faixa+115,py,(2600-faixa)*.48,48);
       }
-      if (detalhado) {
-        r('#8bd2c832', wx-4, wy+36, 25,3);
-        r('#73cecc4d', wx+42,wy-5,33,2);
+    }
+    for (let py=Math.floor((y-136)/136)*136;py<y+h;py+=136) {
+      for (let px=Math.floor((x-310)/168)*168;px<x+w;px+=168) {
+        const n = ruido(px,py);
+        const wx=px+ruido(px,py,13)*134, wy=py+ruido(px,py,7)*110;
+        if (n>.35) r('#60bdbc40',wx,wy,35+n*83,7);
+        if (n<.18) {
+          r('#7fddcd96',wx+28,wy+4,58,6);
+          r('#8cd7c99c',wx+5,wy+15,26,5);
+          if (n<.07 && wy>805) meta.reflexos.push({x:wx, y:wy+6, w:66});
+        }
+        if (detalhado) {
+          r('#8bd2c832', wx-4, wy+36, 25,3);
+          r('#73cecc4d', wx+42,wy-5,33,2);
+        }
       }
     }
   }
@@ -232,8 +241,10 @@ export function pintarArquipelago(ctx, cidade, vista, meta, detalhado, noite) {
     const costa = px => 485 + 91*Math.sin(px/697)+48*Math.sin(px/338)+32*Math.cos(px/153);
     for (let px=Math.floor(x/64)*64;px<x+w;px+=64) {
       const py=arred(costa(px),16);
-      r('#1a8c96', px, py-180, 64, 320);
-      r('#54c0af', px, py-180, 64, 282);
+      if (!interior) {
+        r('#1a8c96', px, py-180, 64, 320);
+        r('#54c0af', px, py-180, 64, 282);
+      }
       r('#28555a', px, py-180, 64, 250);
       r('#286454', px, py-195, 64, 222);
     }
@@ -244,6 +255,13 @@ export function pintarArquipelago(ctx, cidade, vista, meta, detalhado, noite) {
         arvore(px+n*83,py,48+60*n+(j===-1?27:0),j<1?1:n>.91?2:0,true);
       }
     }
+  }
+
+  if (interior) {
+    pintarInterior(ctx, cidade, ilhas, vista, meta, interior, {
+      r, arvore, canteiro, luz, mancha, ruido, visivel, trilha, detalhado
+    });
+    return;
   }
 
   function cascata(cx, inicio, fim, largura, seed) {
@@ -600,8 +618,9 @@ export function animarArquipelago(ctx, cidade, vista, camadas, t, navegar) {
       ctx.fillRect(q.x+(j%2 ? 38 : -17)-f*32,q.y+q.h+39+f*48,q.w*.7+f*49,7);
     }
   }
-  // Gaivotas sobre a água, sem interferir nas áreas de seleção das sedes.
   if (!navegar) return;
+  if (bioma(cidade)) return animarInterior(ctx, cidade, vista, t, bioma(cidade));
+  // Gaivotas sobre a água, sem interferir nas áreas de seleção das sedes.
   for (const rota of arquipelago(cidade).rotas) {
     if (!visivel(vista,rota.x,rota.y,1260,270)) continue;
     const fase = t/21300+rota.id*.87;

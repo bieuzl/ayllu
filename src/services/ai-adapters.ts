@@ -4,6 +4,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { sanitizarTexto } from '../logging/logger.js';
 import { validarCwdProjetoSeguro } from '../security/pathGuard.js';
 import type { criarExecutorCli } from './cli-runner.js';
+import { configurarPonteMcp, filtrarSaidaPonte, type PonteMcpCli } from './mcp-cli.js';
 
 export type EventoCli = { tipo: 'comando' | 'stdout' | 'stderr' | 'resposta'; texto: string };
 
@@ -18,10 +19,9 @@ interface ConfiguracaoAdaptador {
   cliId?: string;
   comando?: string;
   args?: readonly string[];
-  mcpsAtivos?: readonly object[];
+  ponteMcp?: PonteMcpCli;
   conversa?: boolean;
   parecer?: boolean;
-  permissoesForcadas?: string;
   respostaEstruturadaDecodificada?: boolean;
   proxyPrune?: Awaited<ReturnType<ReturnType<typeof criarServicoPrune>['rotear']>>;
   escopoPrune?: EscopoPrune;
@@ -77,17 +77,17 @@ export function baseApiCompativel(adapter: 'openai' | 'anthropic', url?: string)
 }
 
 interface RespostaComErro {
-  error?: { message?: string };
+  error?: string | { message?: string };
 }
 
 interface RespostaGemini extends RespostaComErro {
   candidates?: { content?: { parts?: { text?: string }[] } }[];
-  usageMetadata?: { totalTokenCount?: number };
+  usageMetadata?: { totalTokenCount?: number; promptTokenCount?: number; candidatesTokenCount?: number };
 }
 
 interface RespostaOpenAI extends RespostaComErro {
   choices?: { message?: { content?: string } }[];
-  usage?: { total_tokens?: number };
+  usage?: { total_tokens?: number; prompt_tokens?: number; completion_tokens?: number };
 }
 
 interface RespostaAnthropic extends RespostaComErro {
@@ -95,7 +95,7 @@ interface RespostaAnthropic extends RespostaComErro {
   usage?: { input_tokens?: number; output_tokens?: number };
 }
 
-interface RespostaOllama {
+interface RespostaOllama extends RespostaComErro {
   response?: string;
   eval_count?: number;
   prompt_eval_count?: number;
@@ -170,14 +170,59 @@ function limiteHttp(r: Response) {
   return new Limite(Number.isFinite(segundos) ? Math.max(1, segundos / 60) : null, undefined, 429);
 }
 
-function totalTokens(uso: { total_tokens?: number; input_tokens?: number; output_tokens?: number } | undefined) {
-  const total = uso?.total_tokens ?? (uso?.input_tokens != null && uso.output_tokens != null
-    ? uso.input_tokens + uso.output_tokens : undefined);
-  return Number.isSafeInteger(total) && total! >= 0 ? total : undefined;
+function contagem(valor: number | undefined): valor is number {
+  return valor !== undefined && Number.isSafeInteger(valor) && valor >= 0;
+}
+
+interface UsoTokens {
+  total_tokens?: number;
+  input_tokens?: number;
+  output_tokens?: number;
+}
+
+function totalTokens(uso?: UsoTokens) {
+  if (contagem(uso?.total_tokens)) return uso.total_tokens;
+  if (!contagem(uso?.input_tokens) || !contagem(uso?.output_tokens)) return;
+  const soma = uso.input_tokens + uso.output_tokens;
+  return contagem(soma) ? soma : undefined;
 }
 
 function registrarConsumo(texto: string, tokens: number | undefined, estimativa: number) {
   return tokens == null ? { texto, tokens: estimativa, estimado: true } : { texto, tokens };
+}
+
+async function lerRespostaHttp<T extends RespostaComErro>(r: Response, provedor: string) {
+  if (r.status === 429) throw limiteHttp(r);
+  const corpo = await r.json().catch((erro: unknown) => {
+    if (!(erro instanceof SyntaxError)) throw erro;
+    return null;
+  }) as T | null;
+  if (!r.ok || corpo?.error != null) {
+    const mensagem = typeof corpo?.error === 'string' ? corpo.error : corpo?.error?.message;
+    const detalhe = typeof mensagem === 'string' ? sanitizarTexto(stripVTControlCharacters(mensagem)).slice(0, 500) : '';
+    throw new Error(`${provedor} HTTP ${r.status}${detalhe ? ': ' + detalhe : ' · falha do provedor'}`);
+  }
+  if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) {
+    throw new Error(`${provedor} retornou uma resposta inválida.`);
+  }
+  return corpo;
+}
+
+function juntarTexto(partes?: { text?: string }[]) {
+  return Array.isArray(partes) ? partes.map(p => typeof p?.text === 'string' ? p.text : '').join('') : '';
+}
+
+function respostaHttp(provedor: string, texto: string | undefined, prompt: string, sistema?: string, uso?: UsoTokens) {
+  if (typeof texto !== 'string' || !texto.trim()) throw new Error(`${provedor} não retornou uma resposta de texto.`);
+  const medido = totalTokens(uso);
+  if (medido !== undefined) return { texto, tokens: medido };
+
+  // Quando só uma das contagens é válida, estime apenas o trecho que falta.
+  const entrada = prompt.length + (sistema?.length ?? 0);
+  const estimativa = Math.ceil((entrada + texto.length) / 4);
+  const parcial = contagem(uso?.input_tokens) ? uso.input_tokens + Math.ceil(texto.length / 4)
+    : contagem(uso?.output_tokens) ? Math.ceil(entrada / 4) + uso.output_tokens : estimativa;
+  return { texto, tokens: contagem(parcial) ? parcial : estimativa, estimado: true };
 }
 
 function headersPrune(proxy: ConfiguracaoAdaptador['proxyPrune']) {
@@ -207,10 +252,12 @@ const adaptadoresHttp: Record<'gemini' | 'openai' | 'anthropic' | 'ollama', Adap
       method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave },
       body: JSON.stringify(body), signal: sig
     });
-    if (r.status === 429) throw limiteHttp(r);
-    const j = await r.json().catch(() => ({})) as RespostaGemini;
-    if (!r.ok) throw new Error(j?.error?.message ? `Gemini (${r.status}): ${j.error.message}` : `Gemini HTTP ${r.status}`);
-    return registrarConsumo(j.candidates?.[0]?.content?.parts?.map(x => x.text).join('') ?? '', j.usageMetadata?.totalTokenCount, Math.ceil(p.length / 4));
+    const j = await lerRespostaHttp<RespostaGemini>(r, 'Gemini');
+    return respostaHttp('Gemini', juntarTexto(j.candidates?.[0]?.content?.parts), p, ef.promptSistema, {
+      total_tokens: j.usageMetadata?.totalTokenCount,
+      input_tokens: j.usageMetadata?.promptTokenCount,
+      output_tokens: j.usageMetadata?.candidatesTokenCount
+    });
   },
   async openai(p, sig, ef) {
     const chave = String(ef.apiKey || (ef.chaveEnv ? process.env[ef.chaveEnv] : '') || '').trim();
@@ -223,10 +270,12 @@ const adaptadoresHttp: Record<'gemini' | 'openai' | 'anthropic' | 'ollama', Adap
       body: JSON.stringify({ model: ef.modelo || 'gpt-4o-mini', messages: msgs, temperature: Number(ef.temperatura ?? 0.3), max_tokens: Number(ef.maxTokens ?? 4096) }),
       signal: sig
     });
-    if (r.status === 429) throw limiteHttp(r);
-    const j = await r.json().catch(() => ({})) as RespostaOpenAI;
-    if (!r.ok) throw new Error(j?.error?.message ? `OpenAI (${r.status}): ${j.error.message}` : `OpenAI HTTP ${r.status}`);
-    return registrarConsumo(j.choices?.[0]?.message?.content ?? '', j.usage?.total_tokens, Math.ceil(p.length / 4));
+    const j = await lerRespostaHttp<RespostaOpenAI>(r, 'OpenAI');
+    return respostaHttp('OpenAI', j.choices?.[0]?.message?.content, p, ef.promptSistema, {
+      total_tokens: j.usage?.total_tokens,
+      input_tokens: j.usage?.prompt_tokens,
+      output_tokens: j.usage?.completion_tokens
+    });
   },
   async anthropic(p, sig, ef) {
     const chave = String(ef.apiKey || (ef.chaveEnv ? process.env[ef.chaveEnv] : '') || '').trim();
@@ -246,11 +295,8 @@ const adaptadoresHttp: Record<'gemini' | 'openai' | 'anthropic' | 'ollama', Adap
         ...headersPrune(ef.proxyPrune) },
       body: JSON.stringify(body), signal: sig
     });
-    if (r.status === 429) throw limiteHttp(r);
-    const j = await r.json().catch(() => ({})) as RespostaAnthropic;
-    if (!r.ok) throw new Error(j?.error?.message ? `Anthropic (${r.status}): ${j.error.message}` : `Anthropic HTTP ${r.status}`);
-    const txt = (j.content || []).map(x => x.text || '').join('');
-    return registrarConsumo(txt, totalTokens(j.usage), Math.ceil(p.length / 4));
+    const j = await lerRespostaHttp<RespostaAnthropic>(r, 'Anthropic');
+    return respostaHttp('Anthropic', juntarTexto(j.content), p, ef.promptSistema, j.usage);
   },
   async ollama(p, sig, ef) {
     const body = {
@@ -261,10 +307,10 @@ const adaptadoresHttp: Record<'gemini' | 'openai' | 'anthropic' | 'ollama', Adap
     const r = await fetch((ef.url || 'http://localhost:11434').replace(/\/+$/, '') + '/api/generate', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: sig
     });
-    if (r.status === 429) throw limiteHttp(r);
-    if (!r.ok) throw new Error('Ollama HTTP ' + r.status);
-    const j = await r.json() as RespostaOllama;
-    return { texto: j.response ?? '', tokens: (j.eval_count || 0) + (j.prompt_eval_count || 0) };
+    const j = await lerRespostaHttp<RespostaOllama>(r, 'Ollama');
+    return respostaHttp('Ollama', j.response, p, ef.promptSistema, {
+      input_tokens: j.prompt_eval_count, output_tokens: j.eval_count
+    });
   },
 };
 
@@ -291,8 +337,7 @@ export function criarAdaptadoresIa({
 
   function montarComandoFinalCli(ef: ConfiguracaoAdaptador, promptFull: string, cli: ReturnType<typeof resolverCli>) {
     const { bin, profile, pref, ac } = cli;
-    const permConfig = (pref.permissoes && pref.permissoes !== 'herdar') ? pref.permissoes : (ac.permissoesPadrao || 'ask');
-    const permEfetiva = ef.permissoesForcadas || permConfig;
+    const permEfetiva = (pref.permissoes && pref.permissoes !== 'herdar') ? pref.permissoes : (ac.permissoesPadrao || 'ask');
     const codex = profile?.id === 'codex';
     const codexChat = codex && ef.conversa === true;
     const agy = profile?.id === 'agy';
@@ -315,7 +360,6 @@ export function criarAdaptadoresIa({
     // Evita duplicar subcomando (ex.: kiro-cli "chat" em full_access + promptFlag "chat")
     const managed = [...permFlags, ...modelFlags, ...effortFlags, ...extraArgs];
     const pfLimpo = promptFlags.filter(f => !(f === 'chat' && managed.includes('chat')));
-    const finalArgs = [...managed, ...pfLimpo, ...chatFlags, codex ? '-' : promptFull];
 
     const permEnv = profile?.permissionEnv?.[permEfetiva] || {};
     const finalEnv = { ...executorCli.montarEnvCli(), ...permEnv, ...(pref.env || {}) };
@@ -341,7 +385,12 @@ export function criarAdaptadoresIa({
       finalEnv.PRUNE_STATS = pruneEnv.PRUNE_STATS;
       finalEnv.PRUNE_STATS_PATH = pruneEnv.PRUNE_STATS_PATH;
     }
-    if (ef.mcpsAtivos?.length) finalEnv.AYLLU_MCPS_JSON = JSON.stringify(ef.mcpsAtivos);
+    const ponte = ef.conversa || ef.parecer ? undefined : ef.ponteMcp;
+    const flagsMcp = configurarPonteMcp(profile?.id, ponte, extraArgs, finalEnv);
+    // Codex aceita --ignore-user-config após exec; Claude consome --mcp-config
+    // até a próxima opção. Delimite a mensagem para que ela nunca vire uma opção.
+    const finalArgs = codex ? [...managed, ...pfLimpo, ...chatFlags, ...flagsMcp, '-']
+      : [...managed, ...flagsMcp, ...pfLimpo, ...(flagsMcp.length ? ['--'] : []), promptFull];
 
     const comando = [
       path.basename(bin),
@@ -351,6 +400,7 @@ export function criarAdaptadoresIa({
       ...(extraArgs.length || !profile ? ['<opções configuradas>'] : []),
       ...(profile ? pfLimpo : []),
       ...chatFlags,
+      ...(flagsMcp.length ? ['<MCP Ayllu>'] : []),
       codex ? '- [prompt via stdin]' : '<prompt>'
     ].join(' ');
     return { finalArgs, finalEnv, comando };
@@ -426,19 +476,23 @@ export function criarAdaptadoresIa({
       let encerramento: Promise<void> | undefined;
       const matar = () => { encerramento = executorCli.pararProcesso(c); };
       sig?.addEventListener('abort', matar, { once: true });
-      c.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      const saida = filtrarSaidaPonte(finalEnv.AYLLU_MCP_TOKEN, chunk => {
         if (!decodificarStdout) publicarStdout(chunk);
         if (!estruturado) { acrescentarResposta(chunk); return; }
         const linhas = (pendente + chunk).split('\n');
         pendente = (linhas.pop() || '').slice(-limiteResposta);
         for (const linha of linhas) if (linha.trim()) lerEvento(linha, '\n');
       });
-      c.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+      const erros = filtrarSaidaPonte(finalEnv.AYLLU_MCP_TOKEN, chunk => {
         stderr = (stderr + chunk).slice(-8000);
         ef.observar?.({ tipo: 'stderr', texto: sanitizarTexto(stripVTControlCharacters(chunk)) });
       });
+      c.stdout.setEncoding('utf8').on('data', saida);
+      c.stderr.setEncoding('utf8').on('data', erros);
       c.once('error', err => { erroSpawn = err; });
       c.on('close', async (code, signal) => {
+        saida('');
+        erros('');
         sig?.removeEventListener('abort', matar);
         if (pendente.trim()) lerEvento(pendente);
         if (sig?.aborted) {

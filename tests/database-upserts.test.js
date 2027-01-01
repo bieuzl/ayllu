@@ -150,7 +150,14 @@ test('restaura os segredos mascarados pelo ID, inclusive de entidades soft-delet
   banco.salvarConfigCompleta({ contas: cfg.contas, projetos: [] });
   assert.deepEqual(banco.carregarConfigCompleta().integracoes, {});
   const restaurado = banco.importarConfigBackup(exportado);
-  assert.deepEqual(restaurado, snapshot);
+  assert.deepEqual(restaurado, { ...snapshot, mcps: snapshot.mcps.map(m => ({
+    ...m, ativo: false, ferramentas: [], permissoes: {}
+  })) });
+  const outro = banco.importarConfigBackup({ mcps: [{ ...exportado.mcps[0], comando: 'outro', ativo: true,
+    ferramentas: [{ name: 'teste' }], permissoes: { teste: 'permitir' } }] });
+  assert.equal(outro.mcps[0].env.OPENAI_API_KEY, '');
+  assert.equal(outro.mcps[0].ativo, false);
+  assert.deepEqual(outro.mcps[0].permissoes, {});
   assert.equal(linha(db, 'agents', 'alpha_ag').uuid, uuidAgente);
   assert.doesNotMatch(JSON.stringify(fila(db)), /segredo-(conta|agente|github|env)/);
 

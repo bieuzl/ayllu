@@ -4,7 +4,7 @@ import path from 'node:path';
 import { estaDentroDeSeguro, obterRaizesSensiveisSistema } from '../security/pathGuard.js';
 import { criarCofreSegredos } from '../security/secretVault.js';
 
-function resolverDiretorioDados(root: string, homeDir: string) {
+export function resolverDiretorioDados(root: string, homeDir: string = process.env.HOME || process.env.USERPROFILE || os.homedir() || '') {
   if (process.env.AYLLU_DATA_DIR) {
     const d = path.resolve(process.env.AYLLU_DATA_DIR);
     fs.mkdirSync(d, { recursive: true });
@@ -24,9 +24,8 @@ function resolverDiretorioDados(root: string, homeDir: string) {
   return baseOs;
 }
 
-export function prepararArmazenamento(root: string) {
+export function prepararArmazenamento(root: string, dataDir = resolverDiretorioDados(root)) {
   const homeDir = process.env.HOME || process.env.USERPROFILE || os.homedir() || '';
-  const dataDir = resolverDiretorioDados(root, homeDir);
   const cfgPath = path.join(dataDir, 'config.json');
   const publicDir = path.join(root, 'public');
   const raizesBloqueadasProjeto = obterRaizesSensiveisSistema([dataDir]);

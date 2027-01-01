@@ -107,11 +107,6 @@ function resolverRealpathComAncestral(candidateAbs: string): { ok: boolean; real
     segmentosPendentes.unshift(seg);
 
     try {
-      const lstPai = fs.lstatSync(pai);
-      if (lstPai.isSymbolicLink()) {
-        const realPai = fs.realpathSync(pai);
-        return { ok: true, realPath: path.join(realPai, ...segmentosPendentes) };
-      }
       const realPai = fs.realpathSync(pai);
       return { ok: true, realPath: path.join(realPai, ...segmentosPendentes) };
     } catch {

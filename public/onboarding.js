@@ -1,5 +1,5 @@
 import { aiIcon } from './ai-icons.js';
-export function criarOnboarding({ $, enviar, vincularSeletorPasta, conectarCli, focarProjeto }) {
+export function criarOnboarding({ apresentarConta, $, enviar, usaTerminal, vincularSeletorPasta, conectarCli, focarProjeto }) {
   const modal = $('modal-onboarding');
   const form = $('onboarding-form');
   const erro = $('onboarding-erro');
@@ -81,8 +81,10 @@ export function criarOnboarding({ $, enviar, vincularSeletorPasta, conectarCli, 
 
     $('onboarding-atual').textContent = projeto?.nome || '';
     $('onboarding-local').textContent = projeto?.pasta || '';
-    pergunta.hidden = !ctx.iaConectada || !projeto?.agentes?.length;
-    $('onboarding-pedido-ajuda').textContent = !ctx.iaConectada
+    pergunta.hidden = usaTerminal || !ctx.iaConectada || !projeto?.agentes?.length;
+    $('onboarding-pedido-ajuda').textContent = usaTerminal
+      ? 'Selecione o Diretor ou um especialista na lateral e abra o terminal dele. Você pode conectar uma CLI em Configurações.'
+      : !ctx.iaConectada
       ? 'Você já pode explorar o projeto. Para conversar com a equipe, conecte uma IA em Configurações.'
       : pergunta.hidden ? 'Adicione agentes em Configurações para começar a conversar.'
       : 'Tire dúvidas aqui. Para analisar arquivos, abra o projeto e escolha “Delegar tarefa”.';
@@ -203,7 +205,14 @@ export function criarOnboarding({ $, enviar, vincularSeletorPasta, conectarCli, 
     if (!inicializado) {
       inicializado = true;
       if (ctx.estado === 'pendente' || (ctx.estado === null && !ctx.projetos.length && !ctx.contas.length)) {
-        abrir(ctx.estado === 'pendente');
+        const abertura = $('abertura');
+        const iniciar = (daAbertura = false) => {
+          const prosseguir = () => abrir(ctx.estado === 'pendente');
+          if (apresentarConta && ctx.estado == null && !ctx.projetos.length) apresentarConta(prosseguir, { daAbertura });
+          else prosseguir();
+        };
+        if (abertura.open) abertura.addEventListener('close', () => iniciar(true), { once: true });
+        else iniciar(false);
       }
     }
     if (modal.open) renderizar();

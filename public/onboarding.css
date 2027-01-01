@@ -62,12 +62,12 @@
 }
 #modal-onboarding .cfg-btn:not(.cfg-btn-primary):enabled:hover { background: #303133; }
 #modal-onboarding .cfg-btn-primary {
-  background: var(--work-text);
+  background: var(--work-accent);
   border-color: transparent;
   color: #161719;
   font-weight: 600;
 }
-#modal-onboarding .cfg-btn-primary:enabled:hover { background: white; }
+#modal-onboarding .cfg-btn-primary:enabled:hover { background: #ffd199; }
 #modal-onboarding button:disabled { opacity: .55; }
 #onboarding-usar-projeto:not([hidden]) {
   width: 100%;

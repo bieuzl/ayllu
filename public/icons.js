@@ -2,6 +2,8 @@
 // Traço uniforme 1.6px, zero emojis, mesma família geométrica em todo o produto.
 
 const PATHS = {
+  star: '<path stroke-linejoin="round" d="M8 1.5 10 6 15 6.5 11.4 10 12.3 14.5 8 12.2 3.7 14.5 4.6 10 1 6.5 6 6Z"/>',
+  archive: '<path d="M1.5 2h13v3h-13zM3 5v9h10V5M6.5 8h3"/>',
   building: '<path d="M2.5 14h11"/><path d="M4 14V3.5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1V14"/><path d="M6.2 5.5h1.2M8.6 5.5h1.2M6.2 8h1.2M8.6 8h1.2M6.8 14v-2.8h2.4V14"/>',
   map: '<path d="M1.8 3.8 5.8 2.2l4.4 1.8 4-1.6v9.8l-4 1.6-4.4-1.8-4 1.6V3.8Z"/><path d="M5.8 2.2v9.8M10.2 4v9.8"/>',
   sliders: '<path d="M2.4 4.8h1.5M7.1 4.8h6.5M2.4 11.2h6.5M12.1 11.2h1.5"/><circle cx="5.5" cy="4.8" r="1.6"/><circle cx="10.5" cy="11.2" r="1.6"/>',

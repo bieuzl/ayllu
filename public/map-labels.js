@@ -1,3 +1,19 @@
+// Preserve o final de nomes com o mesmo prefixo, inclusive sufixos com emoji.
+// O CSS encurta só o início quando falta espaço e mantém o texto completo no DOM.
+const grafemas = new Intl.Segmenter();
+export function exibirNomeProjeto(el, nome) {
+  if (el.textContent === nome) return;
+  const partes = Array.from(grafemas.segment(nome));
+  if (partes.length <= 7) {
+    el.textContent = nome;
+    return;
+  }
+  const corte = partes.at(-7).index;
+  const inicio = document.createElement('span');
+  inicio.textContent = nome.slice(0, corte);
+  el.replaceChildren(inicio, nome.slice(corte));
+}
+
 // As coordenadas vêm do canvas. Os botões mantêm a tipografia em pixels de tela.
 export function criarRotulosMapa(camada, visitar) {
   const botoes = new Map();
@@ -37,7 +53,7 @@ export function criarRotulosMapa(camada, visitar) {
       const estado = atividade(p);
       botao.lastElementChild.textContent = estado;
       botao.lastElementChild.hidden = !panorama;
-      botao.firstElementChild.textContent = p.nome;
+      exibirNomeProjeto(botao.firstElementChild, p.nome);
       botao.title = [p.nome, estado].filter(Boolean).join(' · ');
       botao.setAttribute('aria-label', (en ? 'Go to ' : 'Ir para ') + botao.title);
       if (p.id === ativo) botao.setAttribute('aria-current', 'true');

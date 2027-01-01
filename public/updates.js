@@ -108,7 +108,11 @@ export function criarInterfaceAtualizacoes(fetchApi) {
     if (estado?.update?.version !== status.update?.version) feedback(erroBanner);
     notificacoesRecebidas++;
     estado = status;
+    erroVerificacao = status.error ? (t[status.error] ?? t.checkFailed) : '';
     renderizar();
+    window.dispatchEvent(new CustomEvent('ayllu:update-status', {
+      detail: { ...estado, updateAvailable: Boolean(estado?.updateAvailable ?? estado?.update) }
+    }));
   }
 
   async function requisitar(rota, opcoes = {}) {

@@ -22,6 +22,15 @@ npm start
 npm run electron:dev
 ```
 
+## Testes de regressão
+
+- `npm test` compila o app e verifica o núcleo, filas, uso de IA, inspeções e salas.
+- `npm run test:ui` cobre o navegador, o teclado e a análise de acessibilidade com axe-core. Use `npx playwright install chromium` uma vez ou defina `AYLLU_PLAYWRIGHT_CHANNEL=chrome` para usar o Chrome instalado.
+- `npm run test:electron` abre perfis temporários em série, inclusive para os pares de anfitrião e convidado. As combinações de código, inspeção, coordenação e delegação rodam em sala direta e com servidor local. Confira os casos pulados em cada plataforma. A bateria completa de desktop requer macOS.
+- `npm run test:mcp-local` depende das CLIs Codex e Claude instaladas. As respostas vêm de servidores locais de teste.
+
+Com Prune disponível, prefixe os comandos com `prune run --keep-failure-log --`. Para a suíte principal use `prune run --keep-failure-log -- npm --silent test`.
+
 ## Diretrizes de código e PRs
 
 1. **Compatibilidade Windows & macOS:** use sempre `path.join` / `path.resolve`, `path.delimiter`, e os helpers `execFileSeguro` / `spawnSeguro` em `server.js` (nunca `shell: true`).

@@ -95,6 +95,9 @@ export async function consultarAtualizacoes(currentVersion: string, {
     });
     if (!response.ok) {
       await response.body?.cancel();
+      if (response.status === 404) {
+        return { status: 200 as const, payload: { currentVersion, updateAvailable: false }, release: null };
+      }
       return falha(response.status === 403 || response.status === 429 ? 'rateLimit' : 'githubUnavailable');
     }
 

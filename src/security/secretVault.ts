@@ -39,17 +39,18 @@ function validarChaveHex32Bytes(hex: string | undefined): Buffer | null {
 function carregarOuCriarChaveFallbackLocal(dataDir: string): Buffer {
   fs.mkdirSync(dataDir, { recursive: true });
   const keyPath = path.join(dataDir, 'vault.key');
-  if (fs.existsSync(keyPath)) {
-    try {
-      const conteudo = fs.readFileSync(keyPath, 'utf8').trim();
-      const buf = validarChaveHex32Bytes(conteudo);
-      if (buf) return buf;
-    } catch {
-      // Regenera se corrompido
-    }
+  const existe = fs.lstatSync(keyPath, { throwIfNoEntry: false });
+  if (existe) {
+    if (!existe.isFile()) throw new Error('Arquivo de chave local inválido.');
+    const buf = validarChaveHex32Bytes(fs.readFileSync(keyPath, 'utf8'));
+    if (!buf) throw new Error('Chave local inválida. Restaure o cofre original antes de continuar.');
+    return buf;
+  }
+  if (fs.existsSync(path.join(dataDir, 'vault.key.enc'))) {
+    throw new Error('Perfil protegido pelo aplicativo desktop. Abra o Ayllu no perfil original.');
   }
   const novaChave = crypto.randomBytes(32);
-  fs.writeFileSync(keyPath, novaChave.toString('hex') + '\n', { mode: 0o600 });
+  fs.writeFileSync(keyPath, novaChave.toString('hex') + '\n', { mode: 0o600, flag: 'wx' });
   try { fs.chmodSync(keyPath, 0o600); } catch {}
   return novaChave;
 }

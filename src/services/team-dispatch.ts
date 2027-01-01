@@ -25,7 +25,8 @@ interface DependenciasDespacho {
     agente: AgenteRuntime,
     tarefa: string,
     remetenteNome: string,
-    remetenteId?: string
+    remetenteId?: string,
+    sinalEscolha?: AbortSignal
   ) => Promise<{ texto: string; motor: string }>;
   registrarUsoTerminal?: (projetoId: string, agenteId: string, sessaoId: string, dados: unknown) => void;
   listarMemorias?: (projetoId: string, consulta?: string) => MemoriaResumo[];
@@ -422,7 +423,7 @@ export function criarDespachoEquipe({
           nome: a.nome,
           papel: a.especializacao || a.papel,
           sala: rt.SALAS?.[a.sala]?.nome || a.sala,
-          motor: CONTAS[a.conta]?.nome || CONTAS[a.conta]?.cliId || 'Padrão do projeto',
+          motor: CONTAS[a.conta]?.nome || CONTAS[a.conta]?.cliId || 'Escolha automática se houver uma única IA',
           estado: a.estado
         }));
       return responder(res, 200, { ok: true, agentes });
@@ -529,7 +530,9 @@ export function criarDespachoEquipe({
         const remetente = remetenteId ? rt.A?.[remetenteId] : Object.values(rt.A).find(a => a.papel === 'lider');
         const remetenteNome = remetente?.nome || 'Diretor Executivo';
         const sala = rt.SALAS?.[agente.sala]?.nome || agente.sala || 'Escritório';
-        const resultado = await delegarParaAgente(rt, agente, tarefa, remetenteNome, remetente?.id || remetenteId);
+        const escolha = new AbortController();
+        res.once('close', () => { if (!res.writableEnded) escolha.abort(); });
+        const resultado = await delegarParaAgente(rt, agente, tarefa, remetenteNome, remetente?.id || remetenteId, escolha.signal);
         return responder(res, 200, {
           ok: true,
           agenteId: agente.id,

@@ -231,12 +231,15 @@ describe('Schemas Zod e regressões do servidor', () => {
       executarGit('add', 'prova.txt');
       executarGit('-c', 'user.name=Ayllu QA', '-c', 'user.email=qa@ayllu.local', '-c', 'commit.gpgsign=false', 'commit', '-qm', conteudo);
     }
+    const commit = executarGit('rev-parse', '--short', 'HEAD').trim();
+    assert.equal((await git('reverterCheckpoint')).ok, false);
+    assert.equal((await git('reverterCheckpoint', { commit: '0000000' })).ok, false);
     const lock = path.join(gitDir, 'index.lock');
     fs.writeFileSync(lock, '');
-    assert.equal((await git('reverterCheckpoint')).ok, false);
+    assert.equal((await git('reverterCheckpoint', { commit })).ok, false);
     assert.equal(fs.readFileSync(path.join(pasta, 'prova.txt'), 'utf8'), 'alterado');
     fs.unlinkSync(lock);
-    assert.equal((await git('reverterCheckpoint')).ok, true);
+    assert.equal((await git('reverterCheckpoint', { commit })).ok, true);
     assert.equal(fs.readFileSync(path.join(pasta, 'prova.txt'), 'utf8'), 'base');
 
     for (const [t, resposta] of [['listarNotasMd', 'listaNotasMd'], ['lerNotaMd', 'notaMdConteudo'], ['salvarNotaMd', 'notaMdSalva']]) {
@@ -261,29 +264,7 @@ describe('Schemas Zod e regressões do servidor', () => {
     assert.deepEqual(terminal, { t: 'terminalSaida', sessaoId: 'terminal-teste', tipo: 'done', codigo: 1 });
   });
 
-  it('WebSocket separa Chat de Tarefa e transmite stdout, stderr e resposta antes do exit', { timeout: 12000 }, async t => {
-    const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ayllu-chat-projeto-'));
-    t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
-    const continuar = path.join(tmpDir, 'continuar-chat');
-    const script = path.join(tmpDir, 'cli-chat.cjs');
-    fs.writeFileSync(script, `
-      const fs = require('node:fs');
-      process.stdin.resume();
-      process.stdin.on('end', () => {
-        if (process.argv.at(-1).endsWith('Falha de teste?')) {
-          process.stderr.write('401 Unauthorized: autenticação expirada\\n');
-          process.exitCode = 7;
-          return;
-        }
-        process.stdout.write('Sou a ');
-        process.stderr.write('CLI em execução\\n');
-        const timer = setInterval(() => {
-          if (!fs.existsSync(process.argv[2])) return;
-          clearInterval(timer);
-          process.stdout.write('IA do teste.');
-        }, 20);
-      });
-    `);
+  async function abrirCliente(t) {
     const ws = new WebSocket(
       `ws://127.0.0.1:${porta}`,
       [WS_SUBPROTOCOL_APP, `${WS_SUBPROTOCOL_TOKEN_PREFIX}${sessionToken}`],
@@ -307,6 +288,33 @@ describe('Schemas Zod e regressões do servidor', () => {
         throw new Error(`Resposta inesperada para ${dados.t} (${dados.modo || ''} ${dados.texto || ''}): ${JSON.stringify(ultimos)}`, { cause: erro });
       }
     }
+    return { ws, eventos, pedir };
+  }
+
+  it('WebSocket separa Chat de Tarefa e transmite stdout, stderr e resposta antes do exit', { timeout: 12000 }, async t => {
+    const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ayllu-chat-projeto-'));
+    t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
+    const continuar = path.join(tmpDir, 'continuar-chat');
+    const script = path.join(tmpDir, 'cli-chat.cjs');
+    fs.writeFileSync(script, `
+      const fs = require('node:fs');
+      process.stdin.resume();
+      process.stdin.on('end', () => {
+        if (process.argv.at(-1).endsWith('Falha de teste?')) {
+          process.stderr.write('401 Unauthorized: autenticação expirada\\n');
+          process.exitCode = 7;
+          return;
+        }
+        process.stdout.write('Sou a ');
+        process.stderr.write('CLI em execução\\n');
+        const timer = setInterval(() => {
+          if (!fs.existsSync(process.argv[2])) return;
+          clearInterval(timer);
+          process.stdout.write('IA do teste.');
+        }, 20);
+      });
+    `);
+    const { ws, eventos, pedir } = await abrirCliente(t);
     const conta = { id: 'A', adapter: 'cli', nome: 'CLI de teste', comando: process.execPath, args: [script, continuar, 'argumento-privado'] };
     assert.equal((await pedir({ t: 'salvarContasIa', contas: [conta] }, msg => msg.t === 'contasIaAtualizadas')).ok, true);
     assert.equal(eventos.findLast(msg => msg.t === 'snap').configCompleta.orquestracao.revisaoPadrao, false);
@@ -328,6 +336,16 @@ describe('Schemas Zod e regressões do servidor', () => {
     const parcial = await pedir(pedido, msg => msg.t === 'execucaoIa' && msg.tipo === 'resposta');
     assert.equal(parcial.texto, 'Sou a ');
     assert.equal(parcial.agente, 'Diretor Geral');
+    const auditar = (id = projetoId) => pedir({ t: 'listarAuditoria', projetoId: id, requestId: 'auditoria-teste' },
+      msg => msg.t === 'auditoriaAgentes' && msg.requestId === 'auditoria-teste');
+    const ativa = await auditar();
+    assert.equal(ativa.execucoes[0].execucaoId, parcial.execucaoId);
+    assert.equal(ativa.execucoes[0].estado, 'executando');
+    assert.equal(ativa.execucoes[0].tipo, 'conversa');
+    assert.equal(ativa.execucoes[0].tokens, null);
+    const ausenteAuditoria = await auditar('inexistente');
+    assert.ok(ausenteAuditoria.erro);
+    assert.deepEqual(ausenteAuditoria.execucoes, []);
     const execucao = msg => msg.t === 'execucaoIa' && msg.execucaoId === parcial.execucaoId;
     assert.equal(eventos.some(msg => execucao(msg) && msg.tipo === 'fim'), false);
     const fim = on(ws, 'message', { signal: AbortSignal.timeout(5000) });
@@ -383,6 +401,9 @@ describe('Schemas Zod e regressões do servidor', () => {
       assert.deepEqual(agentesChamados(tarefa), [
         ...(dados.revisarPrompt ? ['Arquiteto de Prompt'] : []), agenteExecucao, 'Verificador QA'
       ], dados.texto);
+      const inicio = tarefa.find(m => m.t === 'execucaoIa' && m.tipo === 'inicio' && m.agente === agenteExecucao);
+      assert.equal(inicio.delegado, true);
+      assert.equal(inicio.tarefaDelegada, dados.texto);
       verificarRespostaUnica(tarefa);
       assert.match(tarefa.find(entregue).msg, /^Entregue ao Diretor · Concluído em \d+s$/);
     }
@@ -395,5 +416,92 @@ describe('Schemas Zod e regressões do servidor', () => {
     await pedir({ t: 'salvarContasIa', contas: [{ ...conta, comando: 'ayllu-cli-inexistente-teste' }] }, msg => msg.t === 'contasIaAtualizadas');
     const ausente = await pedir(pedido, msg => msg.t === 'log' && msg.tipo === 'chat-erro');
     assert.match(ausente.msg, /ayllu-cli-inexistente-teste.*ENOENT/);
+    const auditoria = await auditar();
+    assert.ok(auditoria.execucoes.some(e => e.motivo === 'revisao' && e.origem === 'Dev Alfa' && e.agente === 'Verificador QA'));
+    assert.ok(auditoria.execucoes.some(e => e.motivo === 'refinamento' && e.agente === 'Arquiteto de Prompt'));
+    assert.ok(auditoria.execucoes.some(e => e.motivo === 'transferencia' && e.origem === 'Maestro de PRs' && e.agente === 'Dev Alfa'));
+    assert.ok(auditoria.execucoes.some(e => e.tipo === 'tarefa' && e.estado === 'ok' && e.estimado && e.tokens > 0));
+    assert.ok(auditoria.execucoes.some(e => e.execucaoId === falha.execucaoId && e.estado === 'erro'));
+    assert.ok(eventos.some(e => e.t === 'auditoriaAlterada' && e.projetoId === projetoId));
+    assert.doesNotMatch(JSON.stringify(auditoria), /401 Unauthorized|argumento-privado|IA do teste|qual seu modelo|Falha de teste/);
+    await pedir({ t: 'removerProjeto', projetoId }, m => m.t === 'resultadoAcao' && m.acao === 'removerProjeto' && m.ok);
+    assert.deepEqual((await auditar()).execucoes, []);
+  });
+
+  it('WebSocket reordena e cancela apenas pedidos pendentes da fila e versão corretas', { timeout: 20000 }, async t => {
+    const { ws, pedir, eventos } = await abrirCliente(t);
+    const outraJanela = await abrirCliente(t);
+    const continuar = path.join(tmpDir, 'liberar-fila');
+    const script = path.join(tmpDir, 'cli-fila.cjs');
+    fs.writeFileSync(script, `
+      const fs = require('node:fs');
+      const atual = process.argv.at(-1).split('\\n').at(-1);
+      process.stdin.resume();
+      process.stdin.on('end', () => {
+        process.stdout.write(atual);
+        if (atual !== 'Primeiro') return;
+        const timer = setInterval(() => {
+          if (fs.existsSync(process.argv[2])) clearInterval(timer);
+        }, 20);
+        setTimeout(() => process.exit(1), 15000).unref();
+      });
+    `);
+    const conta = { id: 'A', adapter: 'cli', nome: 'CLI da fila', comando: process.execPath, args: [script, continuar] };
+    assert.equal((await pedir({ t: 'salvarContasIa', contas: [conta] }, m => m.t === 'contasIaAtualizadas')).ok, true);
+    async function criarProjeto(nome) {
+      const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ayllu-fila-'));
+      t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
+      const resultado = await pedir({ t: 'criarProjetoLote', nome, pasta, porte: 'sede', equipeInicial: 'estrutura' },
+        m => m.t === 'projetoCriado');
+      assert.equal(resultado.ok, true, resultado.erro);
+      return resultado.projetoId;
+    }
+    const projetoId = await criarProjeto('Fila');
+    const outro = await criarProjeto('Outro');
+    const comando = texto => ({ t: 'comando', projetoId, modo: 'chat', texto });
+    const consultar = (id = projetoId, alteracao = {}, solicitar = pedir) => {
+      const requestId = crypto.randomUUID();
+      const t = alteracao.acao ? 'alterarFila' : 'listarFila';
+      return solicitar({ t, projetoId: id, requestId, ...alteracao },
+        m => m.t === 'filaProjeto' && m.requestId === requestId && m.projetoId === id);
+    };
+    await pedir(comando('Primeiro'), m => m.t === 'execucaoIa' && m.tipo === 'resposta');
+    for (const texto of ['Segundo', 'Terceiro', 'Quarto']) ws.send(JSON.stringify(comando(texto)));
+    const inicial = await consultar();
+    assert.equal(inicial.rodando, true);
+    assert.equal(inicial.atual.resumo, 'Primeiro');
+    assert.deepEqual(inicial.pendentes.map(p => p.resumo), ['Segundo', 'Terceiro', 'Quarto']);
+    const [segundo, terceiro, quarto] = inicial.pendentes;
+    assert.equal(new Set([inicial.atual.id, segundo.id, terceiro.id, quarto.id]).size, 4);
+    const cancelar = { acao: 'cancelar', pedidoId: quarto.id, versao: inicial.versao };
+    const alheia = await consultar(outro, { ...cancelar, versao: (await consultar(outro)).versao });
+    assert.ok(alheia.erro);
+    assert.deepEqual(alheia.pendentes, []);
+    assert.ok((await consultar(projetoId, { ...cancelar, pedidoId: inicial.atual.id })).erro);
+
+    const movida = await consultar(projetoId, { acao: 'subir', pedidoId: terceiro.id, versao: inicial.versao });
+    assert.ok(movida.versao > inicial.versao);
+    assert.deepEqual(movida.pendentes.map(p => p.id), [terceiro.id, segundo.id, quarto.id]);
+    const desatualizada = await consultar(projetoId, cancelar, outraJanela.pedir);
+    assert.ok(desatualizada.erro);
+    assert.deepEqual((await consultar()).pendentes, movida.pendentes);
+    const atualizada = await consultar(projetoId, { ...cancelar, versao: movida.versao });
+    assert.deepEqual(atualizada.pendentes.map(p => p.id), [terceiro.id, segundo.id]);
+    assert.equal(atualizada.atual.id, inicial.atual.id);
+    assert.equal(outraJanela.eventos.filter(m => m.t === 'filaProjeto').length, 1, 'A fila só deve chegar à janela solicitante');
+
+    const respostas = () => eventos.filter(m => m.t === 'log' && m.tipo === 'chat-resposta').map(m => m.msg);
+    const mensagens = on(ws, 'message', { signal: AbortSignal.timeout(10000) });
+    fs.writeFileSync(continuar, '');
+    let final;
+    for await (const [raw] of mensagens) {
+      if (JSON.parse(String(raw)).t !== 'snap' || respostas().length < 3) continue;
+      final = await consultar();
+      if (!final.rodando) break;
+    }
+    assert.deepEqual(respostas(), ['Primeiro', 'Terceiro', 'Segundo']);
+    assert.equal(final.rodando, false);
+    assert.equal(final.atual, null);
+    assert.deepEqual(final.pendentes, []);
   });
 });

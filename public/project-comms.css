@@ -13,11 +13,12 @@
   max-height: none;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--glass-border);
-  border-radius: 11px;
-  background: var(--glass-solid);
-  color: var(--tx);
-  box-shadow: var(--glass-shadow-raised);
+  --hud-card: var(--work-sidebar);
+  --hud-hover: var(--work-hover);
+  --hud-border: var(--work-line);
+  --glass-solid: var(--work-raised);
+  --tx: var(--work-text);
+  --mt: var(--work-sub);
 }
 #modal-comunicacao[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
 #modal-comunicacao::backdrop { background: var(--glass-scrim); }
@@ -26,9 +27,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 11px 15px;
+  min-height: 60px;
+  padding: 10px 16px 10px 20px;
   border-bottom: 1px solid var(--hud-border);
-  background: var(--hud-card);
 }
 .equipe-marca {
   flex: none;
@@ -162,8 +163,8 @@
 }
 .equipe-item:hover { background: var(--hud-hover); }
 .equipe-item[aria-current="true"] {
-  border-inline-start-color: var(--focus-ring);
-  background: var(--hud-hover);
+  border-inline-start-color: var(--work-accent);
+  background: #f5bf7418;
 }
 .equipe-item-titulo {
   display: -webkit-box;

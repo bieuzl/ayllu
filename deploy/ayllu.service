@@ -1,0 +1,26 @@
+[Unit]
+Description=Ayllu - execução de agentes do usuário
+After=network.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory=%h/ayllu
+Environment=NODE_ENV=production
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=AYLLU_DATA_DIR=%h/.local/share/ayllu-servidor
+RuntimeDirectory=ayllu
+RuntimeDirectoryMode=0700
+Environment=AYLLU_SOCKET_DIR=%t/ayllu
+UMask=0077
+ExecStart=/usr/bin/env node server.js --servico
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=45
+KillMode=mixed
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target

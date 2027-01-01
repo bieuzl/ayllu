@@ -1,47 +1,40 @@
 /* Lista da equipe e detalhes do agente */
-#painel-esq, #inspetor {
-  --mt: #aaaab0;
-  background: #18191b;
-  border: 1px solid #353638;
-  color: #ebebeb;
-  border-radius: 6px;
-  box-shadow: 0 3px 12px #0002;
-}
-#painel-esq {
-  background: #18191b !important;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
 #painel-esq .painel-head {
-  padding: 10px 10px 6px 14px;
+  padding: 10px 10px 8px 15px;
+  min-height: 46px;
+  justify-content: flex-start;
+  gap: 8px;
   border: 0;
 }
-#painel-esq-titulo { font-size: 14px; }
+#painel-esq-titulo { font-size: 14px; font-weight: 600; letter-spacing: -.015em; }
+#ag-total { font-size: 12px; color: var(--work-sub); font-variant-numeric: tabular-nums; }
+#btn-toggle-esq { margin-left: auto; }
 #esq-busca-box {
   display: grid;
-  grid-template-columns: minmax(0,1fr) 32px;
-  padding: 4px 12px 12px;
-  gap: 6px;
+  grid-template-columns: minmax(0,1fr) 30px;
+  padding: 0 11px 10px;
+  gap: 5px;
   border-bottom: 1px solid #ffffff12;
 }
 #esq-busca-box .busca-wrap-hud {
-  height: 32px;
-  background: #222325;
-  border: 1px solid #ffffff12;
-  border-radius: 4px;
+  height: 30px;
+  background: #ffffff08;
+  border: 1px solid #ffffff14;
+  border-radius: 6px;
 }
-#esq-busca-box .busca-wrap-hud:focus-within, #esq-busca-box .ag-filter:focus-within {
+#esq-busca-box .busca-wrap-hud:focus-within, #esq-busca-box .ag-filter:has(:focus-visible) {
   outline: 1px solid var(--focus-ring);
 }
-#busca::placeholder { color: #a9a9ac; }
+#busca::placeholder { color: var(--work-sub); }
 .ag-filter {
   display: grid;
   place-items: center;
   position: relative;
-  color: #bebec2;
-  border-radius: 4px;
+  color: var(--mt);
+  border-radius: 6px;
 }
 .ag-filter:hover, #ag-limpar-filtro:hover { background: #ffffff0c; color: white; }
+#esq-busca-box:has(#ag-limpar-filtro:not([hidden])) .ag-filter { color: var(--work-accent); }
 #filtros-bar {
   position: absolute;
   inset: 0;
@@ -72,42 +65,50 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#lista-salas { padding: 6px 6px 14px; }
-#lista-salas .grupo-sala { margin-bottom: 6px; }
-#lista-salas .grupo-sala + .grupo-sala { border-top: 1px solid var(--hud-border); }
+#lista-salas { padding: 4px 7px 12px; }
+#lista-salas .grupo-sala { margin-bottom: 5px; }
 #lista-salas .grupo-titulo {
-  position: sticky;
-  top: -6px;
-  z-index: 1;
-  padding: 9px 8px 7px;
-  background: #18191b;
-  color: #b6b6bb;
-  font-size: 12px;
+  position: static;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 10px 5px 5px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mt);
+  font: 500 12px/1.4 var(--font-sans);
   overflow-wrap: anywhere;
+  text-align: left;
+  cursor: pointer;
 }
+#lista-salas .grupo-titulo svg { flex-shrink: 0; color: var(--work-sub); }
+#lista-salas .grupo-titulo:disabled { cursor: default; }
+#lista-salas .grupo-titulo[aria-expanded="false"] svg { transform: rotate(-90deg); }
+#lista-salas .grupo-titulo[aria-expanded="false"] ~ .card-agente { display: none; }
 #lista-salas .grupo-qtd {
   background: transparent;
-  color: #a1a1a6;
+  color: var(--work-sub);
   padding: 0;
-  font: inherit;
-  font-weight: 400;
+  font: 400 11px var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
 #lista-salas .card-agente {
   border: 0;
-  border-radius: 4px;
-  padding: 6px 8px;
+  border-radius: 6px;
+  padding: 5px 10px;
   gap: 10px;
 }
-#lista-salas .card-agente:hover { background: #232426; }
+#lista-salas .card-agente:hover, #lista-salas .grupo-titulo:hover:enabled { background: #ffffff0e; color: white; }
 #lista-salas .card-agente.selecionado {
-  background: #302a20;
-  box-shadow: inset 2px 0 var(--amber-strong);
+  background: #f5bf7418;
+  box-shadow: inset 2px 0 var(--work-accent);
 }
-#lista-salas .selecionado .ag-nome { color: var(--focus-ring); }
+#lista-salas .selecionado .ag-nome { color: #ffdaaa; }
 #painel-esq .card-agente[data-terminal="trabalhando"] .retrato-wrap::after { box-shadow: none; }
 #lista-salas .card-agente[data-terminal="trabalhando"] .ag-linha2 { color: var(--green); }
 #lista-salas .retrato-wrap img, #ins-img { border-radius: 4px; border: 0; }
-#lista-salas .retrato-wrap:where(:not(:has(.mini-energia))) { height: 34px; }
+#lista-salas .retrato-wrap, #lista-salas .retrato-wrap img { width: 30px; height: 30px; }
+#lista-salas .retrato-wrap:has(.mini-energia) { height: 34px; }
 #lista-salas .mini-energia { height: 2px; background: #424346; }
 #lista-salas .ag-nome { font-size: 13px; font-weight: 500; }
 #lista-salas .ag-tempo {
@@ -116,10 +117,12 @@
   font-variant-numeric: tabular-nums;
 }
 #lista-salas [data-estado="trabalhando"] .ag-tempo { color: #98c9ae; }
+#lista-salas [data-tarefa="ativa"] .ag-tempo { color: var(--green); }
+#cli-sessions [data-estado="erro"] .cli-session-dot { background: #f8a596; }
 #lista-salas .ag-linha2 {
-  font-size: 12px;
-  color: #a6a7ab;
-  line-height: 1.45;
+  font-size: 11.5px;
+  color: var(--mt);
+  line-height: 1.4;
 }
 
 /* Próximo à equipe para não cobrir o compositor. */
@@ -187,3 +190,9 @@ body.esq-recolhido #inspetor { left: 54px; }
 #inspetor #ins-pedir:hover { background: white; }
 #inspetor #ins-pedir[hidden] { display: none; }
 #inspetor #ins-pedir[hidden] + #ins-mais { margin-left: auto; }
+
+@media (max-height: 740px) {
+  #lista-salas .grupo-sala { margin-bottom: 3px; }
+  #lista-salas .grupo-titulo { min-height: 28px; }
+  #lista-salas .card-agente { padding-block: 4px; }
+}

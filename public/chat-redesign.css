@@ -1,29 +1,8 @@
 /* A saída pertence à execução. A conversa e o compositor ficam à vista. */
-#painel-cmd.chat-panel-dir {
-  --mt: #b0b3b8;
-  color: #eeeef0;
-  background: #18191b;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.34);
-}
 #painel-cmd [hidden] { display: none; }
 #painel-cmd .ghost-btn { border-radius: 4px; flex-shrink: 0; }
 #painel-cmd .chat-view-bar { padding: 0 16px; min-height: 38px; }
-#painel-cmd .chat-view-toggle { gap: 20px; }
-#painel-cmd .chat-view-toggle button {
-  min-height: 38px;
-  padding: 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  font-size: 12.5px;
-}
-#painel-cmd .chat-view-toggle button[aria-pressed="true"] { border-bottom-color: var(--amber-strong); }
 #chat-titulo { display: flex; align-items: center; gap: 7px; font: 560 13px var(--font-sans); margin: 0; }
-#painel-cmd .chat-view-toggle:has(#cli-tab[hidden]),
-#painel-cmd .chat-view-toggle:has(#cli-tab:not([hidden])) + #chat-titulo { display: none; }
 #painel-cmd [data-ico] { display: inline-flex; }
 #chat-andamento {
   display: flex;
@@ -38,6 +17,8 @@
 #chat-live-motor { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #chat-live-seg, #chat-fila { white-space: nowrap; }
 #chat-fila:empty { display: none; }
+#painel-cmd #chat-abrir-fila { white-space: nowrap; color: var(--amber-strong); }
+#chat-abrir-fila:hover { text-decoration: underline; }
 #chat-detalhes, #chat-detalhes[hidden] + #par { margin-left: auto; }
 .chat-ver-execucao, #par {
   display: inline-flex;

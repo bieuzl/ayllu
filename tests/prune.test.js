@@ -156,7 +156,13 @@ test('o engine real mantém a falha do comando, reduz TAP e registra métricas l
   const stats = await prune.stats();
   assert.equal(stats.runs, 2);
   assert.ok(stats.saved_bytes > 0 && stats.estimated_tokens_saved > 0);
-  const statsAgente = await prune.stats(agente);
+  const consulta = prune.stats(agente);
+  assert.equal(prune.stats({ ...agente }), consulta);
+  assert.notEqual(prune.stats({ ...agente, projetoId: 'outro-projeto' }), consulta);
+  const statsAgente = await consulta;
+  const proxima = prune.stats(agente);
+  assert.notEqual(proxima, consulta);
+  assert.deepEqual(await proxima, statsAgente);
   assert.equal(statsAgente.runs, 1);
   assert.equal(statsAgente.compacted_runs, 1);
   assert.equal(statsAgente.tools['node --test'].saved_bytes, statsAgente.saved_bytes);
@@ -363,4 +369,47 @@ test('WebSocket persiste ON/OFF e aplica a Skill ao fluxo real de tarefa e chat'
   assert.equal(persistida(), false);
   assert.equal((await executar('chat')).estado, 'ok');
   assert.doesNotMatch(chamadas[2].body.messages[0].content, /# PRUNE — Less Context/);
+});
+
+test('Prune separa o mesmo agente entre projetos e troca o perfil de sessões existentes', async t => {
+  let nivel = 'economico';
+  const { prune, ativar, dataDir } = criarPrune(t, { nivel: () => nivel, proxyHabilitado: () => false });
+  await prune.verificar();
+  assert.equal(prune.estado().python.estado, 'pronto');
+  const projetoA = { projetoId: 'A', agenteId: 'qa' };
+  const projetoB = { projetoId: 'B', agenteId: 'qa' };
+  const envA = prune.ambienteAgente(projetoA);
+  const envB = prune.ambienteAgente(projetoB);
+  const comando = `for (let i = 0; i < 120; i++) console.log('INFO rodada em andamento ' + i);
+    console.log('INFO aviso: atenção');
+    console.log('INFO falha: relatório não encontrado');
+    console.log('INFO error: unavailable');`;
+  function executar(env) {
+    const saida = execFileSync(env.AYLLU_PRUNE_PYTHON, [
+      '-I', '-B', env.AYLLU_PRUNE_CLI, 'run', '--', process.execPath, '-e', comando
+    ], { cwd: dataDir, env: { ...env, PYTHONUTF8: '1' }, encoding: 'utf8' });
+    assert.match(saida, /aviso: atenção\r?\nINFO falha: relatório não encontrado\r?\nINFO error: unavailable/);
+    return Buffer.byteLength(saida);
+  }
+  const tamanhos = [];
+  for (nivel of ['economico', 'forte', 'maximo']) {
+    await prune.sincronizar();
+    tamanhos.push(executar(envA));
+  }
+  assert.ok(tamanhos[0] > tamanhos[1] && tamanhos[1] > tamanhos[2]);
+  assert.equal(executar(envB), tamanhos[2]);
+  const [a, b, total] = await Promise.all([prune.stats(projetoA), prune.stats(projetoB), prune.stats()]);
+  assert.deepEqual([a.runs, b.runs, total.runs], [3, 1, 4]);
+  assert.equal(await prune.stats({ ...projetoA, agenteId: 'outro' }), null);
+  assert.equal(total.saved_bytes, a.saved_bytes + b.saved_bytes);
+  assert.equal(a.out_bytes, tamanhos.reduce((s, n) => s + n, 0));
+  t.diagnostic(JSON.stringify({ tamanhos, antes: total.raw_bytes, depois: total.out_bytes }));
+  ativar(false);
+  await prune.sincronizar();
+  assert.equal(prune.ambienteAgente(projetoA), undefined);
+  assert.equal(executar(envA), tamanhos[0]);
+  ativar(true);
+  nivel = 'forte';
+  await prune.sincronizar();
+  assert.equal(executar(envB), tamanhos[1]);
 });

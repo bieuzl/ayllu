@@ -39,6 +39,12 @@ test('a ficha preserva o trabalho entre agentes e vincula o aceite à verificaç
       finally { runtime.rodando = false; runtime.abortAtual = null; }
     },
     async executarAgenteEntrega(_runtime, agente, prompt, _id, de, _signal, { cwd: worktree }) {
+      if (prompt.includes('Indique o prazo de entrega')) {
+        assert.equal(agente, 'beta');
+        assert.match(prompt, /"arquivo":"README.md","lado":"depois","linha":1/);
+        fs.appendFileSync(path.join(worktree, 'README.md'), 'Entrega em dois dias.\n');
+        return 'Prazo informado.';
+      }
       if (prompt.startsWith('Atualize a documentação independente')) {
         assert.equal(agente, 'beta');
         assert.equal(fs.existsSync(path.join(worktree, 'frete.cjs')), false);
@@ -49,6 +55,7 @@ test('a ficha preserva o trabalho entre agentes e vincula o aceite à verificaç
       if (agente === 'alpha') {
         assert.equal(fs.readFileSync(path.join(worktree, '.env.local'), 'utf8'), 'FIXTURE=1\n');
         fs.writeFileSync(path.join(worktree, 'frete.cjs'), 'module.exports = 50;\n');
+        fs.writeFileSync(path.join(worktree, 'README.md'), '# Frete em andamento\n');
         iniciouAlpha.resolve();
         await liberarAlpha.promise;
         throw new Limite();
@@ -63,10 +70,18 @@ test('a ficha preserva o trabalho entre agentes e vincula o aceite à verificaç
   const aprovacoes = new GerenciadorAprovacaoComandos();
   const publicacoes = [];
   let respostaPr;
+  let leiturasPr = 0;
   const github = criarPublicacaoEntrega(async (pasta, bin, args) => {
     if (bin === 'git' && args[0] === 'push') { publicacoes.push(args); return ''; }
     if (bin === 'git') return cli.executarCliTextoEstrito(pasta, bin, args);
     if (args[0] === 'auth') return '';
+    if (args[0] === 'api' && args[1] === 'graphql') {
+      leiturasPr++;
+      assert.ok(!args.some(arg => arg.includes('frete.cjs') || arg.includes('README.md')));
+      fs.writeFileSync(path.join(pasta, 'externa.txt'), 'Edição durante a consulta');
+      return JSON.stringify({ data: { repository: { nameWithOwner: 'loja/frete',
+        pullRequests: { pageInfo: { hasNextPage: false }, nodes: [] } } } });
+    }
     if (args[1] === 'list') return JSON.stringify(respostaPr ? [respostaPr] : []);
     if (args[1] === 'create') { publicacoes.push(args); return 'https://github.com/loja/frete/pull/12'; }
     return JSON.stringify(respostaPr);
@@ -113,17 +128,54 @@ test('a ficha preserva o trabalho entre agentes e vincula o aceite à verificaç
     assert.notEqual(outraWorktree.cwd, worktree);
     assert.equal(outraWorktree.cwd, falha.cwd);
     assert.equal(db.lerFichaEntrega(rt.id, id).estado, 'executando');
-    assert.match((await entrega.abrir(rt, paralela.id)).diff, /\+# Documentação independente/);
+    const concorrente = await entrega.abrir(rt, paralela.id);
+    assert.match(concorrente.diff, /\+# Documentação independente/);
+    assert.ok(concorrente.conflitos.some(c => c.fichaId === id && c.arquivo === 'README.md'));
+    assert.equal(fs.readFileSync(path.join(worktree, 'README.md'), 'utf8'), '# Frete em andamento\n');
     liberarAlpha.resolve();
     const interrompida = await aguardar(id, 'interrompida');
     assert.match(interrompida.motivo, /limite de uso/);
-    assert.deepEqual(interrompida.arquivos, ['frete.cjs']);
+    assert.deepEqual(interrompida.arquivos, ['README.md', 'frete.cjs']);
     const retomada = criarServico();
     await retomada.retomar(rt, id, 'beta');
     const revisao = await aguardar(id, 'revisao');
     assert.deepEqual(revisao.tentativas.map(item => item.agenteId), ['alpha', 'beta']);
     assert.deepEqual(revisao.arquivos, ['README.md', 'frete.cjs']);
-    assert.match((await retomada.abrir(rt, id)).diff, /\+# Frete grátis/);
+    const comparacao = await retomada.abrir(rt, id);
+    assert.match(comparacao.diff, /\+# Frete grátis/);
+    assert.match(comparacao.diff, /\+module.exports = 50/);
+    assert.equal(comparacao.assinatura, revisao.checkout.assinatura);
+    assert.deepEqual(comparacao.conflitos, [
+      { arquivo: 'README.md', origem: 'Pasta principal' },
+      { arquivo: 'README.md', origem: 'Dev Beta · ' + paralela.id.slice(4, 12), fichaId: paralela.id }
+    ]);
+    assert.equal(comparacao.repositorio, 'loja/frete');
+    assert.equal(leiturasPr, 0);
+    await assert.rejects(retomada.compararPrs(rt, id, '0'.repeat(64), comparacao.repositorio), /código mudou/);
+    await assert.rejects(retomada.compararPrs(rt, id, comparacao.assinatura, 'outro/projeto'));
+    assert.equal(leiturasPr, 0);
+    await assert.rejects(retomada.compararPrs(rt, id, comparacao.assinatura, comparacao.repositorio), /código mudou/);
+    assert.equal(leiturasPr, 1);
+    assert.equal(fs.readFileSync(path.join(worktree, 'externa.txt'), 'utf8'), 'Edição durante a consulta');
+    fs.unlinkSync(path.join(worktree, 'externa.txt'));
+    const comentario = { arquivo: 'README.md', linha: 1, lado: 'depois', texto: 'Indique o prazo de entrega' };
+    for (const invalido of [{ linha: 999 }, { arquivo: '../README.md' }, { arquivo: '.env.local' }, { arquivo: 'frete.cjs', lado: 'antes' }]) {
+      await assert.rejects(retomada.comentar(rt, id, comparacao.assinatura, { ...comentario, ...invalido }), /linha escolhida/);
+    }
+    const anotada = await retomada.comentar(rt, id, comparacao.assinatura, comentario);
+    const nota = anotada.comentarios[0];
+    assert.equal(nota.commit, base.trim());
+    assert.equal(nota.assinatura, comparacao.assinatura);
+    const reaberta = criarServico();
+    assert.deepEqual((await reaberta.abrir(rt, id)).ficha.comentarios, [nota]);
+    assert.throws(() => reaberta.ajustar(rt, paralela.id, nota.assinatura, nota.id), /não pertence/);
+    await reaberta.ajustar(rt, id, nota.assinatura, nota.id);
+    const corrigida = await aguardar(id, 'revisao');
+    assert.equal(corrigida.tentativas.at(-1).resumo, 'Prazo informado.');
+    assert.notEqual(corrigida.checkout.assinatura, nota.assinatura);
+    await assert.rejects(reaberta.ajustar(rt, id, nota.assinatura, nota.id), /código mudou/);
+    await assert.rejects(reaberta.comentar(rt, id, nota.assinatura, comentario), /código mudou/);
+    assert.equal(fs.readFileSync(path.join(outraWorktree.cwd, 'README.md'), 'utf8'), '# Documentação independente\n');
 
     const outro = aprovacoes.solicitar({ comando: 'node verificar.cjs', cwd: worktree, projetoId: rt.id,
       sessaoId: 'outra-ficha', origem: 'pos-entrega', motivo: 'Teste' });
@@ -151,7 +203,11 @@ test('a ficha preserva o trabalho entre agentes e vincula o aceite à verificaç
     execFileSync('git', ['add', '-f', '.env.local'], { cwd: worktree });
     await assert.rejects(retomada.criarCommit(rt, id), /arquivos locais de preparação/);
     execFileSync('git', ['restore', '--staged', '.env.local'], { cwd: worktree });
+    const preCommit = await retomada.abrir(rt, id);
+    const antesDoCommit = await retomada.comentar(rt, id, preCommit.assinatura, comentario);
+    const idAnterior = antesDoCommit.comentarios.at(-1).id;
     await retomada.criarCommit(rt, id);
+    await assert.rejects(retomada.ajustar(rt, id, preCommit.assinatura, idAnterior), /código mudou/);
     const pronta = await verificar();
     assert.equal((await retomada.aceitar(rt, id)).estado, 'aceita');
     const previaVencida = await retomada.prepararPr(rt, id);
@@ -326,4 +382,46 @@ test('a consulta devolve o parecer ao agente responsável e registra a troca na 
   await aguardar(ficha => ficha.estado === 'revisao' && ficha.tentativas.length === 2);
   assert.deepEqual(chamadas.map(item => item.tipo), ['dev', 'qa', 'dev', 'qa', 'dev']);
   assert.ok(chamadas.every(item => item.fichaId === inicial.id));
+});
+
+test('ciclos simultâneos limitam agendamentos vencidos e não retomam tarefas comuns automaticamente', async t => {
+  const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ayllu-vencidas-')));
+  const dataDir = path.join(raiz, 'data');
+  const db = abrirBancoAyllu({ dataDir });
+  t.after(() => { db.fechar(); fs.rmSync(raiz, { recursive: true, force: true }); });
+  const agentes = Array.from({ length: 8 }, (_, i) => ({ id: 'dev' + i, nome: 'Dev ' + i, motor: 'Codex', conta: 'A', disponivel: true }));
+  const projeto = { id: 'demo', WD: path.join(raiz,'loja'), pastaValida: true, A: {} };
+  fs.mkdirSync(projeto.WD);
+  const projetos = new Map([[projeto.id, projeto]]);
+  const checkout = { head: 'a'.repeat(40), branch: 'main', assinatura: 'b'.repeat(64), arquivos: [] };
+  let emCurso = 0, pico = 0;
+  const rodaram = [];
+  const entregas = criarServicoEntregas({ db, dataDir, analisarComando: analisarComandoDestrutivo, alterada() {},
+    orquestrador: { agentesEntrega: () => agentes, async executarAgenteEntrega(rt, id) {
+      rodaram.push(id);
+      pico = Math.max(pico, ++emCurso);
+      await new Promise(resolve => setTimeout(resolve, 20));
+      emCurso--;
+      return 'Concluída';
+    } },
+    git: { referencia: async () => checkout, pastaWorktree: (base, id) => path.join(base, id),
+      conferirWorktree: async () => {}, prepararWorktree: async () => {},
+      capturar: async pasta => ({ ...checkout, branch: 'ayllu/' + path.basename(pasta) }), arquivosAlterados: async () => [] }
+  });
+  const hora = Date.now() + 60000;
+  for (const agente of agentes) await entregas.agendar(projeto, {
+    pedido: 'Revisar o checkout', agenteId: agente.id, criterios: ['Sem erros'], comando: 'npm test'
+  }, hora);
+  const verificar = () => entregas.verificarAgendamentos(projetos, hora);
+  await Promise.all([verificar(), verificar(), verificar()]);
+  assert.equal(pico, 3);
+  assert.deepEqual(rodaram.sort(), agentes.map(a => a.id));
+  assert.equal(db.listarFichasAgendadas(hora).length, 0);
+  assert.ok(db.registrarExecucaoTarefa({id: 'comum', projectId: 'demo', status: 'running', prompt: 'Minha tarefa'}));
+  db.db.exec("UPDATE tasks_runs SET status='running' WHERE entrega_json IS NOT NULL");
+  assert.equal(db.recuperarTarefasInterrompidas(), 1);
+  assert.equal(db.recuperarTarefasInterrompidas(), 0);
+  const historico = db.listarExecucoesTarefas('demo');
+  assert.equal(historico.find(e => e.id === 'comum').status, 'interrupted');
+  assert.equal(historico.filter(e => e.status === 'running').length, agentes.length);
 });

@@ -275,8 +275,18 @@ export function resolverTerminal(
         if (arquivos) args.push('--append-system-prompt-file', arquivos.arqAgents);
         else args.push('--append-system-prompt', contexto);
       } else if (cliId === 'codex') {
-        if (process.platform === 'win32' && arquivos) {
-          args.push('-c', `model_instructions_file="${arquivos.arqAgents.replace(/\\/g, '/')}"`);
+        if (process.platform === 'win32') {
+          if (arquivos) {
+            const caminhoInst = arquivos.arqAgents.replace(/\\/g, '/');
+            const literal = caminhoInst.includes("'")
+              ? (caminhoInst.includes("'''") ? caminhoInst : `'''${caminhoInst}'''`)
+              : `'${caminhoInst}'`;
+            if (!/\.(cmd|bat)$/i.test(caminho) || !/[\r\n\0"%!]/.test(literal)) {
+              args.push('-c', `model_instructions_file=${literal}`);
+            }
+          } else if (!/\.(cmd|bat)$/i.test(caminho)) {
+            args.push('-c', `developer_instructions=${JSON.stringify(contexto)}`);
+          }
         } else {
           args.push('-c', `developer_instructions=${JSON.stringify(contexto)}`);
         }

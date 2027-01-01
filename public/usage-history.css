@@ -1,0 +1,35 @@
+#historico-uso {
+  color-scheme:dark;
+  color:var(--work-text);
+  background:#191a1c;
+  width:min(630px,100vw - 32px);
+  max-height:calc(100dvh - 44px);
+  font:13px/1.45 var(--font-sans);
+  font-variant-numeric:tabular-nums;
+  padding:0;
+  overflow:auto;
+}
+#historico-uso [role=status] {padding:0 20px 20px}
+.hist-filtros {padding:16px 20px;display:flex;gap:10px;flex-wrap:wrap}
+.hist-filtros select {font:inherit;padding:6px 10px;border:1px solid #414345;background:#242527;border-radius:6px}
+.hist-total b {font-size:27px;letter-spacing:-.035em}
+#historico-uso small {display:block;color:#b0b3b4;font-size:12px}
+#historico-uso table {border-collapse:collapse;width:100%;margin:16px 0}
+#historico-uso :is(th,td) {text-align:end;padding:8px 4px;border-bottom:1px solid var(--work-line)}
+#historico-uso th {font-weight:500;color:#b0b3b4}
+#historico-uso :is(th,td):first-child {text-align:start;overflow-wrap:anywhere}
+#historico-uso p {margin:14px 0}
+.hist-dias {display:flex;gap:4px;height:56px;margin:14px 0 6px}
+.hist-dias svg {flex:1 1 0;min-width:0;height:56px;border-radius:2px}
+#pop-uso-body {max-height:min(610px, calc(100dvh - 156px))}
+#pop-uso [data-historico] {flex:none;padding:12px 16px;border-top:1px solid var(--work-line)}
+#btn-foco[aria-pressed=true]::after {content:'✓';margin-left:auto}
+@media (min-width: 860px) {
+  body.modo-foco:not(.sem-projeto,.chat-recolhido):not(:has(#btn-visao-cidade.ativa)) :is(#palco,#minimapa-card,#painel-ativ) {visibility:hidden}
+  body.modo-foco:not(.sem-projeto,.chat-recolhido):not(:has(#btn-visao-cidade.ativa)) #painel-cmd.chat-panel-dir:not(.expandido) {
+    width:auto;left:296px;max-width:none;
+  }
+  body.modo-foco.esq-recolhido #painel-cmd.chat-panel-dir:not(.expandido) {left:58px!important}
+  body.modo-foco:not(.chat-recolhido) #painel-esq {bottom:12px}
+}
+@media (max-width:859px) {#opcoes-app #btn-foco{display:none}}

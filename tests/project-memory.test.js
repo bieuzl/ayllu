@@ -319,3 +319,16 @@ test('WebSocket e API autenticados persistem CRUD, preferências e injeção por
   assert.equal((await memoria('apagar', { id: entrada.id })).ok, true);
   assert.deepEqual((await memoria('listar', { consulta: 'validacao' })).entradas, []);
 });
+
+test('Memória automática exclui credenciais mesmo em notas fixadas e mantém isolamento por projeto', t => {
+  const { memoria } = abrirMemoria(t);
+  const privada = { ...regra, conteudo: 'API_KEY=exemplo-ficticio-123' };
+  assert.deepEqual(memoria.consolidarAprendizados(projetoId, [privada]), []);
+  const manual = memoria.salvar(projetoId, privada);
+  memoria.fixar(projetoId, manual.id, true);
+  const outra = memoria.salvar('outro', regra);
+  memoria.fixar('outro', outra.id, true);
+  assert.deepEqual(memoria.selecionarContexto(projetoId, 'Validação'), { texto: '', memorias: [] });
+  assert.match(memoria.selecionarContexto('outro', 'Validação').texto, /Rode node/);
+  assert.equal(memoria.listar(projetoId).entradas.length, 1);
+});

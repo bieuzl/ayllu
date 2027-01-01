@@ -6,7 +6,10 @@ import { WebSocketServer } from 'ws';
 import packageInfo from './package.json' with { type: 'json' };
 import { abrirBancoAyllu } from './build-ts/src/db/database.js';
 import { criarConfigLimpa } from './build-ts/src/config/settings.js';
-import { prepararArmazenamento } from './build-ts/src/config/storage.js';
+import { reservarPerfil } from './build-ts/src/server/profile-lock.js';
+import { iniciarMonitor } from './build-ts/src/server/monitor.js';
+import { prepararSocket } from './build-ts/src/server/private-socket.js';
+import { prepararArmazenamento, resolverDiretorioDados } from './build-ts/src/config/storage.js';
 import { criarLogger } from './build-ts/src/logging/logger.js';
 import { registrarFalhasFatais } from './build-ts/src/logging/fatal-errors.js';
 import { responderJson } from './build-ts/src/routes/index.js';
@@ -33,7 +36,25 @@ const falhaFatal = process.env.AYLLU_ELECTRON_IMPORT !== '1' ? registrarFalhasFa
   encerrar: async () => encerrarNoProcesso?.(),
   sair: codigo => process.exit(codigo)
 }) : null;
-const armazenamento = prepararArmazenamento(ROOT);
+const servico = process.argv.includes('--servico') && process.env.AYLLU_ELECTRON_IMPORT !== '1';
+if (servico) {
+  process.umask(0o077);
+  if (!process.env.AYLLU_DATA_DIR || !process.env.AYLLU_SOCKET_DIR || process.getuid?.() === 0) {
+    throw new Error('Use uma conta sem privilégios e defina AYLLU_DATA_DIR e AYLLU_SOCKET_DIR.');
+  }
+}
+const diretorio = resolverDiretorioDados(ROOT);
+if (servico) {
+  const dados = fs.lstatSync(diretorio);
+  if (!dados.isDirectory() || dados.uid !== process.getuid() || (dados.mode & 0o077)) {
+    throw new Error('A pasta de dados do serviço precisa pertencer ao usuário e ter permissão 0700.');
+  }
+}
+const liberarPerfil = reservarPerfil(diretorio);
+let pararMonitor;
+const servicoLocal = servico ? prepararSocket(process.env.AYLLU_SOCKET_DIR) : null;
+const socketPrivado = servicoLocal?.destino;
+const armazenamento = prepararArmazenamento(ROOT, diretorio);
 const {
   dataDir: DATA_DIR,
   cfgPath: CFG_PATH,
@@ -46,7 +67,7 @@ logger = criarLogger({ dataDir: DATA_DIR });
 const db = abrirBancoAyllu({
   dataDir: DATA_DIR,
   legacyConfigPath: CFG_PATH,
-  seedConfigPath: path.join(ROOT, 'config.json'),
+  seedConfigPath: servico ? undefined : path.join(ROOT, 'config.json'),
   criarConfigPadrao: criarConfigLimpa,
   vault
 });
@@ -58,6 +79,37 @@ const runtime = criarRuntimeServidor({
 });
 const { tratarApiHttp, atualizacoes } = runtime;
 export const resolverTerminal = runtime.resolverTerminal;
+// Este serviço fica no processo principal. A ponte do Electron não expõe
+// a configuração de credenciais nem aceita um destino enviado pela sala.
+export const projetoConvite = {
+  localizar: runtime.localizarBinario,
+  bloqueadas: runtime.raizesBloqueadasProjeto,
+  github: () => runtime.config.integs().github,
+  status: () => runtime.integracoes.obterIntegracoesStatus().github,
+  async atualizar() {
+    await runtime.integracoes.escanearIntegracoesSistema();
+    runtime.snap();
+  },
+  pasta: id => runtime.projetos.PROJETOS.get(id)?.WD,
+  adicionar(pasta, nome) {
+    const { criarProjetoLote, sincronizarCidade, persistirConfigDisco, removerProjeto, PROJETOS } = runtime.projetos;
+    const { id, existente } = criarProjetoLote({ nome, pasta, equipeInicial:'estrutura', abrirExistente:true });
+    if (!existente) {
+      try {
+        sincronizarCidade(id);
+        persistirConfigDisco();
+      } catch (erro) {
+        removerProjeto(id);
+        sincronizarCidade(id);
+        throw erro;
+      }
+    }
+    runtime.snap();
+    const projeto = PROJETOS.get(id);
+    if (projeto?.pastaValida) void runtime.git.atualizarGitInfoProjeto(projeto).then(() => runtime.snap()).catch(() => {});
+    return id;
+  }
+};
 export const obterLinkAtualizacao = atualizacoes.obterLink;
 
 // Expose only the browser assets used by the desktop terminal.
@@ -78,9 +130,10 @@ const MIMES = {
   '.jpg': 'image/jpeg',
   '.ico': 'image/x-icon'
 };
-const HOST = process.env.AYLLU_HOST || '127.0.0.1';
-let porta = Number(process.env.AYLLU_PORT) || runtime.config.obterConfig().porta || 4760;
+const HOST = servico ? '127.0.0.1' : process.env.AYLLU_HOST || '127.0.0.1';
+let porta = servico ? 14760 : Number(process.env.AYLLU_PORT) || runtime.config.obterConfig().porta || 4760;
 let sessionToken = (() => {
+  if (servico) return gerarTokenSessao();
   const envTok = String(process.env.AYLLU_SESSION_TOKEN || '').trim();
   return envTok.length >= 32 ? envTok : gerarTokenSessao();
 })();
@@ -157,21 +210,38 @@ export async function iniciarServidorAyllu(portaOverride = null, opcoes = {}) {
     sessionToken = opcoes.sessionToken.trim();
   }
   await runtime.recuperarOrfaos();
+  if (process.env.AYLLU_MONITOR_DIR && !servidorEncerrado && !pararMonitor) {
+    pararMonitor = await iniciarMonitor(process.env.AYLLU_MONITOR_DIR, () => runtime.projetos.PROJETOS.values());
+    if (servidorEncerrado) await pararMonitor();
+  }
   if (servidorEncerrado) throw new Error('Servidor Ayllu em encerramento.');
   return new Promise((resolve, reject) => {
-    const onErr = (err) => reject(err);
-    srv.once('error', onErr);
-    srv.listen(porta, HOST, () => {
-      srv.off('error', onErr);
+    // O ws replica o erro do servidor HTTP. Durante o bind, trate-o uma única vez.
+    const limite = porta + (opcoes.selecionarPorta && HOST === '127.0.0.1' && !socketPrivado ? 60 : 0);
+    const escutar = () => {
+      wss.once('error', onErr);
+      srv.once('listening', pronto);
+      try { srv.listen(socketPrivado ? {path:socketPrivado} : {port:porta,host:HOST}); }
+      catch (err) { wss.off('error', onErr); onErr(err); }
+    };
+    const onErr = err => {
+      srv.off('listening', pronto);
+      if (err.code !== 'EADDRINUSE' || porta >= limite || servidorEncerrado) return reject(err);
+      porta++;
+      escutar();
+    };
+    const pronto = () => {
+      wss.off('error', onErr);
       const urlExibida = `http://${HOST === '0.0.0.0' ? '127.0.0.1' : HOST}:${porta}`;
-      console.log(`Ayllu ${VERSAO} em ${urlExibida} (SQLite: ${db.dbPath})`);
+      console.log(`Ayllu ${VERSAO} em ${socketPrivado || urlExibida} (SQLite: ${db.dbPath})`);
       logger.info('Servidor iniciado', { host: HOST, porta });
       atualizacoes.agendar();
       runtime.atualizarEstadoInicial()
         .then(() => { if (!servidorEncerrado) runtime.snap(); })
         .catch(() => {});
       resolve({ porta, host: HOST, url: urlExibida, dataDir: DATA_DIR, dbPath: db.dbPath, cfgPath: CFG_PATH });
-    });
+    };
+    escutar();
   });
 }
 
@@ -196,8 +266,11 @@ async function encerrarRecursos() {
       resolve();
     }
   });
+  await pararMonitor?.();
   await encerrarProcessos;
   db.fechar();
+  servicoLocal?.liberar();
+  liberarPerfil();
 }
 
 if (falhaFatal) {

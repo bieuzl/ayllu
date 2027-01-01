@@ -1,9 +1,9 @@
 import { descreverFalhaCli, type criarAdaptadoresIa } from './ai-adapters.js';
 import type { criarExecutorCli } from './cli-runner.js';
-import type { ContaConfig, ContaRuntime, McpConfig } from './project-runtime.js';
+import type { ContaConfig, ContaRuntime } from './project-runtime.js';
 
 interface DependenciasConexoes {
-  executorCli: Pick<ReturnType<typeof criarExecutorCli>, 'montarEnvCli' | 'procurarBinarioNoSistema' | 'execFileSeguro'>;
+  executorCli: Pick<ReturnType<typeof criarExecutorCli>, 'montarEnvCli' | 'execFileSeguro'>;
   CONTAS: Readonly<Record<string, ContaRuntime>>;
   ad: ReturnType<typeof criarAdaptadoresIa>;
 }
@@ -13,7 +13,7 @@ function mensagemErro(erro: unknown) {
 }
 
 export function criarServicoConexoes({ executorCli, CONTAS, ad }: DependenciasConexoes) {
-  const { montarEnvCli, procurarBinarioNoSistema, execFileSeguro } = executorCli;
+  const { montarEnvCli, execFileSeguro } = executorCli;
 
   function contaEstaPronta(c: ContaConfig) {
     if (!c || !c.adapter || c.adapter === 'demo') return false;
@@ -75,28 +75,5 @@ export function criarServicoConexoes({ executorCli, CONTAS, ad }: DependenciasCo
     }
   }
 
-  async function testarMcp(m: Partial<McpConfig>) {
-    const ini = Date.now();
-    try {
-      if (m.transporte === 'http') {
-        if (!/^https?:\/\//i.test(String(m.url || ''))) throw new Error('URL HTTP/HTTPS inválida');
-        const ctrl = new AbortController();
-        const tmr = setTimeout(() => ctrl.abort(), 3500);
-        try {
-          const r = await fetch(m.url ?? '', { method: 'GET', signal: ctrl.signal });
-          return { id: m.id, ok: r.status < 500, ms: Date.now() - ini, detalhe: `Endpoint respondeu HTTP ${r.status}` };
-        } finally {
-          clearTimeout(tmr);
-        }
-      } else {
-        const bin = procurarBinarioNoSistema(m.comando ?? '');
-        if (!bin) throw new Error(`Binário "${m.comando}" não encontrado no PATH`);
-        return { id: m.id, ok: true, ms: Date.now() - ini, detalhe: `Executável pronto em ${bin}` };
-      }
-    } catch (err) {
-      return { id: m.id, ok: false, ms: Date.now() - ini, detalhe: mensagemErro(err) };
-    }
-  }
-
-  return { contaEstaPronta, algumaIaConectada, testarConta, testarMcp };
+  return { contaEstaPronta, algumaIaConectada, testarConta };
 }

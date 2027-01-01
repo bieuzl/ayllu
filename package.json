@@ -1,6 +1,6 @@
 {
   "name": "ayllu",
-  "version": "2.4.0",
+  "version": "3.0.0",
   "description": "Ayllu — Orquestrador Visual de Agentes de IA para macOS e Windows",
   "author": "bieuzl",
   "license": "MIT",
@@ -15,24 +15,38 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.preload.json",
     "build:ts": "node scripts/prepare-pty.mjs && tsc -p tsconfig.json && tsc -p tsconfig.preload.json && node -e \"import('node:fs').then(fs=>fs.writeFileSync('build-ts/electron/package.json',JSON.stringify({type:'commonjs'})+'\\n'))\"",
     "test": "npm run build:ts && node --test tests/*.test.js",
+    "test:carga": "npm run build:ts && node scripts/test-load.mjs",
+    "test:carga:desktop": "npm run build:ts && node --test tests/carga-desktop.mjs",
+    "supabase:verificar": "node scripts/verificar-supabase.mjs",
+    "test:ui": "npm run build:ts && node scripts/test-ui.mjs",
+    "test:electron": "npm run build:ts && node scripts/test-ui.mjs --electron",
+    "test:mcp-local": "npm run build:ts && node --test tests/mcp-native.mjs",
     "start": "npm run build:ts && node server.js",
+    "start:service": "node server.js --servico",
     "electron:dev": "npm run build:ts && electron .",
     "app:reinstall": "bash scripts/reinstall-local.sh",
     "release:bump": "node scripts/prepare-release.mjs",
     "build:mac": "npm run build:ts && electron-builder --mac --arm64 --publish never",
-    "build:win": "npm run build:ts && electron-builder --win --x64 --publish never"
+    "build:win": "npm run build:ts && node scripts/build-win.mjs"
   },
   "dependencies": {
+    "@hyperswarm/secret-stream": "6.9.2",
+    "@supabase/supabase-js": "2.121.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
+    "hyperdht": "6.37.0",
+    "ignore": "^7.0.18",
     "node-pty": "^1.1.0",
     "semver": "^7.8.6",
-    "ws": "^8.18.0",
+    "ws": "8.23.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.11",
     "@types/semver": "^7.8.0",
+    "axe-core": "^4.10.3",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "typescript": "^7.0.2"
@@ -42,7 +56,10 @@
     "productName": "Ayllu",
     "asar": true,
     "asarUnpack": [
-      "node_modules/node-pty/**/*"
+      "scripts/ayllu-mcp.mjs",
+      "node_modules/node-pty/**/*",
+      "node_modules/sodium-native/prebuilds/**/*",
+      "node_modules/udx-native/prebuilds/**/*"
     ],
     "extraResources": [
       {
@@ -60,7 +77,13 @@
     },
     "files": [
       "electron/**/*",
+      "collaboration/store.js",
+      "collaboration/codigo.js",
+      "collaboration/coordenacao.js",
+      "collaboration/delegacao.js",
+      "collaboration/inspecao.js",
       "build-ts/**/*",
+      "scripts/ayllu-mcp.mjs",
       "server.js",
       "public/**/*",
       "build/icon.png",
@@ -117,5 +140,11 @@
     "portable": {
       "artifactName": "Ayllu-${version}-win-${arch}-portable.exe"
     }
+  },
+  "overrides": {
+    "semver@~7.7.3": "7.8.6",
+    "minimatch@>=7 <11.0.8": "11.0.31",
+    "tar": "8.2.3",
+    "node-gyp": "13.2.0"
   }
 }

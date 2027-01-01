@@ -105,7 +105,16 @@ export function criarExecutorCli({ homeDir, obterExtraPath, dataDir, avisar }: {
     const atuais = String(process.env.PATH || '').split(path.delimiter).map(s => s.trim()).filter(Boolean);
     return [...new Set([...extras, ...fixos, ...atuais])];
   }
-  const montarEnvCli = (): NodeJS.ProcessEnv => ({ ...process.env, PATH: obterDiretoriosPath().join(path.delimiter) });
+  const montarEnvCli = (): NodeJS.ProcessEnv => {
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: obterDiretoriosPath().join(path.delimiter) };
+    if (process.platform !== 'win32' && !/utf-?8/i.test(`${env.LANG || ''} ${env.LC_ALL || ''} ${env.LC_CTYPE || ''}`)) {
+      env.LANG = 'en_US.UTF-8';
+      env.LC_CTYPE = 'en_US.UTF-8';
+    }
+    // Cada sessão recebe somente a credencial emitida para o seu próprio escopo.
+    for (const nome of ['AYLLU_VAULT_KEY', 'AYLLU_SESSION_TOKEN', 'AYLLU_PRUNE_PROXY_KEY', 'EQUIPE_AYLLU_TOKEN', 'EQUIPE_AYLLU_COM_TOKEN']) delete env[nome];
+    return env;
+  };
 
   function procurarBinarioNoSistema(comando: string) {
     const limpo = String(comando || '').trim();

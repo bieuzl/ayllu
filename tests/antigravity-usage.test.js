@@ -33,6 +33,11 @@ test('reconhece delegação explícita ao Dev Alfa em português', () => {
     { id: 'beta', nome: 'Dev Beta', papel: 'codador' }
   ];
   assert.equal(resolverDestinatarioPedido('Por favor, fale pro Dev Alpha testar o projeto', agentes), 'alfa');
+  agentes.push({ id: 'ui', nome: 'Eng. Frontend', papel: 'codador' });
+  for (const nome of ['front', 'front-end', 'front end', 'frontend']) {
+    assert.equal(resolverDestinatarioPedido('Peça pro ' + nome + ' revisar o site', agentes), 'ui');
+  }
+  assert.equal(resolverDestinatarioPedido('Peça pro front revisar', [...agentes, { ...agentes[2], id: 'ui2' }]), undefined);
   assert.equal(resolverDestinatarioPedido('Como funciona o Dev Alfa?', agentes), undefined);
   assert.equal(resolverDestinatarioPedido('Peça ao Dev Betamax revisar o projeto', agentes), undefined);
 });

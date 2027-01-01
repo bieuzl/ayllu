@@ -1,3 +1,4 @@
+import { bloqueioCotaProvedor } from './quota-rest.js';
 import { z } from 'zod';
 import type { criarExecutorCli } from './cli-runner.js';
 import { criarMonitorCota, type CotaProvedor } from './provider-usage.js';
@@ -34,21 +35,13 @@ export function lerCotaAntigravity(texto: string): CotaProvedor[] {
 }
 
 export function bloqueioCotaAntigravity(cotas: CotaProvedor[], modelo: string, agora = Date.now()) {
-  const nome = modelo.trim().toLowerCase();
-  const prefixo = /^(gemini|orchestrator)\b/.test(nome) ? 'gemini-'
-    : /^(claude|gpt|openai)\b/.test(nome) ? '3p-' : '';
-  const grupos = new Set(cotas.map(c => c.grupo));
-  if (!prefixo && grupos.size !== 1) return null;
-  const bloqueios = cotas.filter(c => (!prefixo || c.id.startsWith(prefixo))
-    && (c.fracao === 0 || c.restantes === 0) && c.renovaEm && c.renovaEm > agora);
-  return bloqueios.reduce<CotaProvedor | null>((maisLongo, atual) =>
-    (maisLongo?.renovaEm ?? 0) >= atual.renovaEm! ? maisLongo : atual, null);
+  return bloqueioCotaProvedor('agy', cotas, modelo, agora);
 }
 
 export function criarMonitorCotaAntigravity(
   executor: Pick<ReturnType<typeof criarExecutorCli>, 'procurarBinarioComAliases' | 'execFileSeguro'>,
   cwd: string,
-  conectado: () => boolean,
+  conectado: () => boolean | string | undefined,
   publicar: () => void
 ) {
   const monitor = criarMonitorCota(async () => {
